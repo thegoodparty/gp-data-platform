@@ -204,6 +204,75 @@ seeds:
               - precinct
               - l2_district_type
 
+  - name: ballotready_api_position_backfill
+    description: >
+      BallotReady positions that gp-api organizations point at but the CivicEngine
+      positions query no longer returns, so the Airbyte connector never loads
+      them. Each row was fetched by ID with nodes(ids:) and keeps the column
+      names and JSON shapes of airbyte_source.ballotready_api_position, which
+      stg_airbyte_source__ballotready_api_position unions it into. 47 rows are
+      tier 6, which BallotReady says is outside our contract scope and hides
+      from the API (ENG-11628). Refresh or remove rows when that changes. A row
+      is ignored once the connector returns the same databaseId again.
+      A backfilled position reaches m_election_api__position with no district
+      until the daily gold-match run (it enters int__l2_br_match_pending_offices
+      as never attempted) or an l2_br_match_overrides row gives it one.
+    config:
+      column_types:
+        id: string
+        name: string
+        slug: string
+        tier: decimal(38,10)
+        geoId: string
+        level: string
+        mtfcc: string
+        seats: decimal(38,10)
+        state: string
+        issues: string
+        salary: string
+        judicial: boolean
+        rowOrder: decimal(38,10)
+        appointed: boolean
+        createdAt: string
+        retention: boolean
+        updatedAt: string
+        databaseId: decimal(38,10)
+        hasPrimary: boolean
+        minimumAge: decimal(38,10)
+        description: string
+        filingPhone: string
+        subAreaName: string
+        partisanType: string
+        subAreaValue: string
+        filingAddress: string
+        staggeredTerm: boolean
+        employmentType: string
+        mustBeResident: boolean
+        maximumFilingFee: decimal(38,10)
+        runningMateStyle: string
+        selectionsAllowed: decimal(38,10)
+        filingRequirements: string
+        normalizedPosition: string
+        electionFrequencies: string
+        hasUnknownBoundaries: boolean
+        mustBeRegisteredVoter: boolean
+        paperworkInstructions: string
+        hasMajorityVotePrimary: boolean
+        hasRankedChoiceGeneral: boolean
+        hasRankedChoicePrimary: boolean
+        eligibilityRequirements: string
+        rankedChoiceMaxVotesGeneral: decimal(38,10)
+        rankedChoiceMaxVotesPrimary: decimal(38,10)
+        mustHaveProfessionalExperience: boolean
+    columns:
+      - name: databaseId
+        data_tests:
+          - unique
+          - not_null
+      - name: id
+        data_tests:
+          - unique
+          - not_null
   - name: l2_br_match_overrides
     description: >
       Manual overrides for LLM-generated L2-to-BallotReady district matches.

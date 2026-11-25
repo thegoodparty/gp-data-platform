@@ -1,8 +1,182 @@
 with
 
-    source as (
+    airbyte_positions as (
 
         select * from {{ source("airbyte_source", "ballotready_api_position") }}
+
+    ),
+
+    -- Positions the positions query no longer returns but gp-api organizations
+    -- still point at, fetched one by one with nodes(ids:). See the seed's
+    -- description. A position the connector returns again wins over its seed row.
+    backfilled_positions as (
+
+        select
+            cast(null as string) as _airbyte_raw_id,
+            cast(null as timestamp) as _airbyte_extracted_at,
+            cast(null as string) as _airbyte_meta,
+            cast(null as bigint) as _airbyte_generation_id,
+            backfill.id,
+            backfill.name,
+            backfill.slug,
+            backfill.tier,
+            backfill.geoid,
+            backfill.level,
+            backfill.mtfcc,
+            backfill.seats,
+            backfill.state,
+            backfill.issues,
+            backfill.salary,
+            backfill.judicial,
+            backfill.roworder,
+            backfill.appointed,
+            backfill.createdat,
+            backfill.retention,
+            backfill.updatedat,
+            backfill.databaseid,
+            backfill.hasprimary,
+            backfill.minimumage,
+            backfill.description,
+            backfill.filingphone,
+            backfill.subareaname,
+            backfill.partisantype,
+            backfill.subareavalue,
+            backfill.filingaddress,
+            backfill.staggeredterm,
+            backfill.employmenttype,
+            backfill.mustberesident,
+            backfill.maximumfilingfee,
+            backfill.runningmatestyle,
+            backfill.selectionsallowed,
+            backfill.filingrequirements,
+            backfill.normalizedposition,
+            backfill.electionfrequencies,
+            backfill.hasunknownboundaries,
+            backfill.mustberegisteredvoter,
+            backfill.paperworkinstructions,
+            backfill.hasmajorityvoteprimary,
+            backfill.hasrankedchoicegeneral,
+            backfill.hasrankedchoiceprimary,
+            backfill.eligibilityrequirements,
+            backfill.rankedchoicemaxvotesgeneral,
+            backfill.rankedchoicemaxvotesprimary,
+            backfill.musthaveprofessionalexperience
+        from {{ ref("ballotready_api_position_backfill") }} as backfill
+        where
+            backfill.databaseid not in (
+                select cast(databaseid as int)
+                from airbyte_positions
+                where databaseid is not null
+            )
+
+    ),
+
+    -- Column lists are explicit on both sides: union all matches by position.
+    source as (
+
+        select
+            _airbyte_raw_id,
+            _airbyte_extracted_at,
+            _airbyte_meta,
+            _airbyte_generation_id,
+            id,
+            name,
+            slug,
+            tier,
+            geoid,
+            level,
+            mtfcc,
+            seats,
+            state,
+            issues,
+            salary,
+            judicial,
+            roworder,
+            appointed,
+            createdat,
+            retention,
+            updatedat,
+            databaseid,
+            hasprimary,
+            minimumage,
+            description,
+            filingphone,
+            subareaname,
+            partisantype,
+            subareavalue,
+            filingaddress,
+            staggeredterm,
+            employmenttype,
+            mustberesident,
+            maximumfilingfee,
+            runningmatestyle,
+            selectionsallowed,
+            filingrequirements,
+            normalizedposition,
+            electionfrequencies,
+            hasunknownboundaries,
+            mustberegisteredvoter,
+            paperworkinstructions,
+            hasmajorityvoteprimary,
+            hasrankedchoicegeneral,
+            hasrankedchoiceprimary,
+            eligibilityrequirements,
+            rankedchoicemaxvotesgeneral,
+            rankedchoicemaxvotesprimary,
+            musthaveprofessionalexperience
+        from airbyte_positions
+        union all
+        select
+            _airbyte_raw_id,
+            _airbyte_extracted_at,
+            _airbyte_meta,
+            _airbyte_generation_id,
+            id,
+            name,
+            slug,
+            tier,
+            geoid,
+            level,
+            mtfcc,
+            seats,
+            state,
+            issues,
+            salary,
+            judicial,
+            roworder,
+            appointed,
+            createdat,
+            retention,
+            updatedat,
+            databaseid,
+            hasprimary,
+            minimumage,
+            description,
+            filingphone,
+            subareaname,
+            partisantype,
+            subareavalue,
+            filingaddress,
+            staggeredterm,
+            employmenttype,
+            mustberesident,
+            maximumfilingfee,
+            runningmatestyle,
+            selectionsallowed,
+            filingrequirements,
+            normalizedposition,
+            electionfrequencies,
+            hasunknownboundaries,
+            mustberegisteredvoter,
+            paperworkinstructions,
+            hasmajorityvoteprimary,
+            hasrankedchoicegeneral,
+            hasrankedchoiceprimary,
+            eligibilityrequirements,
+            rankedchoicemaxvotesgeneral,
+            rankedchoicemaxvotesprimary,
+            musthaveprofessionalexperience
+        from backfilled_positions
 
     ),
 
