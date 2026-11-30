@@ -28,6 +28,19 @@ with
         select explode(array('analyst', 'ingestor', 'transformer', 'admin')) as grantee
     ),
 
+    -- transformer holds APPLY_TAG directly on airbyte_source_finance, so the prod
+    -- build can stamp `sensitive` on the raw finance columns; the grant is
+    -- raw_source_schema_transformer_apply_tag in gp-terraform-dataplatform's
+    -- permissions.tf. APPLY_TAG writes tags only: no read, no write, no MANAGE.
+    -- Named by schema and privilege as well as principal, so any other direct
+    -- grant to transformer on these schemas still fails.
+    allowed_direct_grants as (
+        select
+            'airbyte_source_finance' as schema_name,
+            'transformer' as grantee,
+            'APPLY_TAG' as privilege_type
+    ),
+
     allowed_principals as (
         select
             explode(
@@ -66,5 +79,13 @@ where
     and not (
         coalesce(inherited_from = 'CATALOG', false)
         and grantee in (select grantee from allowed_catalog_groups)
+    )
+    and not exists (
+        select 1
+        from allowed_direct_grants as d
+        where
+            d.schema_name = granted.schema_name
+            and d.grantee = granted.grantee
+            and d.privilege_type = granted.privilege_type
     )
 group by schema_name, grantee
