@@ -79,7 +79,9 @@ Two things to know:
    a Govern `product: serve` tag sorts also land in `family = 'serve'`, and shared features
    (Dictation, Contacts and the like) count as Serve through `event_product = 'serve'` in
    `int__amplitude_events_classified` (`product_source` says how), so for activity read
-   `event_product` rather than the family alone.
+   `event_product` rather than the family alone. Serve outreach is the other case: `Outreach -`
+   events stay in the Win family `win_outreach_planning`, but one sent with `product = serve`
+   resolves to `event_product = 'serve'`. Only events since 2026-09-29 carry the property.
 2. Several new-generation events are **server-emitted, not user actions** (`Briefing Assistant -
    Agenda Created`, `Agenda Not Created`, `Agenda Submitted` — 100% `session_id = -1`, verified
    2026-07-15). They are correctly `family = 'serve'`, but engagement must exclude them via the

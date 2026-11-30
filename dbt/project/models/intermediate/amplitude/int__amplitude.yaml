@@ -872,7 +872,8 @@ models:
       - name: product_source
         description: >
           How event_product was resolved: event_name (name rules), govern_tag,
-          event_property, active_profile, user_product or assumed_win (a shared
+          event_property (a shared feature, or an `Outreach -` event sent with
+          product serve), active_profile, user_product or assumed_win (a shared
           feature from a logged-in user with both products or neither). Null for
           anonymous shared events with no explicit product property.
         data_tests:

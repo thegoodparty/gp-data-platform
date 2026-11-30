@@ -11,6 +11,10 @@
     numeric user id and no explicit property is anonymous marketing-site
     traffic, not product use, so it carries no product. Property values other
     than win and serve are skipped.
+
+    `Outreach -` events are named as Win but fired by both products, and only
+    the `product` property tells them apart. An explicit serve there wins over
+    the name; without one they stay Win, and their family does not move.
 */
 with
     events as (select * from {{ ref("stg_amplitude__events") }}),
@@ -70,6 +74,8 @@ select
                 user_product,
                 case when try_cast(user_id as bigint) is not null then 'win' end
             )
+        when family = 'win_outreach_planning' and property_product = 'serve'
+        then 'serve'
         when is_win
         then 'win'
         when is_serve
@@ -88,6 +94,8 @@ select
                 when try_cast(user_id as bigint) is not null
                 then 'assumed_win'
             end
+        when family = 'win_outreach_planning' and property_product = 'serve'
+        then 'event_property'
         when is_win or is_serve
         then
             case when name_rule_family = 'other' then 'govern_tag' else 'event_name' end
