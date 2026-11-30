@@ -1629,18 +1629,25 @@ sources:
             error_after: { count: 3, period: day }
 
   - name: lakeflow_source
-    schema: "{{ var('lakeflow_hubspot_schema', 'lakeflow_source_dev') }}"
+    # One `catalog.schema` var, split here, for the same reason the companion source below
+    # does it: a schema alone would inherit the target's catalog, so the value has to carry
+    # both. Production and CI read the same location, so CI builds what production will.
+    database: "{{ var('lakeflow_hubspot_landing_schema', 'raw.hubspot').split('.')[0] }}"
+    schema: "{{ var('lakeflow_hubspot_landing_schema', 'raw.hubspot').split('.')[1] }}"
     description: >
       Tables landed by Databricks Lakeflow Connect. Managed pipelines, not dbt, and
       a full refresh of one clears it first, so anything HubSpot has dropped or
-      linked must live in our own layer. The schema is a var so production can
-      point at its own once slice D decides it; until then every target reads the
-      dev schema. No loaded_at_field or freshness, because there is no loader
-      timestamp column. The activity tables carry no associations at all.
+      linked must live in our own layer. No loaded_at_field or freshness, because
+      there is no loader timestamp column. The activity tables carry no
+      associations at all.
 
       contacts, companies and owners are current state only, so a merged-away or
       deleted record is absent; int__hubspot_contacts_history and
       int__hubspot_owners_history keep what HubSpot drops.
+
+      `_metadata.file_modification_time` is the only loader time these tables
+      carry, and it is the current file's, so a row's value moves when the table
+      is rewritten. That is what int__hubspot_lakeflow_activity_loaded_at reads.
     tables:
       - name: calls
         description: >

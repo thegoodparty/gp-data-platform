@@ -26,11 +26,12 @@ vars:
   # on or after this date: the daily loop's cutover. Earlier matches came from other matchers and
   # stay served until the guards are extended to them by moving this date.
   l2_br_match_guards_from: "2026-09-19"
-  # The schema the Lakeflow HubSpot pipeline lands in. Dev while the prod schema
-  # is undecided (owner call); production sets it to the prod schema. Defaulted
-  # here only, with no per-target override, so dev, CI and prod read the same
-  # populated schema until that cutover.
-  lakeflow_hubspot_schema: "lakeflow_source_dev"
+  # The catalog and schema the Lakeflow HubSpot pipeline lands in. One value for
+  # every target, so CI builds the same relation production reads, and the same
+  # arrangement as the amplitude source above: raw is not readable by a person's
+  # dev build. A dev run that needs it overrides the var for one run:
+  #   --vars '{lakeflow_hubspot_landing_schema: goodparty_data_catalog.lakeflow_source_dev}'
+  lakeflow_hubspot_landing_schema: "raw.hubspot"
   # One-run escape hatch for int__hubspot_contacts_history: drops its
   # lastmodifieddate watermark so every current Lakeflow row re-merges. Needed
   # after a new registry property, and after a Lakeflow full refresh. Not a
