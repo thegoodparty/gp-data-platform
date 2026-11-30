@@ -1,0 +1,77 @@
+# HubSpot companion loaders
+
+Two DAGs that land into `raw.hubspot` what Databricks Lakeflow Connect cannot: the HubSpot
+Office Holder custom object, and each activity's contact links. They run as the loader's own
+Service Principal, `sp_hubspot_loader`, and never as the shared `airflow` principal.
+
+| DAG | Lands | Cadence |
+|---|---|---|
+| `extract_hubspot_companion` | `companion_activity_contact_associations` | 11:30 and 23:30 UTC |
+| `extract_hubspot_office_holders` | `companion_office_holders` and `companion_office_holders_runs` | 11:45 and 23:45 UTC |
+| `extract_hubspot_companion_full_sweep` | nothing: triggers the first DAG with `full_sweep=True` | Sunday 11:00 UTC |
+
+All three deploy `is_paused_upon_creation=True`. **Unpausing is the activation step**, and it
+comes last in the sequence below.
+
+## Identity
+
+`sp_hubspot_loader` is a member of the account-level group `hubspot_ingestor`, which holds:
+
+- `USE_CATALOG` on `raw`, and nothing else at catalog level, so it reaches no other raw schema.
+- `USE_SCHEMA` and `CREATE_TABLE` on `raw.hubspot`. The loader creates its own landing tables
+  and therefore owns them, so it needs no grant on them afterwards.
+- `SELECT` on `calls`, `meetings`, `notes` and `tasks` only, which is what the worklist query
+  reads. Contacts, companies, owners and emails are out of reach.
+- `CAN_USE` on the Starter warehouse.
+
+It is deliberately **not** a member of `ingestor`, which writes every raw schema.
+
+The loader does **not** create `raw.hubspot`. That schema is owned by `ingestor` and managed in
+`gp-terraform-dataplatform`, and the loader's principal holds no `CREATE_SCHEMA` on `raw`, so
+each run checks `system.information_schema.schemata` and only issues `CREATE SCHEMA` when the
+schema is absent. In production it never is.
+
+## Variables and connections
+
+Set in **astro-prod only**: there is no dev loader principal yet, so an unset Variable fails
+the run rather than borrowing the shared connection.
+
+| Name | Kind | Value |
+|---|---|---|
+| `hubspot_companion_databricks_conn_id` | Variable | `databricks_hubspot_loader` |
+| `databricks_hubspot_loader` | Connection (Databricks) | host, the Starter warehouse `http_path` in `extra`, `login` the SP's client id, `password` the SP's OAuth secret |
+| `hubspot_companion_landing_schema` | Variable | `raw.hubspot` |
+| `hubspot_companion_activity_source` | Variable | `raw.hubspot` |
+| `hubspot_companion_loader_token` | Variable | the HubSpot read-only loader key |
+
+**`hubspot_companion_databricks_conn_id` has no fallback** to the shared `databricks_conn_id`.
+That Variable resolves to the `airflow` Service Principal, which runs every other DAG and must
+not hold a raw writer role, so a missing loader Variable has to fail loudly rather than
+quietly run as the wrong principal.
+
+## Activation order
+
+The DAGs stay paused until every step before them is done.
+
+1. **Merge and Deploy** the Terraform that creates `sp_hubspot_loader`, the `hubspot_ingestor`
+   group, its grants and the `raw.hubspot` import.
+2. **Mint the SP's OAuth secret** in the account console. It is created by hand, never by
+   Terraform: the provider's service-principal-secret resource records the value in state.
+3. **Create the Astro connection** `databricks_hubspot_loader` in astro-prod.
+4. **Set the three Variables** above in astro-prod.
+5. **Unpause** the three DAGs.
+
+## Cadence, and why the full sweep exists
+
+`extract_hubspot_companion` is incremental on each activity's own `hs_lastmodifieddate`, and
+adding or removing a contact link does not move that timestamp. Without a periodic re-read, a
+removed link would survive forever and a link added to an old activity would never be seen.
+`extract_hubspot_companion_full_sweep` triggers it weekly with `full_sweep=True`, which bounds
+that staleness to a week at the cost of one pass over the worklist.
+
+The slots sit after the Lakeflow pipeline's 11:00 and 23:00 runs and before the 12:02 and 00:02
+dbt builds, so dbt reads each cycle's own snapshot.
+
+`extract_hubspot_office_holders` sweeps the whole object every run instead, because the app
+upserts a record before creating its links, so a cursor would never revisit a record whose
+links changed.

@@ -350,3 +350,32 @@ class TestConnectionScopes:
         a, b = self._patched(declared)
         with a, b:
             assert databricks_utils.conn_kwargs()["scopes"] == expected
+
+
+class TestConnectionVariableIsRequired:
+    """A loader's connection Variable has no default, on purpose.
+
+    `Variable.get(name)` without a default raises when unset, which is what makes an
+    incomplete deployment fail the run instead of connecting as whatever the shared
+    `databricks_conn_id` names. That shared connection is the `airflow` service principal,
+    which runs every other DAG and must not be granted a raw writer role.
+    """
+
+    def test_an_unset_connection_variable_raises_instead_of_falling_back(self):
+        seen = {}
+
+        def variable_get(key, default=None):
+            seen[key] = default
+            if key == "hubspot_companion_databricks_conn_id" and default is None:
+                raise KeyError(key)
+            return "conn-id" if key == "databricks_conn_id" else default
+
+        with (
+            patch.object(databricks_utils.Variable, "get", side_effect=variable_get),
+            patch.object(databricks_utils.BaseHook, "get_connection") as get_connection,
+            pytest.raises(KeyError),
+        ):
+            databricks_utils.conn_kwargs("hubspot_companion_databricks_conn_id")
+
+        assert seen["hubspot_companion_databricks_conn_id"] is None
+        get_connection.assert_not_called()

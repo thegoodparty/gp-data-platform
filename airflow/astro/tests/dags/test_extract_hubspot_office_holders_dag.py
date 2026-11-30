@@ -52,12 +52,18 @@ def test_paused_on_creation_and_one_active_run():
     assert _DAG.catchup is False
 
 
-def test_cadence_is_at_least_daily_and_not_baked_into_the_code():
-    """The exact hour is an owner decision, so the cron comes from the deployment's
-    environment and defaults to once a day."""
-    assert _DAG.timetable.expression == "0 0 * * *"  # Airflow's rendering of @daily
+def test_the_cadence_is_in_the_code_not_the_environment():
+    """11:45 and 23:45, after the activity DAG and before the 12:02 and 00:02 builds."""
+    assert _DAG.timetable.expression == "45 11,23 * * *"
     source = Path(_DAG_FILE).read_text()
-    assert "HUBSPOT_OFFICE_HOLDERS_SCHEDULE" in source
+    assert "HUBSPOT_OFFICE_HOLDERS_SCHEDULE" not in source
+
+
+def test_the_loader_connection_has_no_fallback_to_the_shared_one():
+    """An unset Variable must fail, never borrow the `airflow` service principal's connection."""
+    source = Path(_DAG_FILE).read_text()
+    assert "connect_from_conn_id(CONNECTION_VARIABLE)" in source
+    assert "connect_from_conn_id()" not in source
 
 
 def test_one_task_because_the_landing_is_one_snapshot():
@@ -106,6 +112,7 @@ def test_the_run_id_combines_the_dag_run_and_the_attempt():
                         side_effect=lambda name, **kw: {
                             "hubspot_companion_loader_token": "tok",
                             "hubspot_companion_landing_schema": "raw.hubspot",
+                            "hubspot_companion_databricks_conn_id": "databricks_hubspot_loader",
                         }[name]
                     )
                 ),
@@ -157,6 +164,7 @@ def test_a_dry_run_opens_no_connection():
                         side_effect=lambda name, **kw: {
                             "hubspot_companion_loader_token": "tok",
                             "hubspot_companion_landing_schema": "raw.hubspot",
+                            "hubspot_companion_databricks_conn_id": "databricks_hubspot_loader",
                         }[name]
                     )
                 ),

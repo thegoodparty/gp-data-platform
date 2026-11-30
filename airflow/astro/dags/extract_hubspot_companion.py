@@ -16,13 +16,24 @@ Variables:
 - `hubspot_companion_loader_token` — the dedicated loader key. Set by the owner, never
   committed, and read here at task runtime so it never reaches a rendered DAG field.
 - `hubspot_companion_landing_schema` — `catalog.schema` the companion tables land in.
-  `raw.hubspot` in production, `dev.hubspot` for dev, because `raw` has no `_dev` sibling.
+  `raw.hubspot` in production.
 - `hubspot_companion_activity_source` — `catalog.schema` holding the activity tables the
-  worklist reads. `goodparty_data_catalog.lakeflow_source_dev` today; it becomes
-  `raw.hubspot` at the D3 cutover, where the loader's principal has no SELECT yet. It is a
-  Variable rather than a constant so that cutover is a configuration change, and the grant
-  is solved as part of the writer question rather than here.
-- `databricks_conn_id` — names the Databricks connection.
+  worklist reads, `raw.hubspot`, where the loader's principal has SELECT on the four
+  activity tables only. A Variable rather than a constant so the source can move without a
+  code change.
+- `hubspot_companion_databricks_conn_id` — the Variable naming the loader's own Databricks
+  connection, `databricks_hubspot_loader`. **Required, with no fallback**: the shared
+  `databricks_conn_id` resolves to the `airflow` service principal, which runs every other
+  DAG and must not be given a raw writer role. See "Identity" below.
+
+### Identity
+
+The loader runs as `sp_hubspot_loader`, through the group `hubspot_ingestor`, which holds
+`USE_CATALOG` on `raw`, `USE_SCHEMA` and `CREATE_TABLE` on `raw.hubspot`, and table-level
+`SELECT` on calls, meetings, notes and tasks. It is not a member of `ingestor`, so it reaches
+no other raw schema. The connection is set in **astro-prod only**; there is no dev loader
+principal yet, so an unset Variable fails the run rather than borrowing the shared
+connection.
 
 ### Params
 
@@ -32,16 +43,15 @@ rebuild needs.
 
 ### Cadence
 
-Deploys paused, and **carries no schedule yet**: how often the companion re-reads the
-activity tables is the owner's cadence call, and it interacts with the dbt build cadence
-rather than standing alone. Set `SCHEDULE` here when that call is made; unpausing is the
-enable step.
+Twice daily at **11:30 and 23:30 UTC**, after the Lakeflow pipeline's 11:00 and 23:00 runs
+and before the 12:02 and 00:02 dbt builds, so dbt reads associations from the same cycle's
+activity snapshot. Deploys paused; unpausing is the enable step.
 
-**Whichever cadence is chosen must include a periodic `full_sweep=True` run.** The
-incremental cursor moves on an activity's own `hs_lastmodifieddate`, which does not change
-when only an association is added or removed, so an incremental run alone would keep a
-removed link forever. A weekly full sweep is the smallest setting that bounds that staleness
-and costs one pass over the worklist.
+**The weekly full sweep is a separate DAG.** The incremental cursor moves on an activity's
+own `hs_lastmodifieddate`, which does not change when only an association is added or
+removed, so an incremental run alone would keep a removed link forever.
+`extract_hubspot_companion_full_sweep` triggers this DAG with `full_sweep=True` weekly, which
+bounds that staleness and costs one pass over the worklist.
 """
 
 from __future__ import annotations
@@ -65,9 +75,13 @@ t_log = logging.getLogger("airflow.task")
 TOKEN_VARIABLE = "hubspot_companion_loader_token"
 LANDING_SCHEMA_VARIABLE = "hubspot_companion_landing_schema"
 ACTIVITY_SOURCE_VARIABLE = "hubspot_companion_activity_source"
+# The loader's own Databricks connection, named by a Variable and required. There is no
+# fallback to the shared `databricks_conn_id`: that resolves to the `airflow` service
+# principal, which runs every other DAG.
+CONNECTION_VARIABLE = "hubspot_companion_databricks_conn_id"
 
-# None until the owner sets a cadence. See the module docstring.
-SCHEDULE = None
+# Before the 12:02 and 00:02 builds, after the 11:00 and 23:00 pipeline runs.
+SCHEDULE = "30 11,23 * * *"
 
 _ACTIVITY_NAMES = tuple(activity_object for activity_object, _ in ACTIVITY_OBJECTS)
 
@@ -152,7 +166,7 @@ def extract_hubspot_companion():
                 full_sweep=params["full_sweep"],
             )
 
-            connection = connect_from_conn_id()
+            connection = connect_from_conn_id(CONNECTION_VARIABLE)
             try:
                 return extract_activity_associations(connection, config, activity_object, activity_type)
             finally:
