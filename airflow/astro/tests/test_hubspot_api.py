@@ -583,7 +583,7 @@ def test_chunk_rows_bounds_on_parameter_characters_not_only_row_count():
 
 def _worklist(**kwargs):
     return activity_worklist_sql(
-        source_prefix="goodparty_data_catalog.lakeflow_source_dev",
+        source_prefix="raw.hubspot",
         activity_object="calls",
         activity_type="CALL",
         landing_table="`dev`.`hubspot`.`companion_activity_contact_associations`",
@@ -594,20 +594,20 @@ def _worklist(**kwargs):
 def test_the_worklist_reads_the_configured_source_relation():
     sql = _worklist()
 
-    assert "`goodparty_data_catalog`.`lakeflow_source_dev`.`calls`" in sql
+    assert "`raw`.`hubspot`.`calls`" in sql
 
 
 def test_the_worklist_relation_follows_the_config_value():
-    """This is what lets the D3 cutover move the tables without a code change."""
+    """This is what lets the source move without a code change: production reads raw.hubspot,
+    and the dev schema stays reachable by setting the Variable."""
     sql = activity_worklist_sql(
-        source_prefix="raw.hubspot",
+        source_prefix="goodparty_data_catalog.lakeflow_source_dev",
         activity_object="calls",
         activity_type="CALL",
         landing_table="`raw`.`hubspot`.`companion_activity_contact_associations`",
     )
 
-    assert "`raw`.`hubspot`.`calls`" in sql
-    assert "lakeflow_source_dev" not in sql
+    assert "`goodparty_data_catalog`.`lakeflow_source_dev`.`calls`" in sql
 
 
 @pytest.mark.parametrize("prefix", ["", "raw", "raw.hubspot.extra", "raw hubspot", "raw.hub;spot"])

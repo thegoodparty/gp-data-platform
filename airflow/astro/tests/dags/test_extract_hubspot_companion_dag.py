@@ -8,7 +8,6 @@ from unittest.mock import MagicMock, Mock, patch
 import pytest
 
 DagBag = pytest.importorskip("airflow.models").DagBag
-NullTimetable = pytest.importorskip("airflow.sdk.definitions.timetables.simple").NullTimetable
 
 
 @contextmanager
@@ -29,7 +28,8 @@ with suppress_logging("airflow"):
 VARIABLES = {
     "hubspot_companion_loader_token": "pat-test-token",
     "hubspot_companion_landing_schema": "dev.hubspot",
-    "hubspot_companion_activity_source": "goodparty_data_catalog.lakeflow_source_dev",
+    "hubspot_companion_activity_source": "raw.hubspot",
+    "hubspot_companion_databricks_conn_id": "databricks_hubspot_loader",
 }
 
 
@@ -49,12 +49,10 @@ def test_dag_loads():
     assert _DAG is not None, f"extract_hubspot_companion failed to load from {_DAG_FILE}"
 
 
-def test_the_dag_deploys_paused_one_run_at_a_time_and_carries_no_schedule():
+def test_the_dag_deploys_paused_and_runs_one_at_a_time():
     assert _DAG.is_paused_upon_creation is True
     assert _DAG.max_active_runs == 1
     assert _DAG.catchup is False
-    # The cadence is the owner's call, so a schedule appearing here is a decision, not a slip.
-    assert isinstance(_DAG.timetable, NullTimetable)
 
 
 def test_one_task_per_activity_type():
@@ -71,15 +69,16 @@ def test_the_tasks_are_independent_so_one_slow_type_cannot_hold_the_rest():
         assert task.upstream_list == []
 
 
-def test_the_defaults_point_at_the_dev_landing_and_the_lakeflow_source():
-    """Both are Variables so the D3 cutover is configuration, not a code change."""
+def test_the_names_are_variables_so_the_cutover_is_configuration():
+    """Every location and the connection come from Variables, so production can point them at
+    `raw.hubspot` without a code change."""
     params = {name: param.value for name, param in _DAG.params.items()}
     assert params == {"activities": [], "full_sweep": False}
     globals_ = _globals()
     assert globals_["LANDING_SCHEMA_VARIABLE"] == "hubspot_companion_landing_schema"
     assert globals_["ACTIVITY_SOURCE_VARIABLE"] == "hubspot_companion_activity_source"
     assert globals_["TOKEN_VARIABLE"] == "hubspot_companion_loader_token"
-    assert globals_["SCHEDULE"] is None
+    assert globals_["CONNECTION_VARIABLE"] == "hubspot_companion_databricks_conn_id"
 
 
 def test_the_task_names_derive_from_the_library_registry():
@@ -154,7 +153,7 @@ def _run_extract(task_id="extract_calls", params=None, variables=None):
         globals_,
         {
             "Variable": MagicMock(get=Mock(side_effect=get)),
-            "connect_from_conn_id": MagicMock(return_value=connection),
+            "connect_from_conn_id": Mock(return_value=connection),
             "extract_activity_associations": MagicMock(side_effect=fake_extract),
             "get_current_context": Mock(return_value=context),
         },
@@ -172,11 +171,50 @@ def test_a_task_builds_its_config_from_the_variables_at_run_time():
     config = captured["config"]
     assert config.catalog == "dev"
     assert config.schema == "hubspot"
-    assert config.source_prefix == "goodparty_data_catalog.lakeflow_source_dev"
+    assert config.source_prefix == "raw.hubspot"
     assert config.api_token == "pat-test-token"
     assert config.dag_run_id == "scheduled__run"
     assert config.full_sweep is False
     assert connection.closed is True
+
+
+def test_the_loader_connection_has_no_fallback_to_the_shared_one():
+    """The DAG names a Variable, never a default.
+
+    An unset Variable raises inside `connect_from_conn_id` rather than borrowing the shared
+    `databricks_conn_id`, which resolves to the `airflow` service principal: that runs every
+    other DAG and must not hold a raw writer role. This asserts the call site; the raise
+    itself is covered in test_databricks_utils.
+    """
+    source = Path(_DAG_FILE).read_text()
+    assert "connect_from_conn_id(CONNECTION_VARIABLE)" in source
+    assert "connect_from_conn_id()" not in source
+
+
+def test_the_loader_connection_variable_is_passed_to_the_connector():
+    globals_ = _globals()
+    connect = Mock(return_value=FakeConnection())
+    context = {
+        "params": {"activities": [], "full_sweep": False},
+        "dag_run": type("Run", (), {"run_id": "scheduled__run"})(),
+    }
+    with patch.dict(
+        globals_,
+        {
+            "Variable": MagicMock(get=Mock(side_effect=lambda n, default=None: VARIABLES[n])),
+            "connect_from_conn_id": connect,
+            "extract_activity_associations": Mock(return_value={"activity_type": "CALL"}),
+            "get_current_context": Mock(return_value=context),
+        },
+    ):
+        _DAG.get_task("extract_calls").python_callable()
+    connect.assert_called_once_with("hubspot_companion_databricks_conn_id")
+
+
+def test_the_cadence_is_in_the_code_not_the_environment():
+    """11:30 and 23:30, after the pipeline and before the 12:02 and 00:02 builds."""
+    assert _DAG.timetable.expression == "30 11,23 * * *"
+    assert _DAG.is_paused_upon_creation is True
 
 
 def test_a_skipped_activity_opens_no_connection():

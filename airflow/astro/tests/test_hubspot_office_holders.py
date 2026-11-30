@@ -109,6 +109,35 @@ def test_the_landing_helpers_reject_a_dotted_schema():
     )
 
 
+def test_an_existing_schema_is_not_created_again():
+    """The loader holds no CREATE_SCHEMA on `raw`, and Unity Catalog requires it for
+    `CREATE SCHEMA` even when the schema already exists, so the statement must not be issued
+    at all in production. `IF NOT EXISTS` is not enough."""
+    from include.custom_functions.hubspot_office_holders import ensure_landing_tables
+
+    connection = FakeConnection(schema_present=True)
+    ensure_landing_tables(connection, "raw", "hubspot")
+    statements = _statements(connection)
+
+    assert not any(query.upper().startswith("CREATE SCHEMA") for query, _ in statements), statements
+    assert any("companion_office_holders" in query for query, _ in statements)
+    # The probe reads the system information schema with bound parameters, not interpolation.
+    first_query, first_parameters = statements[0]
+    assert first_query.startswith("select 1 from system.information_schema.schemata")
+    assert first_parameters == {"catalog": "raw", "schema": "hubspot"}
+
+
+def test_an_absent_schema_is_created_once():
+    """A dev deployment makes `dev.hubspot`, which nothing else creates."""
+    from include.custom_functions.hubspot_office_holders import ensure_landing_tables
+
+    connection = FakeConnection(schema_present=False)
+    ensure_landing_tables(connection, "dev", "hubspot")
+
+    creates = [query for query, _ in _statements(connection) if query.upper().startswith("CREATE SCHEMA")]
+    assert creates == ["CREATE SCHEMA `dev`.`hubspot`"]
+
+
 def test_the_two_unique_keys_and_the_display_name_are_requested():
     for name in ("gp_api_elected_office_id", "gp_elected_official_term_id", "name"):
         assert name in OFFICE_HOLDER_PROPERTIES
@@ -507,22 +536,35 @@ def test_a_network_error_never_puts_the_token_in_the_message():
 
 
 class FakeCursor:
-    def __init__(self, recorded):
+    """Records every statement, and answers the schema probe.
+
+    `schema_present` defaults to True, the production case: `raw.hubspot` exists before the
+    loader ever runs, so the schema statement is not issued.
+    """
+
+    def __init__(self, recorded, schema_present=True):
         self.recorded = recorded
+        self.schema_present = schema_present
 
     def execute(self, query, parameters=None):
         self.recorded.append((query, parameters))
+
+    def fetchone(self):
+        if self.recorded and "information_schema.schemata" in self.recorded[-1][0]:
+            return (1,) if self.schema_present else None
+        return None
 
     def close(self):
         pass
 
 
 class FakeConnection:
-    def __init__(self):
+    def __init__(self, schema_present=True):
         self.recorded = []
+        self.schema_present = schema_present
 
     def cursor(self):
-        return FakeCursor(self.recorded)
+        return FakeCursor(self.recorded, self.schema_present)
 
 
 def _statements(connection):

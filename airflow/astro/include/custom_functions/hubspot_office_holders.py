@@ -575,21 +575,26 @@ def landing_relation(catalog: str, schema: str, table: str) -> str:
 
 
 def ensure_landing_tables(connection, catalog: str, schema: str) -> None:
-    """Create the schema and both tables if they are absent.
+    """Create the schema if absent, then both tables if they are absent.
 
-    The schema is created here rather than assumed because `raw` has no `_dev` sibling: a
-    dev deployment writes `dev.hubspot`, which nothing else creates.
+    The schema is created only when it is missing, and the check is a query rather than
+    `CREATE SCHEMA IF NOT EXISTS`, because the loader's principal holds `CREATE_SCHEMA` on
+    no catalog it writes: `raw.hubspot` belongs to ingestor and is created before the loader
+    ever runs. Unity Catalog requires `CREATE_SCHEMA` on the catalog for the statement even
+    when the schema exists, so issuing it here would fail the run rather than no-op.
 
-    ORDERING: whoever creates a schema owns it. The first production run must therefore come
-    AFTER the cutover creates `raw.hubspot` and runs `alter schema raw.hubspot owner to
-    ingestor`, or this call leaves the loader's own principal as the owner of a production
-    schema. A `CREATE SCHEMA IF NOT EXISTS` against an existing schema is a no-op, so that
-    ordering costs nothing.
+    A dev deployment still creates its own schema this way, because `raw` has no `_dev`
+    sibling and nothing else makes `dev.hubspot`.
+
+    ORDERING still matters for that case: whoever creates a schema owns it, so a schema this
+    call creates belongs to the loader's principal. In production the schema exists, so this
+    creates nothing and ownership stays with ingestor.
     """
     _validate_identifier("catalog", catalog)
     _validate_identifier("schema", schema)
     with closing(connection.cursor()) as cursor:
-        execute_with_retry(cursor, f"CREATE SCHEMA IF NOT EXISTS `{catalog}`.`{schema}`")
+        if not schema_exists(cursor, catalog, schema):
+            execute_with_retry(cursor, f"CREATE SCHEMA `{catalog}`.`{schema}`")
         for table, columns in ((LANDING_TABLE, LANDING_COLUMNS), (RUNS_TABLE, RUNS_COLUMNS)):
             column_sql = ", ".join(f"`{name}` {column_type}" for name, column_type in columns)
             execute_with_retry(
@@ -597,6 +602,22 @@ def ensure_landing_tables(connection, catalog: str, schema: str) -> None:
                 f"CREATE TABLE IF NOT EXISTS {landing_relation(catalog, schema, table)} "
                 f"({column_sql}) CLUSTER BY AUTO",
             )
+
+
+def schema_exists(cursor, catalog: str, schema: str) -> bool:
+    """Whether the schema is present, read from the system information schema.
+
+    Bound parameters rather than interpolation: the names come from a Variable, and this is
+    the one query here that runs before any identifier has been quoted. Retried like every
+    other statement, because on a cold warehouse this is the first thing the task issues.
+    """
+    execute_with_retry(
+        cursor,
+        "select 1 from system.information_schema.schemata "
+        "where catalog_name = :catalog and schema_name = :schema",
+        {"catalog": catalog, "schema": schema},
+    )
+    return cursor.fetchone() is not None
 
 
 def _value_group(columns: Sequence[tuple[str, str]], index: int) -> str:

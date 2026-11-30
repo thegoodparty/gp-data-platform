@@ -31,15 +31,20 @@ page loop plus one association batch series per direction.
 
 ### Connections (set in Astro Environment Manager)
 
-- `databricks_conn_id` (Variable) names a Databricks connection (Generic, OAuth M2M).
+- `databricks_hubspot_loader` (Airflow connection) — the loader's own Databricks identity,
+  `sp_hubspot_loader`, which reaches `raw.hubspot` and nothing else. It is named by a
+  Variable and is **required**: the DAG never falls back to the shared `databricks_conn_id`,
+  because that resolves to the `airflow` service principal, which runs every other DAG and
+  must not be given a raw writer role.
 
 ### Variables
 
-- `databricks_conn_id` — the Variable naming the Databricks connection.
+- `hubspot_companion_databricks_conn_id` — the Variable naming the loader's Databricks
+  connection. **Set it in astro-prod only**: there is no dev loader principal yet, so an
+  unset Variable fails the run here rather than letting it borrow the shared connection.
 - `hubspot_companion_landing_schema` — `catalog.schema` the companion tables land in.
-  Production is `raw.hubspot`; a dev deployment is `dev.hubspot`, because `raw` has no
-  `_dev` sibling. One Variable rather than a catalog and a schema pair, so an environment
-  cannot be half-pointed at production, and so it matches the sibling companion DAG.
+  Production is `raw.hubspot`. One Variable rather than a catalog and a schema pair, so an
+  environment cannot be half-pointed at production, and so it matches the sibling DAG.
 - `hubspot_companion_loader_token` — the read-only loader key. Read at task runtime and
   nowhere else.
 
@@ -49,20 +54,19 @@ page loop plus one association batch series per direction.
 
 The DAG deploys `is_paused_upon_creation=True`: unpausing is the owner-gated activation step.
 
-Unpause only AFTER the cutover creates `raw.hubspot` and hands it to ingestor. The first run
-issues `CREATE SCHEMA IF NOT EXISTS` on its target, and whoever creates a schema owns it, so
-running first would leave the loader's principal owning a production schema.
+Unpause only AFTER the loader's Databricks connection and Variables exist. The first run
+creates its landing tables, and only creates the schema when it is absent, so a schema this
+principal makes would be one it owns.
 
 ### Schedule
 
-At least daily, since the warehouse copy is expected to be current each day, and the exact
-hour is an owner decision rather than something to bake in here. So the cron comes from the
-Astro environment variable `HUBSPOT_OFFICE_HOLDERS_SCHEDULE` and falls back to `@daily`; it
-is read at parse time because that is when Airflow resolves a schedule.
+Twice daily at 11:45 and 23:45 UTC, after the Lakeflow pipeline's 11:00 and 23:00 runs and
+after the activity-association DAG at 11:30 and 23:30, so both companion tables are current
+before the 12:02 and 00:02 dbt builds. The cadence lives here rather than in a deployment's
+environment: it is a decision, and a schedule set per deployment is a silent surprise.
 """
 
 import logging
-import os
 
 from airflow.sdk import Param, Variable, dag, get_current_context, task
 from include.custom_functions.databricks_utils import connect_from_conn_id
@@ -77,18 +81,19 @@ from pendulum import datetime, duration
 t_log = logging.getLogger("airflow.task")
 
 TOKEN_VARIABLE = "hubspot_companion_loader_token"
+# The loader's own Databricks connection, named by a Variable and required. There is no
+# fallback to the shared `databricks_conn_id`: that resolves to the `airflow` service
+# principal, which runs every other DAG, and a loader asked to write raw as it would be
+# given a grant nobody intended.
+CONNECTION_VARIABLE = "hubspot_companion_databricks_conn_id"
 # The loader's own location Variable, not the shared `databricks_catalog` one. The landing is
 # in `raw`, whose tables a Lakeflow full refresh also writes, so pointing this at the catalog
 # the other DAGs land dbt-readable copies in would put the rows somewhere the dbt source never
 # looks. It mirrors the `hubspot_companion_landing_schema` dbt var, in `catalog.schema` form.
 LANDING_SCHEMA_VARIABLE = "hubspot_companion_landing_schema"
 
-# The cadence is an owner decision, not a property of the loader, so it comes from the
-# deployment's environment and defaults to once a day. Read at parse time because that is
-# when Airflow resolves a schedule.
-SCHEDULE_ENV = "HUBSPOT_OFFICE_HOLDERS_SCHEDULE"
-DEFAULT_SCHEDULE = "@daily"
-SCHEDULE = os.environ.get(SCHEDULE_ENV, DEFAULT_SCHEDULE).strip() or DEFAULT_SCHEDULE
+# After the activity DAG, and before the 12:02 and 00:02 builds.
+SCHEDULE = "45 11,23 * * *"
 
 
 @dag(
@@ -123,8 +128,9 @@ def extract_hubspot_office_holders():
         run_id = attempt_run_id(context)
 
         # A dry run opens no connection, so it needs no Databricks credential: it exists to
-        # show what the sweep would land.
-        connection = None if dry_run else connect_from_conn_id()
+        # show what the sweep would land. A real run requires the loader's own connection
+        # Variable, and an unset one raises here rather than falling back.
+        connection = None if dry_run else connect_from_conn_id(CONNECTION_VARIABLE)
 
         session = make_session()
         try:
