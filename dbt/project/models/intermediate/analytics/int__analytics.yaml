@@ -2790,6 +2790,22 @@ models:
         description: The model's guess, kept even when not trusted so a later reading can promote it.
 
 unit_tests:
+  # Shared outreach events count as a Win feature only when used from Win.
+  - name: user_feature_days_counts_only_win_outreach
+    model: int__user_feature_days
+    given:
+      - input: ref('win_feature_events')
+        format: sql
+        rows: |
+          select 'outreach_prep' as feature, 'Outreach - Campaign Created' as event_type, 'exact' as match_type, true as is_user_action, false as is_onboarding, true as win_only, 'Prepared outreach' as feature_label
+      - input: ref('int__amplitude_events_classified')
+        format: sql
+        rows: |
+          select '1' as user_id, 'Outreach - Campaign Created' as event_type, 'win' as event_product, timestamp'2026-10-01 10:00:00' as event_time, false as is_machine_emitted, '{}' as event_properties
+          union all select '2', 'Outreach - Campaign Created', 'serve', timestamp'2026-10-01 10:00:00', false, '{"product":"serve"}'
+    expect:
+      rows:
+        - {user_id: 1, feature: "outreach_prep", activity_date: "2026-10-01"}
   - name: hubspot_note_items_drops_stubs_and_voicemail
     model: int__user_hubspot_note_items
     given:

@@ -1399,7 +1399,8 @@ seeds:
       - name: win_only
         description: >
           Counts only when the event was used from Win. For agent chat events
-          that Serve shares; the rest of the seed is Win-only by name.
+          and `Outreach -` events, which Serve shares; the rest of the seed is
+          Win-only by name.
         data_tests:
           - not_null
 

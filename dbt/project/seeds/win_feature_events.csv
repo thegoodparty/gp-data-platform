@@ -34,12 +34,12 @@ voter_file_download,Voter Data - List Exported,exact,true,false,false,Downloaded
 voter_file_download,Contacts - Download,exact,true,false,false,Downloaded a voter file
 contact_tracking,Voter Data - Note Added,exact,true,false,false,Tracked voter contacts (notes or status)
 contact_tracking,Voter Data - Contact Status Changed,exact,true,false,false,Tracked voter contacts (notes or status)
-outreach_prep,Outreach - Campaign Created,exact,true,false,false,"Prepared outreach (created a campaign, built a call or door list, saved a draft)"
-outreach_prep,Outreach - Phone Banking Call List Created,exact,true,false,false,"Prepared outreach (created a campaign, built a call or door list, saved a draft)"
-outreach_prep,Outreach - Phone Banking Call Sheet Downloaded,exact,true,false,false,"Prepared outreach (created a campaign, built a call or door list, saved a draft)"
-outreach_prep,Outreach - Door Knocking List Created,exact,true,false,false,"Prepared outreach (created a campaign, built a call or door list, saved a draft)"
+outreach_prep,Outreach - Campaign Created,exact,true,false,true,"Prepared outreach (created a campaign, built a call or door list, saved a draft)"
+outreach_prep,Outreach - Phone Banking Call List Created,exact,true,false,true,"Prepared outreach (created a campaign, built a call or door list, saved a draft)"
+outreach_prep,Outreach - Phone Banking Call Sheet Downloaded,exact,true,false,true,"Prepared outreach (created a campaign, built a call or door list, saved a draft)"
+outreach_prep,Outreach - Door Knocking List Created,exact,true,false,true,"Prepared outreach (created a campaign, built a call or door list, saved a draft)"
 outreach_prep,Door Knocking - List Created,exact,true,false,false,"Prepared outreach (created a campaign, built a call or door list, saved a draft)"
-outreach_prep,Outreach - Draft Saved,exact,true,false,false,"Prepared outreach (created a campaign, built a call or door list, saved a draft)"
+outreach_prep,Outreach - Draft Saved,exact,true,false,true,"Prepared outreach (created a campaign, built a call or door list, saved a draft)"
 team_invite,Team - Member Invited,exact,true,false,false,Invited a teammate
 team_invite,Team - Invite Submitted,exact,true,false,false,Invited a teammate
 team_assign,Team - Outreach Assigned,exact,true,false,false,Assigned outreach to a teammate

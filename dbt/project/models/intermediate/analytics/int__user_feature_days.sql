@@ -5,8 +5,8 @@
 -- Which events count as a feature lives in the win_feature_events seed. Staff
 -- acting for the candidate is not the candidate using Win; the marker exists
 -- from 2026-03-24, and earlier impersonated events cannot be told apart.
--- Rows marked win_only are agent chat events shared with Serve, so only their
--- Win use counts.
+-- Rows marked win_only are agent chat and outreach events shared with Serve,
+-- so only their Win use counts.
 {{ config(materialized="table") }}
 
 with
