@@ -1,10 +1,18 @@
--- Fails when any source behind the user journey table had not loaded for two
+{{ config(severity="warn") }}
+
+-- Warns when any source behind the user journey table had not loaded for two
 -- days at its latest build. The build itself succeeds on stale inputs, so
--- without this a silently old table reads as a current one. Every source here
--- syncs at least daily, so two days is one missed sync plus slack.
+-- without this an old table would read as a current one, silently. Every
+-- source here syncs at least daily, so two days is one missed sync plus slack.
+--
+-- Warn rather than error: a stale source should show in the run without
+-- failing the build. These sources keep moving between loaders, so the test
+-- has failed for long stretches at a time on a move that was already known and
+-- already owned, which costs more build than it catches. The rows still name
+-- the stale source and its last load, so the report is unchanged.
 --
 -- Attached to the refresh log rather than the table so the log row is written
--- before this can fail, keeping the stale build on record.
+-- before this can report, keeping the stale build on record.
 with
     latest as (
         select *
