@@ -8,7 +8,7 @@ Service Principal, `sp_hubspot_loader`, and never as the shared `airflow` princi
 |---|---|---|
 | `extract_hubspot_companion` | `companion_activity_contact_associations` | 11:30 and 23:30 UTC |
 | `extract_hubspot_office_holders` | `companion_office_holders` and `companion_office_holders_runs` | 11:45 and 23:45 UTC |
-| `extract_hubspot_companion_full_sweep` | nothing: triggers the first DAG with `full_sweep=True` | Sunday 11:00 UTC |
+| `extract_hubspot_companion_full_sweep` | nothing: triggers the first DAG with `full_sweep=True` | Sunday 14:00 UTC |
 
 All three deploy `is_paused_upon_creation=True`. **Unpausing is the activation step**, and it
 comes last in the sequence below.
@@ -69,8 +69,13 @@ removed link would survive forever and a link added to an old activity would nev
 `extract_hubspot_companion_full_sweep` triggers it weekly with `full_sweep=True`, which bounds
 that staleness to a week at the cost of one pass over the worklist.
 
-The slots sit after the Lakeflow pipeline's 11:00 and 23:00 runs and before the 12:02 and 00:02
-dbt builds, so dbt reads each cycle's own snapshot.
+The two incremental slots sit after the Lakeflow pipeline's 11:00 and 23:00 runs and before the
+12:02 and 00:02 dbt builds, so dbt reads each cycle's own snapshot.
+
+**The weekly sweep runs at 14:00, after that day's 12:02 build.** `extract_hubspot_companion` is
+capped at one active run, so a sweep started at 11:00 would occupy the only slot and queue the
+11:30 incremental that the build depends on. At 14:00 the incremental is unaffected, and the
+sweep's results reach dbt at the next 00:02 build.
 
 `extract_hubspot_office_holders` sweeps the whole object every run instead, because the app
 upserts a record before creating its links, so a cursor would never revisit a record whose

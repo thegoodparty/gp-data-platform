@@ -25,9 +25,13 @@ def test_it_deploys_paused():
     assert _DAG.max_active_runs == 1
 
 
-def test_it_runs_weekly_on_sunday_before_the_build():
-    # Sunday 11:00, after that morning's pipeline and before the 12:02 build.
-    assert _DAG.timetable.expression == "0 11 * * 0"
+def test_it_runs_weekly_after_the_build_not_before_it():
+    """Sunday 14:00, deliberately after the 12:02 build.
+
+    The target DAG runs one at a time, so a sweep started at 11:00 would hold its only
+    active-run slot and queue the 11:30 incremental that the 12:02 build depends on.
+    """
+    assert _DAG.timetable.expression == "0 14 * * 0"
 
 
 def test_it_triggers_the_companion_dag_with_a_full_sweep():

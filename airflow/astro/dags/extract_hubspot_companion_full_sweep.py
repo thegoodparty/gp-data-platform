@@ -17,9 +17,11 @@ bound has not tightened this week.
 
 ### Schedule
 
-Sunday at **11:00 UTC**, after that morning's Lakeflow pipeline run at 11:00 and before the
-12:02 dbt build, so the sweep lands in the same cycle as the incremental runs and dbt reads a
-complete snapshot.
+Sunday at **14:00 UTC**. Deliberately **after** the 12:02 dbt build rather than before it: the
+triggered DAG runs one at a time, so a sweep started at 11:00 would occupy its only active-run
+slot and queue the 11:30 incremental, the run timed between the Lakeflow pipeline and that
+build. Starting at 14:00 leaves the incremental untouched, and the sweep's results reach dbt at
+the next 00:02 build, well inside the week the sweep exists to bound.
 """
 
 from __future__ import annotations
@@ -31,7 +33,8 @@ from pendulum import datetime, duration
 DAG_ID = "extract_hubspot_companion_full_sweep"
 TARGET_DAG_ID = "extract_hubspot_companion"
 
-SCHEDULE = "0 11 * * 0"
+# Sunday 14:00, clear of the 11:30 incremental it would otherwise queue.
+SCHEDULE = "0 14 * * 0"
 
 
 @dag(

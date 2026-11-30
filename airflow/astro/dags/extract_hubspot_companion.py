@@ -50,8 +50,13 @@ activity snapshot. Deploys paused; unpausing is the enable step.
 **The weekly full sweep is a separate DAG.** The incremental cursor moves on an activity's
 own `hs_lastmodifieddate`, which does not change when only an association is added or
 removed, so an incremental run alone would keep a removed link forever.
-`extract_hubspot_companion_full_sweep` triggers this DAG with `full_sweep=True` weekly, which
-bounds that staleness and costs one pass over the worklist.
+`extract_hubspot_companion_full_sweep` triggers this DAG with `full_sweep=True` on Sundays at
+14:00, which bounds that staleness and costs one pass over the worklist.
+
+**The sweep runs after that day's 12:02 build, not before it.** This DAG runs one at a time,
+so a sweep started at 11:00 would hold the only active-run slot and queue the 11:30
+incremental, which is the run timed between the Lakeflow pipeline and the build. At 14:00 the
+incremental is untouched, and the sweep's results reach dbt at the next 00:02 build.
 """
 
 from __future__ import annotations
