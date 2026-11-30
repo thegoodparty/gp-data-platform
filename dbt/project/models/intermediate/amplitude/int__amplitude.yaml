@@ -900,6 +900,7 @@ unit_tests:
           union all select 'Dashboard - Viewed', 'win_dashboard', 'win_dashboard', 'Dashboard', true, false, false, false, false
           union all select 'Win - Opponent Viewed', 'other', 'win_declared', 'know-your-opponent', true, false, false, false, false
           union all select 'Navigation - Clicked', 'navigation', 'navigation', null, false, false, false, false, false
+          union all select 'Outreach - Campaign Created', 'win_outreach_planning', 'win_outreach_planning', 'win_outreach_planning', true, false, false, false, false
       - input: ref('users')
         format: sql
         rows: |
@@ -921,6 +922,10 @@ unit_tests:
           union all select 9, 'Dashboard - Viewed', '2', '{"activeProduct":"serve"}'
           union all select 10, 'Win - Opponent Viewed', '1', '{}'
           union all select 11, 'Navigation - Clicked', '1', '{}'
+          union all select 12, 'Outreach - Campaign Created', '3', '{"product":"serve"}'
+          union all select 13, 'Outreach - Campaign Created', '2', '{}'
+          union all select 14, 'Outreach - Campaign Created', '3', '{"product":"win"}'
+          union all select 15, 'Outreach - Campaign Created', '3', '{"product":"both","activeProduct":"serve"}'
     expect:
       # Nulls last: dbt reorders null-valued keys per row, which breaks its positional union.
       rows:
@@ -933,6 +938,11 @@ unit_tests:
         - {n: 7, event_product: "win", product_source: "assumed_win"}
         - {n: 9, event_product: "win", product_source: "event_name"}
         - {n: 10, event_product: "win", product_source: "govern_tag"}
+        # Outreach is Win by name; only an explicit serve property moves it.
+        - {n: 12, event_product: "serve", product_source: "event_property"}
+        - {n: 13, event_product: "win", product_source: "event_name"}
+        - {n: 14, event_product: "win", product_source: "event_name"}
+        - {n: 15, event_product: "win", product_source: "event_name"}
         - {n: 8, event_product: null, product_source: null}
         - {n: 11, event_product: null, product_source: null}
 
