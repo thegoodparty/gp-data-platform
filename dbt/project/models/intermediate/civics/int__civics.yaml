@@ -635,6 +635,11 @@ models:
         databricks_tags:
           sensitive: identifier
 
+      - name: street_address
+        description: Candidate's home street address (TechSpeed).
+        databricks_tags:
+          sensitive: confidential
+
       - name: created_at
         data_tests:
           - not_null
