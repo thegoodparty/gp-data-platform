@@ -1,9 +1,9 @@
 -- Reader caveats live in _finance__models.yml: the cost is the gateway's own,
 -- and the newest day is partial.
 --
--- Model-list calls are excluded by type, not by an inclusion list, so a new
--- inference type counts by default. They carry no tokens or cost and would add
--- a blank-model row to every group.
+-- Listing calls (models, batches, files, containers) are excluded by type, not
+-- by an inclusion list, so a new inference type counts by default. They carry no
+-- model, tokens or cost and would add a blank-model row to every group.
 with
 
     usage as (
@@ -27,7 +27,9 @@ with
             exported_at
         from {{ ref("stg_airflow_source__bifrost_request_log") }}
         where
-            object_type is distinct from 'list_models'
+            not coalesce(
+                object_type = 'list_models' or endswith(object_type, '_list'), false
+            )
             and status in ('success', 'error', 'cancelled')
 
     ),
