@@ -270,10 +270,8 @@ models:
         description: L2's formatted landline, null unless it is a usable 10-digit number.
         databricks_tags:
           sensitive: identifier
-      # The voter-contract columns carry the tags gp_api_voters carries, so the
-      # analyst role reads them masked here too. The commercial source declares
-      # these sensitive, but the source tag hook does not reach its schema, so
-      # nothing propagates down to this table.
+      # Mirrors the gp_api_voters tags; the source tag hook does not reach the
+      # commercial schema, so nothing propagates to this table.
       - name: FirstName
         databricks_tags:
           sensitive: confidential
@@ -289,6 +287,11 @@ models:
       - name: Mailing_Addresses_ApartmentNum
         databricks_tags:
           sensitive: confidential
+      # The third character of the declared Delivery_Point_Check_Digit; the
+      # first two are the DPBC below.
+      - name: Mailing_Addresses_CheckDigit
+        databricks_tags:
+          sensitive: confidential
       - name: Mailing_Addresses_DPBC
         databricks_tags:
           sensitive: confidential
@@ -299,6 +302,9 @@ models:
         databricks_tags:
           sensitive: confidential
       - name: Residence_Addresses_ApartmentNum
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_CheckDigit
         databricks_tags:
           sensitive: confidential
       - name: Residence_Addresses_DPBC
@@ -391,10 +397,9 @@ models:
         description: L2's formatted landline, null unless it is a usable 10-digit number.
         databricks_tags:
           sensitive: identifier
-      # The voter-contract columns carry the tags gp_api_voters carries, so the
-      # analyst role reads them masked here too. CountyVoterID, StateVoterID and
-      # the two ExtraAddressLine columns are null on this table, and are tagged
-      # anyway so every column of the contract reads the same way.
+      # Mirrors the gp_api_voters tags; the source tag hook does not reach the
+      # commercial schema. CountyVoterID, StateVoterID and both ExtraAddressLine
+      # columns are always null here and are tagged to keep the contract uniform.
       - name: FirstName
         databricks_tags:
           sensitive: confidential
@@ -416,6 +421,9 @@ models:
       - name: Mailing_Addresses_ApartmentNum
         databricks_tags:
           sensitive: confidential
+      - name: Mailing_Addresses_CheckDigit
+        databricks_tags:
+          sensitive: confidential
       - name: Mailing_Addresses_DPBC
         databricks_tags:
           sensitive: confidential
@@ -429,6 +437,9 @@ models:
         databricks_tags:
           sensitive: confidential
       - name: Residence_Addresses_ApartmentNum
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_CheckDigit
         databricks_tags:
           sensitive: confidential
       - name: Residence_Addresses_DPBC
