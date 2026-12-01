@@ -1249,18 +1249,20 @@ models:
         description: >
           DDHQ's native ddhq_race_id (string-cast). Same propagation guarantee
           as source_candidate_id, paired with it as DDHQ's compound natural
-          key. Same warn-vs-error thresholds for the same reason.
+          key.
         data_tests:
-          # Threshold rationale tracked with the ER cluster-quality work
-          # (tightening these thresholds back to default is expected once
-          # that work lands).
+          # Warn only: a missing race id whose candidate surfaces under a twin
+          # race is an ER merge, not a lost result, and a whole race vanishing
+          # also drops its candidate ids, which the candidate-id test above
+          # still fails on. Keeping regular and special candidacies apart is
+          # cluster-quality work.
           - relationships:
               arguments:
                 to: ref('candidacy_stage')
                 field: ddhq_race_id
               config:
+                severity: warn
                 warn_if: ">0"
-                error_if: ">100"
                 # 2026+ only: <=2025 DDHQ rows enrich the archive era rather than
                 # surfacing standalone, so their id is not a mart key.
                 where: "election_date >= '2026-01-01'"
