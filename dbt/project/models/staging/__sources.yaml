@@ -814,6 +814,26 @@ sources:
             config:
               meta:
                 sensitive: confidential
+          # Contact details and the home street address, on the same rule as the
+          # officeholders feed below: this file is state candidate filings and
+          # county clerk directories, so names, city, URLs and social handles
+          # stay public record.
+          - name: email
+            config:
+              meta:
+                sensitive: identifier
+          - name: phone
+            config:
+              meta:
+                sensitive: identifier
+          - name: phone_clean
+            config:
+              meta:
+                sensitive: identifier
+          - name: street_address
+            config:
+              meta:
+                sensitive: confidential
         description: raw data load from Techspeed Google Drive
       - name: techspeed_gdrive_officeholders
         description: raw data load from Techspeed Google Drive

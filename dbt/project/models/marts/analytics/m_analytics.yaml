@@ -1592,6 +1592,11 @@ models:
           product user (prod_db_user_id). Distinguishes a real candidacy from a
           non-candidate sales contact, which has_won_election's NULL alone cannot
           (most prospects are candidates). Non-null boolean.
+        # A flag computed from the tagged candidate id. Propagation reaches it
+        # as `identifier`, and the hash mask cannot return a boolean, so without
+        # `open` every query on this table fails for a masked reader.
+        databricks_tags:
+          open: "true"
         data_tests:
           - not_null
       - name: gp_user_id
