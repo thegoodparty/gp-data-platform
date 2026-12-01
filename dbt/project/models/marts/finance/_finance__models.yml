@@ -28,9 +28,10 @@ models:
       excludes the gateway's model-list calls, which carry no tokens and no cost, so that a
       comparison against the gateway's own request counts compares like with like.
 
-      6. **`unattributed` is a bucket, not a person.** A request that carried neither a gateway
-      user nor a key becomes one `unattributed` row per day, provider and model, so those
-      requests stay visible and the totals still reconcile.
+      6. **`unattributed` is a bucket, not a person.** A request that named no one (no gateway
+      user, and no email in the key name, as with a key-less request or a shared or setup key)
+      becomes one `unattributed` row per day, provider and model, so those requests stay visible
+      and the totals still reconcile.
 
       7. **`unpriced_request_count`** counts the requests that used tokens while carrying no
       gateway cost, usually because the model is missing from the gateway's pricing catalog.
@@ -77,8 +78,8 @@ models:
           - not_null
       - name: person_email
         description: >
-          The person the requests belong to, or `unattributed` for requests that carried no
-          identity at all.
+          The person the requests belong to, or `unattributed` for requests that named no one:
+          no gateway user and no email in the key name.
         data_tests:
           - not_null
       - name: request_count
