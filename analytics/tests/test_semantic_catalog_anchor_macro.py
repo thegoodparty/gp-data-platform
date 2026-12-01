@@ -20,7 +20,8 @@ literally in that filter any more: both arrive through their macro, which is wha
 milestone guards below expand.
 
 `int__amplitude_win_activity` and its weekly variant also call both macros. Their
-intake gate is `is_recurrent` plus a hardcoded `Viewed` / `/dashboard` leg, and
+intake gate is `is_recurrent` scoped to the row's resolved Win product, plus a
+hardcoded `Viewed` / `/dashboard` leg, and
 `is_recurrent` is now itself derived from the same two declarations, so a leg added to
 a metric reaches those rollups without a second edit.
 
@@ -398,6 +399,22 @@ def test_every_model_counting_campaigns_drops_contact_legs():
         for call in re.finditer(r"is_outreach_activation_event\((.*?)\)\s*\}\}.*?\) as (\w+),", src, re.S):
             drops = "contact_legs=false" in call.group(1)
             assert drops == (call.group(2) in counts), f"{name}.{call.group(2)}"
+
+
+def test_the_win_rollups_intake_on_the_resolved_product():
+    """The allowlist is an event-name set, and Serve sends the same names.
+
+    Gating on the name alone put Serve-sent outreach into the rollups'
+    total_events and activity dates. The product rule is resolved in the
+    classified model, so the intake reads it there instead of restating it.
+    """
+    for name in (
+        "int__amplitude_win_activity",
+        "int__amplitude_win_activity_weekly",
+    ):
+        src = (MODELS / "intermediate/amplitude" / f"{name}.sql").read_text()
+        assert 'ref("int__amplitude_events_classified")' in src, name
+        assert re.search(r"is_recurrent\s+and\s+event_product\s*=\s*'win'", src), name
 
 
 def test_product_output_keeps_its_legs():

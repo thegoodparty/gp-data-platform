@@ -341,7 +341,11 @@ models:
 
       Grain: One row per user_id x activity_month_year.
 
-      Source: stg_amplitude__events.
+      Win activity only: the intake admits the recurrent allowlist where the
+      resolved product is Win, so a shared `Outreach -` event sent from Serve
+      stays out of total_events and the activity dates.
+
+      Source: int__amplitude_events_classified.
     columns:
       - name: user_id
         description: User identifier (BIGINT, cast from Amplitude string user_id).
@@ -490,7 +494,11 @@ models:
       not the user's local Monday. Fine for retention modeling at weekly
       cadence; flagged so reviewers don't second-guess edge-of-week boundaries.
 
-      Source: stg_amplitude__events.
+      Win activity only: the intake admits the recurrent allowlist where the
+      resolved product is Win, so a shared `Outreach -` event sent from Serve
+      stays out of total_events and the activity dates.
+
+      Source: int__amplitude_events_classified.
     columns:
       - name: user_id
         description: User identifier (BIGINT, cast from Amplitude string user_id).
@@ -761,9 +769,15 @@ models:
 
       - name: is_recurrent
         description: >
-          True for recurrent-activity events (vs one-off lifecycle milestones).
-          Determines which events belong in the Win activity rollups. Event-level
-          allowlist, not a pattern (see amplitude_event_is_recurrent macro).
+          The recurrent-activity candidate set: true for the event names the
+          amplitude_event_is_recurrent allowlist admits, false for one-off
+          lifecycle milestones. Event-level flag, not a pattern.
+
+          Product-neutral by construction: an event_type has no product, and the
+          same name can be sent by either product (the shared `Outreach -`
+          events). Scoping to Win happens at row grain, where the product is
+          resolved: mart_analytics.amplitude_events.is_recurrent and the Win
+          activity rollups' intake both combine this flag with event_product.
         data_tests:
           - not_null
 

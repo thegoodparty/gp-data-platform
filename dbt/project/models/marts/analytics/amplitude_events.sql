@@ -11,6 +11,11 @@
     the amplitude_event_taxonomy macros. Consumers must not re-derive product
     classification from event_type strings.
 
+    is_recurrent is Win-scoped at this grain. The allowlist admits event names
+    Serve also sends (a shared `Outreach -` event carries the Win name but the
+    Serve product), and the resolved product is what excludes them. The
+    catalog's flag stays product-neutral, because an event_type has no product.
+
     is_dashboard_view is exposed separately because is_recurrent cannot express
     it: the dashboard-view union includes a page-path leg ('Viewed' on
     '/dashboard') and is_recurrent is an event-name allowlist. Filtering
@@ -23,8 +28,12 @@ select
     coalesce(family, 'other') as family,
     coalesce(event_product = 'win', false) as is_win,
     coalesce(event_product = 'serve', false) as is_serve,
-    -- null-safe: IN-list yields null (not false) on a null event_type
-    coalesce({{ amplitude_event_is_recurrent("event_type") }}, false) as is_recurrent,
+    -- null-safe: IN-list yields null (not false) on a null event_type. Scoped to
+    -- Win so a Serve-sent `Outreach -` event is not recurrent Win activity.
+    (
+        coalesce({{ amplitude_event_is_recurrent("event_type") }}, false)
+        and coalesce(event_product = 'win', false)
+    ) as is_recurrent,
     -- null-safe for the same reason: the union's OR yields null on a null event_type
     coalesce(
         {{ is_dashboard_view_event("event_type", "event_properties:path::string") }},
