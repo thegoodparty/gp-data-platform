@@ -25,7 +25,7 @@ models:
       export has re-emitted.
 
       5. **Inference requests only.** `request_count` counts model inference requests and
-      excludes the gateway's model-list calls, which carry no tokens and no cost, so that a
+      excludes the gateway's listing calls, which carry no tokens and no cost, so that a
       comparison against the gateway's own request counts compares like with like.
 
       6. **`unattributed` is a bucket, not a person.** A request that named no one (no gateway
@@ -83,7 +83,7 @@ models:
         data_tests:
           - not_null
       - name: request_count
-        description: Inference requests in the group; model-list calls are excluded.
+        description: Inference requests in the group; listing calls are excluded.
         data_tests:
           - not_null
           - dbt_utils.accepted_range:
@@ -821,9 +821,18 @@ unit_tests:
               cast(0.5 as decimal(20, 6)), cast(0.25 as decimal(20, 6)),
               cast(0.25 as decimal(20, 6)), cast(0 as decimal(20, 6)),
               cast(null as string)
+          union all
+          -- Other listing types (batches, files, containers) are excluded too.
+          select
+              'r6', timestamp '2026-11-17 14:00:00', timestamp '2026-11-18 09:00:00',
+              'bedrock', cast(null as string), 'batch_list', 'error',
+              cast(0 as bigint), cast(0 as bigint), cast(0 as bigint), cast(0 as bigint),
+              cast(null as decimal(20, 6)), cast(null as decimal(20, 6)),
+              cast(null as decimal(20, 6)), cast(null as decimal(20, 6)),
+              cast(null as string)
     expect:
       rows:
-        # The model-list call is gone, so no blank-model group exists.
+        # The listing calls are gone, so no blank-model group exists.
         - {usage_date: "2026-11-17", model: model-a, person_email: "test.user@goodparty.org", request_count: 1, error_count: 0, unpriced_request_count: 1, total_tokens: 100, cost_usd: 0}
         # Zero-token failures sum to zero cost rather than to null.
         - {usage_date: "2026-11-17", model: model-b, person_email: "test.user@goodparty.org", request_count: 2, error_count: 2, unpriced_request_count: 0, total_tokens: 0, cost_usd: 0}
