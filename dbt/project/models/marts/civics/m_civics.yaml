@@ -8,6 +8,7 @@ models:
       Grain: One row per user.
 
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: user_id
         description: Primary key - unique user identifier from gp-api production database
         data_tests:
@@ -78,6 +79,8 @@ models:
 
       - name: pledged_campaign_count
         description: Number of campaigns where candidate took the GoodParty pledge
+        databricks_tags:
+          open: "true"
 
       - name: first_campaign_created_at
         description: Timestamp of user's first campaign creation
@@ -94,6 +97,8 @@ models:
         description: Whether user has at least one pledged campaign
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: is_win_user
         description: >
@@ -186,6 +191,7 @@ models:
       the user reused it for different elections).
 
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: campaign_version_id
         description: >
           Primary key - surrogate key derived from campaign_id and election
@@ -194,6 +200,8 @@ models:
         data_tests:
           - unique
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: campaign_id
         description: >
@@ -202,6 +210,8 @@ models:
           the user reused it for a new election.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: campaign_slug
         description: URL-friendly campaign identifier used in app URLs
@@ -210,9 +220,13 @@ models:
         description: >
           Foreign key to the organizations table. Links this campaign to its
           parent organization entity, which holds position and district data.
+        databricks_tags:
+          open: "true"
 
       - name: hubspot_id
         description: HubSpot company identifier associated with this campaign
+        databricks_tags:
+          open: "true"
 
       - name: user_id
         description: Foreign key to user table - the user who owns this campaign
@@ -243,38 +257,60 @@ models:
 
       - name: created_at
         description: Timestamp when this campaign was created
+        databricks_tags:
+          open: "true"
 
       - name: updated_at
         description: Timestamp when this campaign was last updated
+        databricks_tags:
+          open: "true"
 
       - name: is_verified
         description: Whether the campaign has been verified by GoodParty staff
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: is_active
         description: Whether the campaign is currently active
+        databricks_tags:
+          open: "true"
 
       - name: is_pro
         description: Whether the campaign is on pro tier
+        databricks_tags:
+          open: "true"
 
       - name: is_demo
         description: Whether the campaign is a demo/test account (exclude from production counts)
+        databricks_tags:
+          open: "true"
 
       - name: did_win
         description: Whether the candidate won their election. May be null if the outcome has not been recorded.
+        databricks_tags:
+          open: "true"
 
       - name: is_pledged
         description: Whether the candidate has taken the GoodParty pledge
+        databricks_tags:
+          open: "true"
 
       - name: election_date
         description: Date of the election the campaign is targeting
+        databricks_tags:
+          open: "true"
 
       - name: campaign_state
         description: U.S. state where the campaign is running
+        databricks_tags:
+          open: "true"
 
       - name: campaign_party
         description: Political party affiliation
+        databricks_tags:
+          open: "true"
 
       - name: election_level
         description: >
@@ -292,6 +328,8 @@ models:
                   - county
                   - state
                   - federal
+        databricks_tags:
+          open: "true"
 
       - name: campaign_office
         description: >
@@ -302,12 +340,16 @@ models:
           legacy office field. For historical versions, it uses the legacy office
           field from campaign details. Used as the human-readable
           label for what office the campaign is targeting.
+        databricks_tags:
+          open: "true"
 
       - name: ballotready_position_id
         description: >
           BallotReady position database ID, joined via organization ->
           election-api position. Replaces the deprecated base64-decoded
           campaign.details.positionId field.
+        databricks_tags:
+          open: "true"
 
       - name: normalized_position_name
         description: >
@@ -316,6 +358,8 @@ models:
           reference. Used for entity resolution — matching product campaigns
           to BallotReady candidacies by comparing standardized office names
           across sources.
+        databricks_tags:
+          open: "true"
 
       - name: is_latest_version
         description: >
@@ -324,6 +368,15 @@ models:
           current campaigns only, use `where is_latest_version`.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
+
+      - name: partisan_type
+        databricks_tags:
+          open: "true"
+      - name: ballotready_race_id
+        databricks_tags:
+          open: "true"
 
   - name: organizations
     description: >
@@ -500,12 +553,15 @@ models:
       gp_candidacy_id for non-BR clusters.
 
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: gp_candidacy_id
         description: Primary key - internally generated unique identifier for candidacies
         data_tests:
           - unique
           - not_null
           - is_uuid
+        databricks_tags:
+          open: "true"
 
       - name: gp_person_id
         description: >
@@ -534,6 +590,8 @@ models:
               config:
                 severity: warn
                 error_if: ">2000"
+        databricks_tags:
+          open: "true"
 
       - name: gp_election_id
         description: Foreign key to election table.
@@ -545,12 +603,16 @@ models:
               config:
                 where: "gp_election_id is not null"
                 severity: warn
+        databricks_tags:
+          open: "true"
 
       - name: product_campaign_id
         description: >
           Foreign key linking to campaigns.campaign_id in the civics mart.
           Only populated for candidates who created a campaign in the GoodParty
           app. NULL for BallotReady-only or HubSpot-only candidacies.
+        databricks_tags:
+          open: "true"
 
       - name: hubspot_contact_id
         description: >
@@ -564,6 +626,8 @@ models:
           JSON-array string (e.g. ["12345"]). Sourced from the gp_api campaign's
           HubSpot company id for post-2026 candidacies and from the archived
           HubSpot company association for 2025 candidacies.
+        databricks_tags:
+          open: "true"
 
       - name: candidate_id_source
         description: >
@@ -574,6 +638,8 @@ models:
 
       - name: party_affiliation
         description: Candidate's political party
+        databricks_tags:
+          open: "true"
 
       - name: is_incumbent
         description: >
@@ -609,6 +675,8 @@ models:
           - accepted_values:
               arguments:
                 values: [true, false]
+        databricks_tags:
+          open: "true"
 
       - name: is_open_seat
         description: Whether the race is for an open seat
@@ -622,6 +690,8 @@ models:
           Human-readable office name standardized across data sources (e.g.
           "City Council", "Mayor", "School Board"). Use this for reporting
           and display; use official_office_name for the full formal title.
+        databricks_tags:
+          open: "true"
 
       - name: official_office_name
         description: >
@@ -629,12 +699,16 @@ models:
           details (e.g. "City Council District 5 Seat A", "State Senate
           District 12"). More specific than candidate_office. NULL for
           2025 HubSpot archive records.
+        databricks_tags:
+          open: "true"
 
       - name: office_level
         description: >
           Office level from BallotReady's PositionLevel enum (City, Local,
           County, Township, State, Regional, Federal). 2025 archive records
           may have a subset of these values.
+        databricks_tags:
+          open: "true"
 
       - name: office_type
         description: >
@@ -644,6 +718,8 @@ models:
           position, derived from the normalized position name) whenever the
           crosswalk classifies the position; otherwise the per-source value
           (BallotReady preferred, then gp_api, then DDHQ) is kept.
+        databricks_tags:
+          open: "true"
 
       - name: candidacy_result
         description: >
@@ -693,6 +769,8 @@ models:
               config:
                 where: "candidacy_result is not null"
                 severity: warn
+        databricks_tags:
+          open: "true"
 
       - name: general_election_result
         description: >
@@ -757,6 +835,8 @@ models:
           Whether the candidate has taken the GoodParty pledge (boolean).
           A pledged candidate agreed to 4 qualifying statements either on the
           GoodParty website or via communication with the politics team.
+        databricks_tags:
+          open: "true"
 
       - name: is_verified
         description: >
@@ -766,6 +846,8 @@ models:
           was done manually by the politics team by checking for evidence of a
           legitimate campaign (campaign website, filing information, Facebook page,
           etc.). Manual verification was discontinued in 2026.
+        databricks_tags:
+          open: "true"
 
       - name: verification_status_reason
         description: >
@@ -779,12 +861,18 @@ models:
           - accepted_values:
               arguments:
                 values: [true, false]
+        databricks_tags:
+          open: "true"
 
       - name: primary_election_date
         description: Date of the primary election
+        databricks_tags:
+          open: "true"
 
       - name: general_election_date
         description: Date of the general election
+        databricks_tags:
+          open: "true"
 
       - name: primary_runoff_election_date
         description: Date of the primary runoff election, if applicable
@@ -812,6 +900,8 @@ models:
                 # merge expanded the candidacy universe.
                 warn_if: ">200"
                 error_if: ">300"
+        databricks_tags:
+          open: "true"
 
       - name: viability_score
         description: >
@@ -853,6 +943,8 @@ models:
           number and computes it live from election-api projected turnout.
           Rebuild it that way (win-analytics-knowledge sources.md, "Votes
           needed to win is not stored") rather than reading this column.
+        databricks_tags:
+          open: "true"
 
       - name: win_number_model
         description: Model version used for win number calculation
@@ -864,6 +956,8 @@ models:
           thresholds are defined in int__icp_offices and may change over time.
           Derived from int__icp_offices via br_position_database_id.
           NULL for records without BallotReady position match.
+        databricks_tags:
+          open: "true"
 
       - name: is_serve_icp
         description: >
@@ -881,6 +975,8 @@ models:
           offices require separate consideration. Thresholds defined in
           int__icp_offices. Derived via br_position_database_id.
           NULL for records without BallotReady position match.
+        databricks_tags:
+          open: "true"
 
       - name: source_systems
         description: |
@@ -903,11 +999,15 @@ models:
         description: Timestamp when the record was created
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: updated_at
         description: Timestamp when the record was last updated
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
     tests:
       - dbt_utils.expression_is_true:
@@ -932,12 +1032,15 @@ models:
       candidacies are published without a score: the scorer's model is trained
       on independent, nonpartisan and third-party candidacies only.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: gp_candidacy_id
         description: Primary key - inherited from candidacy (one row per candidacy).
         data_tests:
           - unique
           - not_null
           - is_uuid
+        databricks_tags:
+          open: "true"
       - name: viability_score
         description: >
           Numeric viability rating (0..5): the broad civics score
@@ -953,6 +1056,8 @@ models:
               arguments:
                 min_value: 0
                 max_value: 5
+        databricks_tags:
+          open: "true"
       - name: score_viability_automated
         description: >
           String category, always consistent with viability_score (same source
@@ -969,10 +1074,78 @@ models:
                   - "Has a Chance"
                   - "Likely to Win"
                   - "Frontrunner"
+        databricks_tags:
+          open: "true"
       - name: source_systems
         description: >
           Array of source systems contributing to this row, passed through from
           candidacy (see that model for the values).
+        databricks_tags:
+          open: "true"
+      - name: gp_candidate_id
+        databricks_tags:
+          open: "true"
+      - name: gp_election_id
+        databricks_tags:
+          open: "true"
+      - name: product_campaign_id
+        databricks_tags:
+          open: "true"
+      - name: hubspot_company_ids
+        databricks_tags:
+          open: "true"
+      - name: party_affiliation
+        databricks_tags:
+          open: "true"
+      - name: is_incumbent
+        databricks_tags:
+          open: "true"
+      - name: candidate_office
+        databricks_tags:
+          open: "true"
+      - name: official_office_name
+        databricks_tags:
+          open: "true"
+      - name: office_level
+        databricks_tags:
+          open: "true"
+      - name: office_type
+        databricks_tags:
+          open: "true"
+      - name: candidacy_result
+        databricks_tags:
+          open: "true"
+      - name: is_pledged
+        databricks_tags:
+          open: "true"
+      - name: is_verified
+        databricks_tags:
+          open: "true"
+      - name: is_partisan
+        databricks_tags:
+          open: "true"
+      - name: primary_election_date
+        databricks_tags:
+          open: "true"
+      - name: general_election_date
+        databricks_tags:
+          open: "true"
+      - name: br_position_database_id
+        databricks_tags:
+          open: "true"
+      - name: win_number
+        databricks_tags:
+          open: "true"
+      - name: is_win_icp
+        databricks_tags:
+          open: "true"
+      - name: is_win_supersize_icp
+        databricks_tags:
+          open: "true"
+      - name: created_at
+        databricks_tags:
+          open: "true"
+      - name: updated_at
         databricks_tags:
           open: "true"
     data_tests:
@@ -1026,6 +1199,7 @@ models:
       HubSpot-derived ids (not cluster-backed).
 
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: gp_candidate_id
         description: >
           Primary key - the person's gp_person_id on 2026+ rows (kept as an
@@ -1034,6 +1208,8 @@ models:
           - unique
           - not_null
           - is_uuid
+        databricks_tags:
+          open: "true"
 
       - name: gp_person_id
         description: >
@@ -1080,6 +1256,8 @@ models:
         description: U.S. state for the candidate
         data_tests:
           - is_state_abbreviation
+        databricks_tags:
+          open: "true"
 
       - name: email
         description: Candidate's email address
@@ -1195,12 +1373,15 @@ models:
       ddhq_race_id.
 
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: gp_candidacy_stage_id
         description: Primary key - internally generated unique identifier for candidacy stages
         data_tests:
           - unique
           - not_null
           - is_uuid
+        databricks_tags:
+          open: "true"
 
       - name: gp_person_id
         description: >
@@ -1232,6 +1413,8 @@ models:
               config:
                 warn_if: ">0"
                 error_if: ">30"
+        databricks_tags:
+          open: "true"
 
       - name: gp_election_stage_id
         description: Foreign key to election_stage table
@@ -1242,6 +1425,8 @@ models:
                 field: gp_election_stage_id
               config:
                 error_if: ">=100"
+        databricks_tags:
+          open: "true"
 
       - name: candidate_name
         description: Name of the candidate
@@ -1252,6 +1437,8 @@ models:
           this is the DDHQ candidate_id (a person-level ID). For 2026+ data,
           this is the BallotReady candidacy_id (a candidacy-stage-level ID,
           despite the column name).
+        databricks_tags:
+          open: "true"
 
       - name: source_race_id
         description: >
@@ -1261,6 +1448,8 @@ models:
 
       - name: candidate_party
         description: Candidate's political party affiliation
+        databricks_tags:
+          open: "true"
 
       - name: is_winner
         description: Whether the candidate won the election stage (boolean)
@@ -1347,6 +1536,8 @@ models:
               arguments:
                 min_value: "'1900-01-01'"
                 max_value: "'2050-12-31'"
+        databricks_tags:
+          open: "true"
 
       - name: election_stage
         description: >
@@ -1381,6 +1572,8 @@ models:
           based on L2 voter count. Thresholds defined in int__icp_offices.
           Derived from the election_stage table's ICP flags.
           NULL for records without BallotReady position match.
+        databricks_tags:
+          open: "true"
 
       - name: is_serve_icp
         description: >
@@ -1396,16 +1589,22 @@ models:
           Thresholds defined in int__icp_offices.
           Derived from the election_stage table's ICP flags.
           NULL for records without BallotReady position match.
+        databricks_tags:
+          open: "true"
 
       - name: created_at
         description: Timestamp when the record was created
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: updated_at
         description: Timestamp when the record was last updated
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: er_cluster_id
         description: >
@@ -1437,6 +1636,8 @@ models:
         description: >
           Product DB's native campaign_id (string-cast). Populated only
           when 'gp_api' is in source_systems.
+        databricks_tags:
+          open: "true"
 
       - name: source_systems
         description: |
@@ -1478,6 +1679,7 @@ models:
       doesn't already author better.
 
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: gp_election_id
         description: Primary key - internally generated unique identifier for elections
         data_tests:
@@ -1536,6 +1738,8 @@ models:
               arguments:
                 min_value: "'1900-01-01'"
                 max_value: "'2050-12-31'"
+        databricks_tags:
+          open: "true"
 
       - name: election_year
         description: Year of the election
@@ -1546,6 +1750,8 @@ models:
                 max_value: 2050
               config:
                 where: "election_year is not null"
+        databricks_tags:
+          open: "true"
 
       - name: filing_deadline
         description: Filing deadline for the election
@@ -1580,6 +1786,8 @@ models:
           - accepted_values:
               arguments:
                 values: [true, false]
+        databricks_tags:
+          open: "true"
 
       - name: is_uncontested_is_estimated
         description: >
@@ -1590,6 +1798,8 @@ models:
           - accepted_values:
               arguments:
                 values: [true, false]
+        databricks_tags:
+          open: "true"
 
       - name: number_of_opponents
         description: >
@@ -1599,6 +1809,8 @@ models:
           larger or the sources have none. The estimate needs >= 2 active
           candidacies in a stage; a field of <= 1 never asserts 0. See
           number_of_opponents_is_estimated.
+        databricks_tags:
+          open: "true"
 
       - name: number_of_opponents_is_estimated
         description: >
@@ -1609,6 +1821,8 @@ models:
           - accepted_values:
               arguments:
                 values: [true, false]
+        databricks_tags:
+          open: "true"
 
       - name: is_open_seat
         description: Whether the election is for an open seat
@@ -1649,6 +1863,8 @@ models:
                 # accordingly.
                 warn_if: ">150"
                 error_if: ">350"
+        databricks_tags:
+          open: "true"
 
       - name: is_judicial
         description: Whether the office is a judicial position (from BallotReady)
@@ -1658,6 +1874,8 @@ models:
                 values: [true, false]
               config:
                 where: "is_judicial is not null"
+        databricks_tags:
+          open: "true"
 
       - name: is_appointed
         description: Whether the office is an appointed position (from BallotReady)
@@ -1667,6 +1885,8 @@ models:
                 values: [true, false]
               config:
                 where: "is_appointed is not null"
+        databricks_tags:
+          open: "true"
 
       - name: br_normalized_position_type
         description: >
@@ -1674,6 +1894,8 @@ models:
           "Mayor", "School Board"). Used for cross-office comparison, ICP
           classification, and grouping offices into comparable categories
           regardless of how individual jurisdictions name them.
+        databricks_tags:
+          open: "true"
 
       - name: icp_voter_count
         description: >
@@ -1702,6 +1924,8 @@ models:
           L2 voter count. Thresholds defined in int__icp_offices.
           Derived via br_position_database_id.
           NULL for records without BallotReady position match.
+        databricks_tags:
+          open: "true"
 
       - name: is_serve_icp
         description: >
@@ -1716,6 +1940,8 @@ models:
           for the standard Win process, requiring separate consideration.
           Thresholds defined in int__icp_offices. Derived via br_position_database_id.
           NULL for records without BallotReady position match.
+        databricks_tags:
+          open: "true"
 
       - name: primary_election_date
         description: Date of the primary election stage, if applicable
@@ -1724,6 +1950,8 @@ models:
               arguments:
                 min_value: "'1900-01-01'"
                 max_value: "'2050-12-31'"
+        databricks_tags:
+          open: "true"
 
       - name: general_election_date
         description: Date of the general election stage, if applicable
@@ -1732,6 +1960,8 @@ models:
               arguments:
                 min_value: "'1900-01-01'"
                 max_value: "'2050-12-31'"
+        databricks_tags:
+          open: "true"
 
       - name: primary_runoff_election_date
         description: Date of the primary runoff election stage, if applicable
@@ -1740,6 +1970,8 @@ models:
               arguments:
                 min_value: "'1900-01-01'"
                 max_value: "'2050-12-31'"
+        databricks_tags:
+          open: "true"
 
       - name: general_runoff_election_date
         description: Date of the general runoff election stage, if applicable
@@ -1748,6 +1980,8 @@ models:
               arguments:
                 min_value: "'1900-01-01'"
                 max_value: "'2050-12-31'"
+        databricks_tags:
+          open: "true"
 
       - name: source_systems
         description: |
@@ -1807,6 +2041,7 @@ models:
       values BR doesn't already author better.
 
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: gp_election_stage_id
         description: Primary key - internally generated unique identifier for election stages
         data_tests:
@@ -1839,6 +2074,8 @@ models:
           BallotReady records. For 2025 archive records, populated when any
           candidacy at this stage has a product DB campaign link (base64-decoded
           campaign.details.positionId); otherwise NULL.
+        databricks_tags:
+          open: "true"
 
       - name: ddhq_race_id
         description: >
@@ -1876,6 +2113,8 @@ models:
               arguments:
                 min_value: "'1900-01-01'"
                 max_value: "'2050-12-31'"
+        databricks_tags:
+          open: "true"
 
       - name: election_name
         description: >
@@ -1982,6 +2221,8 @@ models:
           based on L2 voter count. Thresholds defined in int__icp_offices.
           Derived via br_position_id.
           NULL for 2025 archive records without BallotReady position match.
+        databricks_tags:
+          open: "true"
 
       - name: is_serve_icp
         description: >
@@ -1996,6 +2237,8 @@ models:
           threshold for the standard Win process, requiring separate consideration.
           Thresholds defined in int__icp_offices. Derived via br_position_id.
           NULL for 2025 archive records without BallotReady position match.
+        databricks_tags:
+          open: "true"
 
       - name: source_systems
         description: |
@@ -2041,6 +2284,7 @@ models:
       multiply rows. `source_systems` includes 'gp_api' when bridge matched.
 
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: gp_elected_official_term_id
         description: Primary key. Term-grain canonical UUID, sourced from int__civics_elected_official_ballotready.
         data_tests:
@@ -2326,6 +2570,8 @@ models:
         description: |
           HubSpot company ID for the matched gp-api campaign. Alias of
           `campaigns.hubspot_id` exposed at the term/campaign grain.
+        databricks_tags:
+          open: "true"
       - name: days_to_sworn_in
         description: |
           Audit: |bridge.br_term_start_date − bridge.sworn_in_date| in days.
@@ -2460,6 +2706,7 @@ models:
       does NOT apply here — see design spec for details.
 
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: gp_elected_official_id
         description: Primary key. Person-grain canonical UUID. Same value as BR person intermediate's gp_elected_official_id.
         data_tests:
@@ -2518,6 +2765,8 @@ models:
 
       - name: candidate_office
         description: Office name from latest term
+        databricks_tags:
+          open: "true"
 
       - name: office_level
         description: Level of government from latest term
@@ -2536,9 +2785,13 @@ models:
                   ]
               config:
                 severity: warn
+        databricks_tags:
+          open: "true"
 
       - name: office_type
         description: Type of office from latest term
+        databricks_tags:
+          open: "true"
 
       - name: state
         description: U.S. state from latest term
@@ -2548,6 +2801,8 @@ models:
                 values: "{{ get_us_states_list(include_DC=true, include_US=true, include_territories=true) }}"
               config:
                 severity: warn
+        databricks_tags:
+          open: "true"
 
       - name: city
         description: City from latest term
@@ -2593,6 +2848,8 @@ models:
                   ]
               config:
                 severity: warn
+        databricks_tags:
+          open: "true"
 
       - name: website_url
         description: Official's website
@@ -2690,6 +2947,8 @@ models:
         description: |
           Raw user-input party affiliation from gp-api. Audit copy of the
           value that feeds the canonical party_affiliation chain.
+        databricks_tags:
+          open: "true"
       - name: hubspot_contact_id
         description: |
           HubSpot contact ID for the gp-api user, sourced from raw
