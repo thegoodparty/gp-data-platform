@@ -1,7 +1,9 @@
 {{ config(materialized="sql") }}
 
--- Pinned exactly: dependencies install fresh on each execution, so an unpinned
--- release reaches prod untested (3.0 removed HumanName), and parsed names feed ER.
+-- Pinned exactly and served from the packages volume: dependencies install fresh
+-- on each execution, so a PyPI install here fails the build whenever pypi.org
+-- resets the connection, and an unpinned release reaches prod untested.
+-- environment_version 6 is what keeps callers from needing READ VOLUME.
 create or replace function {{ this }} (full_name string)
 returns
     struct<
@@ -14,7 +16,9 @@ returns
     >
 language
     python environment(
-        dependencies = '["nameparser==2.8.2"]', environment_version = 'None'
+        dependencies
+        = '["/Volumes/goodparty_data_catalog/dbt/packages/nameparser-2.8.2-py3-none-any.whl"]',
+        environment_version = '6'
     )
 as $$
 if not full_name:
