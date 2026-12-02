@@ -623,8 +623,8 @@ def activity_worklist_page_sql(
     activity_type: str,
     landing_table: str,
     branch: str,
-    cursor_pair: tuple[datetime, str] | None = None,
-    page_ts: datetime | None = None,
+    cursor_pair: tuple[datetime | str, str] | None = None,
+    page_ts: datetime | str | None = None,
     page_id: str | None = None,
     unseen_after_id: str | None = None,
     limit: int = WORKLIST_FETCH_CHUNK,
@@ -681,7 +681,7 @@ def activity_worklist_page_sql(
 
     if branch == "incremental":
         floored = page_ts is not None and page_id is not None
-        if floored:
+        if floored and page_ts is not None:
             params["after_ts"], params["after_id"] = format_cursor_ts(page_ts), str(page_id)
             predicate = (
                 "(source_changed_at > CAST(:after_ts AS TIMESTAMP) or "
@@ -695,6 +695,7 @@ def activity_worklist_page_sql(
             f"ORDER BY source_changed_at ASC, activity_id ASC LIMIT {int(limit)}"
         ), params
 
+    assert cursor_pair is not None  # guaranteed by the check above; narrows for the type checker
     params["cursor_ts"], params["cursor_id"] = format_cursor_ts(cursor_pair[0]), str(cursor_pair[1])
     incremental_predicate = (
         "(source_changed_at > CAST(:cursor_ts AS TIMESTAMP) or "
@@ -751,8 +752,8 @@ def _drain_pages(
     config: AssociationExtractionConfig,
     landing_table: str,
     branch: str,
-    cursor_pair: tuple[datetime, str] | None,
-    page_ts: datetime | None,
+    cursor_pair: tuple[datetime | str, str] | None,
+    page_ts: datetime | str | None,
     page_id: str | None,
     unseen_after_id: str | None,
     http_session: requests.Session,
