@@ -1043,8 +1043,12 @@ models:
       - name: user_phone
         description: User's phone number
 
+      # A signup zip is finer than city, so it stays masked like the other
+      # product-user geography.
       - name: user_zip
         description: User's zip code
+        databricks_tags:
+          sensitive: confidential
 
       - name: user_created_at
         description: Timestamp when user account was created (signup date)
@@ -2130,6 +2134,11 @@ models:
           connected_other, not_connected, unmapped (disposition GUID not yet in
           the seed), or null_disposition (no disposition set on the call). Use
           this rather than re-deriving outcomes from hs_call_disposition.
+      # Free-text subject, the same exposure as the body and summary.
+      - name: hs_call_title
+        description: Call title/subject.
+        databricks_tags:
+          sensitive: confidential
 
   - name: people_served
     description: >

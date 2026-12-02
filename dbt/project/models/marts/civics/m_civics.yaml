@@ -1504,6 +1504,9 @@ models:
           Top candidate matches considered during the DDHQ matching process.
           Shows alternative candidates the LLM evaluated before selecting or
           rejecting a match.
+        # Holds candidate names, so it is masked like candidate_name.
+        databricks_tags:
+          sensitive: confidential
 
       - name: has_match
         description: >
@@ -1620,6 +1623,9 @@ models:
         description: >
           TechSpeed's native candidate code. Populated only when 'techspeed'
           is in source_systems.
+        # Name-derived slug, masked the same way as the reverse-ETL candidate_code.
+        databricks_tags:
+          sensitive: confidential
 
       - name: ddhq_candidate_id
         description: >
@@ -2515,6 +2521,10 @@ models:
 
       - name: mailing_address_line_1
         description: Mailing address line 1 (BR)
+        # BR's office-holder mailing block is the official's own address, and
+        # the person-grain mart already masks it there.
+        databricks_tags:
+          sensitive: confidential
 
       - name: mailing_address_line_2
         description: Mailing address line 2 (BR)
@@ -3416,6 +3426,9 @@ models:
           or int__user_resolved_keys at user grain.
       - name: ts_candidate_code
         description: Stage-stripped TechSpeed candidate code when unambiguous, else NULL.
+        # Name-derived slug, masked the same way as the reverse-ETL candidate_code.
+        databricks_tags:
+          sensitive: confidential
       - name: first_name
         description: First name, precedence gp_api > HubSpot > BR > TS > TS officeholder.
       - name: last_name
