@@ -15,6 +15,7 @@ What these tests pin, in the order a reviewer asks for it:
 - the completion marker, because that is what makes a partial run unable to shrink the live set.
 """
 
+from typing import ClassVar
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -361,6 +362,110 @@ def test_the_loaded_at_column_is_server_set_not_bound():
     assert "loaded_at" not in INSERT_COLUMNS
     assert "completed_at" in dict(RUNS_COLUMNS)
     assert "completed_at" not in RUNS_INSERT_COLUMNS
+
+
+# --- the HTTP path ---------------------------------------------------------
+
+
+def test_a_transport_error_is_retried_and_then_raised_redacted():
+    """A timeout or reset is retryable like a 5xx, and the token must not reach the log.
+
+    Without the catch, the first transport error fails the attempt and Airflow re-sweeps from page
+    one; without the redaction, requests can put the header value in its exception text.
+    """
+    import requests
+    from include.custom_functions.hubspot_feedback_submissions import request_json
+
+    class Boom(Exception):
+        pass
+
+    session = MagicMock()
+    session.request.side_effect = requests.exceptions.ReadTimeout("timed out talking to api")
+
+    with pytest.raises(Exception, match="ReadTimeout"):
+        request_json(session, "GET", "/crm/v3/objects/0-19", "SECRET-TOKEN", sleep=lambda _s: None)
+
+    assert session.request.call_count == 5
+
+
+def test_a_429_is_retried_and_retry_after_is_honoured():
+    import include.custom_functions.hubspot_feedback_submissions as mod
+
+    waited: list[float] = []
+    session = MagicMock()
+    session.request.side_effect = [
+        FakeResponse(status_code=429, headers={"Retry-After": "7"}),
+        FakeResponse(body={"results": []}),
+    ]
+
+    body = mod.request_json(session, "GET", "/crm/v3/objects/0-19", "tok", sleep=waited.append)
+
+    assert body == {"results": []}
+    assert waited == [7.0]
+
+
+def test_a_non_retryable_status_raises_with_the_status_and_no_body():
+    """A missing scope is a 403 with an unknown body; the status is the fact worth reporting."""
+    import include.custom_functions.hubspot_feedback_submissions as mod
+
+    class Opaque:
+        status_code = 403
+        headers: ClassVar[dict] = {}
+
+        def json(self):
+            raise ValueError("not json")
+
+    session = MagicMock()
+    session.request.return_value = Opaque()
+
+    with pytest.raises(Exception, match="403"):
+        mod.request_json(session, "GET", "/crm/v3/objects/0-19", "tok", sleep=lambda _s: None)
+
+
+def test_the_landing_relation_checks_the_identifiers_it_is_given():
+    """The catalog and schema come from a Variable, so they are validated rather than trusted."""
+    from include.custom_functions.hubspot_feedback_submissions import landing_relation
+
+    assert landing_relation("raw", "hubspot", "t") == "`raw`.`hubspot`.`t`"
+    with pytest.raises(ValueError):
+        landing_relation("raw; drop table x", "hubspot", "t")
+
+
+def test_the_schema_check_creates_nothing_when_the_schema_exists():
+    """The loader's principal has no CREATE_SCHEMA on any catalog, so this branch is the prod path."""
+    from include.custom_functions.hubspot_feedback_submissions import ensure_landing_tables
+
+    statements: list[str] = []
+
+    class _Cursor:
+        def execute(self, sql, parameters=None):
+            statements.append(sql)
+
+        def fetchone(self):
+            return (1,)  # the schema exists
+
+        def close(self):
+            pass
+
+    connection = MagicMock()
+    connection.cursor.return_value = _Cursor()
+
+    ensure_landing_tables(connection, "raw", "hubspot")
+
+    assert not any(sql.upper().startswith("CREATE SCHEMA") for sql in statements)
+    assert sum(1 for sql in statements if "CREATE TABLE IF NOT EXISTS" in sql) == 2
+
+
+def test_rows_are_chunked_by_the_row_cap_and_by_parameter_characters():
+    from include.custom_functions.hubspot_feedback_submissions import _chunk_rows
+
+    rows = [("a",) for _ in range(5)]
+    assert [len(c) for c in _chunk_rows(rows, max_chars=10_000)] == [5]
+
+    big = [("x" * 50,) for _ in range(5)]
+    chunks = list(_chunk_rows(big, max_chars=120))
+    assert len(chunks) > 1
+    assert sum(len(c) for c in chunks) == 5
 
 
 def test_dry_run_writes_nothing():

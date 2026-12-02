@@ -187,9 +187,21 @@ def request_json(
     url = f"{HUBSPOT_API_BASE}{path}"
 
     for attempt in range(MAX_RETRIES):
-        response = session.request(
-            method, url, headers=headers, params=query, timeout=REQUEST_TIMEOUT_SECONDS
-        )
+        try:
+            response = session.request(
+                method, url, headers=headers, params=query, timeout=REQUEST_TIMEOUT_SECONDS
+            )
+        except requests.exceptions.RequestException as exc:
+            # A timeout or a reset is retryable in the same way a 5xx is: without this, the first
+            # transport error fails the attempt and Airflow has to re-sweep from page one. The
+            # token is redacted because requests can embed header values in its exception text.
+            if attempt == MAX_RETRIES - 1:
+                raise HubSpotError(
+                    f"{method} {path} failed after {MAX_RETRIES} attempts: "
+                    f"{type(exc).__name__}: {_redact(str(exc), token)}"
+                ) from None
+            sleep(retry_wait_seconds({}, attempt))
+            continue
         if is_retryable_status(response.status_code):
             if attempt == MAX_RETRIES - 1:
                 raise HubSpotError(
