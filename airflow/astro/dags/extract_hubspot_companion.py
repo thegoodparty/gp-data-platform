@@ -18,9 +18,8 @@ Variables:
 - `hubspot_companion_landing_schema` — `catalog.schema` the companion tables land in.
   `raw.hubspot` in production.
 - `hubspot_companion_activity_source` — `catalog.schema` holding the activity tables the
-  worklist reads, `raw.hubspot`, where the loader's principal has SELECT on the four
-  activity tables only. A Variable rather than a constant so the source can move without a
-  code change.
+  worklist reads, `raw.hubspot`. A Variable rather than a constant so the source can move
+  without a code change.
 - `hubspot_companion_databricks_conn_id` — the Variable naming the loader's own Databricks
   connection, `databricks_hubspot_loader`. **Required, with no fallback**: the shared
   `databricks_conn_id` resolves to the `airflow` service principal, which runs every other
@@ -29,11 +28,17 @@ Variables:
 ### Identity
 
 The loader runs as `sp_hubspot_loader`, through the group `hubspot_ingestor`, which holds
-`USE_CATALOG` on `raw`, `USE_SCHEMA` and `CREATE_TABLE` on `raw.hubspot`, and table-level
-`SELECT` on calls, meetings, notes and tasks. It is not a member of `ingestor`, so it reaches
-no other raw schema. The connection is set in **astro-prod only**; there is no dev loader
-principal yet, so an unset Variable fails the run rather than borrowing the shared
-connection.
+`USE_CATALOG` on `raw` and `USE_SCHEMA` and `CREATE_TABLE` on `raw.hubspot`.
+
+The Lakeflow pipeline runs as **the same principal**, so the activity tables it publishes
+belong to the loader, and it reads them as their owner with no `SELECT` grant of its own. The
+landing tables are created by the loader and therefore owned by it too. Anything that changes
+who the pipeline runs as changes who owns those tables, so a rebuild is the operation to think
+about, not a grant.
+
+It is not a member of `ingestor`, so it reaches no other raw schema. The connection is set in
+**astro-prod only**; there is no dev loader principal yet, so an unset Variable fails the run
+rather than borrowing the shared connection.
 
 ### Params
 

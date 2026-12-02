@@ -151,9 +151,9 @@ def validate_identifier(name: str, value: str) -> str:
 def split_qualified_name(value: str, variable_name: str) -> tuple[str, str]:
     """Split a `catalog.schema` Airflow Variable into its two validated parts.
 
-    Both the worklist's source relation and the landing schema are Variables, so the D3
-    cutover, which moves the activity tables into `raw.hubspot` where the loader's principal
-    has no SELECT, is a configuration change rather than a code change.
+    Both the worklist's source relation and the landing schema are Variables, so moving the
+    activity tables is a configuration change rather than a code change. The loader reaches those
+    tables as their owner, because the Lakeflow pipeline runs as the same principal.
 
     `variable_name` is in the error because a malformed Variable is fixed in the Airflow UI,
     and the message has to name which one.

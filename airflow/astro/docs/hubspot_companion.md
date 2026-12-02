@@ -20,14 +20,16 @@ comes last in the sequence below.
 - `USE_CATALOG` on `raw`, and nothing else at catalog level, so it reaches no other raw schema.
 - `USE_SCHEMA` and `CREATE_TABLE` on `raw.hubspot`. The loader creates its own landing tables
   and therefore owns them, so it needs no grant on them afterwards.
-- `SELECT` on `calls`, `meetings`, `notes` and `tasks` only, which is what the worklist query
-  reads. Contacts, companies, owners and emails are out of reach.
+- **Ownership** of `calls`, `meetings`, `notes` and `tasks`, which is what the worklist query
+  reads: the Lakeflow pipeline runs as `sp_hubspot_loader`, so the tables it publishes belong to
+  the loader and it reads them as their owner rather than through a `SELECT` grant, so there is no grant on
+  them to hold. Contacts, companies, owners and emails stay out of reach.
 - `CAN_USE` on the Starter warehouse.
 
 It is deliberately **not** a member of `ingestor`, which writes every raw schema.
 
-The loader does **not** create `raw.hubspot`. That schema is owned by `ingestor` and managed in
-`gp-terraform-dataplatform`, and the loader's principal holds no `CREATE_SCHEMA` on `raw`, so
+The loader does **not** create `raw.hubspot`. That schema is owned by `hubspot_ingestor` and
+managed in `gp-terraform-dataplatform`, and the loader's principal holds no `CREATE_SCHEMA` on `raw`, so
 each run checks `system.information_schema.schemata` and only issues `CREATE SCHEMA` when the
 schema is absent. In production it never is.
 
