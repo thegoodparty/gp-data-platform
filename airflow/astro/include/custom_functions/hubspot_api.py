@@ -675,6 +675,104 @@ def activity_worklist_sql(
     )
 
 
+def activity_worklist_page_sql(
+    source_prefix: str,
+    activity_object: str,
+    activity_type: str,
+    landing_table: str,
+    branch: str,
+    cursor_pair: tuple[datetime, str] | None = None,
+    page_ts: datetime | None = None,
+    page_id: str | None = None,
+    unseen_after_id: str | None = None,
+    limit: int = WORKLIST_FETCH_CHUNK,
+) -> tuple[str, dict]:
+    """One page of the worklist, for a read that must not materialise the whole set.
+
+    `branch` is required and independent of whether a cursor exists. Deriving it from the cursor
+    is how an earlier draft inverted both branches, so the caller says which branch it is
+    draining and a value that is neither is refused rather than defaulted.
+
+    Two branches, which cannot share a page floor:
+
+    - **unseen**: activities with no landing row at all, whatever their timestamp, paged by
+      `activity_id` alone. These can sit behind the cursor, so they are never floored at it. The
+      branch also excludes everything the incremental branch will list, taken against the original
+      `cursor_pair`: a newly created activity has no landing row AND sits above the cursor, and
+      without that exclusion it would be fetched and inserted twice every run.
+    - **incremental**: activities at or past the cursor pair, paged by that pair.
+
+    `cursor_pair` is the ORIGINAL derived pair and stays fixed for every page of both phases. It
+    is not the page floor; `page_ts`/`page_id` and `unseen_after_id` are.
+
+    Values are bound (`:after_ts`, `:after_id`, `:cursor_ts`, `:cursor_id`, `:unseen_after_id`),
+    never interpolated: they are derived from a cursor. Identifiers are validated and quoted.
+    """
+    catalog, schema = validate_source_prefix(source_prefix)
+    validate_identifier("activity object", activity_object)
+    if not _ACTIVITY_TYPE_RE.match(activity_type or ""):
+        raise ValueError(f"not a valid activity type: {activity_type!r}")
+    if branch not in ("unseen", "incremental"):
+        raise ValueError(f"not a valid branch: {branch!r}")
+    if branch == "unseen" and cursor_pair is None:
+        # No cursor means nothing is unseen: the incremental branch already lists everything.
+        raise ValueError("the unseen branch needs a cursor pair")
+    source = f"`{catalog}`.`{schema}`.`{activity_object}`"
+    params: dict = {}
+
+    def grouped(floored_at_param: str | None) -> str:
+        """One row per activity at its own max modified time, optionally floored.
+
+        The floor goes inside the scan rather than on its output, because the scan renames
+        `hs_lastmodifieddate` and a predicate naming the old column there would not bind.
+        """
+        scan = "hs_lastmodifieddate IS NOT NULL"
+        if floored_at_param:
+            scan += f" AND hs_lastmodifieddate >= CAST({floored_at_param} AS TIMESTAMP)"
+        return (
+            "SELECT activity_id, max(source_changed_at) AS source_changed_at FROM ("
+            "SELECT cast(hs_object_id as string) AS activity_id, "
+            "hs_lastmodifieddate AS source_changed_at "
+            f"FROM {source} WHERE {scan}"
+            ") scanned WHERE activity_id IS NOT NULL GROUP BY activity_id"
+        )
+
+    if branch == "incremental":
+        floored = page_ts is not None and page_id is not None
+        if floored:
+            params["after_ts"], params["after_id"] = format_cursor_ts(page_ts), str(page_id)
+            predicate = (
+                "(source_changed_at > CAST(:after_ts AS TIMESTAMP) or "
+                "(source_changed_at = CAST(:after_ts AS TIMESTAMP) and activity_id > :after_id))"
+            )
+        else:
+            predicate = "source_changed_at is not null"
+        return (
+            f"WITH incremental AS ({grouped(':after_ts' if floored else None)}) "
+            f"SELECT activity_id, source_changed_at FROM incremental WHERE {predicate} "
+            f"ORDER BY source_changed_at ASC, activity_id ASC LIMIT {int(limit)}"
+        ), params
+
+    params["cursor_ts"], params["cursor_id"] = format_cursor_ts(cursor_pair[0]), str(cursor_pair[1])
+    incremental_predicate = (
+        "(source_changed_at > CAST(:cursor_ts AS TIMESTAMP) or "
+        "(source_changed_at = CAST(:cursor_ts AS TIMESTAMP) and activity_id > :cursor_id))"
+    )
+    unseen_floor = ""
+    if unseen_after_id is not None:
+        params["unseen_after_id"] = str(unseen_after_id)
+        unseen_floor = " AND k.activity_id > :unseen_after_id"
+    return (
+        f"WITH unseen AS (SELECT k.activity_id, k.source_changed_at FROM ({grouped(None)}) k "
+        f"WHERE NOT EXISTS (SELECT 1 FROM {landing_table} landed "
+        f"WHERE landed.activity_type = '{activity_type}' "
+        f"AND landed.activity_id = k.activity_id) "
+        f"AND NOT ({incremental_predicate}){unseen_floor}) "
+        "SELECT activity_id, source_changed_at FROM unseen "
+        f"ORDER BY activity_id ASC LIMIT {int(limit)}"
+    ), params
+
+
 @dataclass(frozen=True)
 class AssociationExtractionConfig:
     """Per-run values threaded through the extraction, resolved by the DAG at runtime."""

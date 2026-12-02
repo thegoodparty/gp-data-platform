@@ -25,10 +25,12 @@ from include.custom_functions.hubspot_api import (
     INSERT_COLUMNS,
     LANDING_COLUMNS,
     NO_ASSOCIATIONS_SUBCATEGORIES,
+    WORKLIST_FETCH_CHUNK,
     AssociationExtractionConfig,
     LandedAssociation,
     _post,
     _redact,
+    activity_worklist_page_sql,
     activity_worklist_sql,
     build_snapshot_rows,
     chunk_rows_for_insert,
@@ -47,6 +49,11 @@ from include.custom_functions.hubspot_api import (
 )
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "hubspot_api"
+
+# The landing table the page builder is told to write against, and a cursor pair the incremental
+# and unseen branches share in the tests below.
+LANDING = "`dev`.`hubspot`.`companion_activity_contact_associations`"
+PAIR = ("2026-11-01 12:00:00.000000", "101")
 
 
 def _fixture(name: str) -> dict:
@@ -869,3 +876,214 @@ def test_a_full_sweep_does_not_read_a_cursor():
 
     executed = [sql for sql, _ in connection.cursor().executed]
     assert not any("ORDER BY source_changed_at DESC" in sql for sql in executed)
+
+
+# --- the paged worklist ----------------------------------------------------
+#
+# One page at a time, so peak memory is the page and not the table. Everything below pins the
+# branch decision, because deriving the branch from whether a cursor exists is how an earlier
+# draft of this change inverted both branches and turned every incremental run into a full sweep.
+
+
+def test_an_incremental_page_selects_the_incremental_branch_and_is_bound():
+    sql, params = activity_worklist_page_sql(
+        source_prefix="raw.hubspot",
+        activity_object="calls",
+        activity_type="CALL",
+        landing_table=LANDING,
+        branch="incremental",
+        cursor_pair=PAIR,
+        page_ts=PAIR[0],
+        page_id=PAIR[1],
+        limit=10_000,
+    )
+
+    assert "FROM incremental WHERE" in sql
+    assert "NOT EXISTS" not in sql
+    assert sql.rstrip().endswith("ORDER BY source_changed_at ASC, activity_id ASC LIMIT 10000")
+    # Bound, never interpolated: the values come from a derived cursor.
+    assert "2026-11-01" not in sql
+    assert "'101'" not in sql
+    assert params == {"after_ts": PAIR[0], "after_id": PAIR[1]}
+
+
+def test_an_unseen_page_selects_the_unseen_branch_keyed_on_activity_id():
+    sql, params = activity_worklist_page_sql(
+        source_prefix="raw.hubspot",
+        activity_object="calls",
+        activity_type="CALL",
+        landing_table=LANDING,
+        branch="unseen",
+        cursor_pair=PAIR,
+        unseen_after_id="700",
+    )
+
+    assert sql.rstrip().startswith("WITH unseen AS")
+    assert "ORDER BY activity_id ASC LIMIT" in sql
+    assert "k.activity_id > :unseen_after_id" in sql
+    # Never floored at the cursor: a floor is exactly what hides the rows this branch exists for.
+    assert "hs_lastmodifieddate >=" not in sql
+    assert params == {"cursor_ts": PAIR[0], "cursor_id": PAIR[1], "unseen_after_id": "700"}
+
+
+def test_the_unseen_branch_excludes_what_the_incremental_branch_will_list():
+    """A new activity has no landing row AND sits above the cursor.
+
+    Without this exclusion it matches both branches and is fetched and inserted twice every run.
+    The predicate is taken against the original pair, which is why it is bound as :cursor_ts.
+    """
+    sql, _ = activity_worklist_page_sql(
+        source_prefix="raw.hubspot",
+        activity_object="calls",
+        activity_type="CALL",
+        landing_table=LANDING,
+        branch="unseen",
+        cursor_pair=PAIR,
+    )
+
+    assert "AND NOT ((source_changed_at > CAST(:cursor_ts AS TIMESTAMP)" in sql
+    assert "activity_id > :cursor_id))" in sql
+
+
+def test_the_unseen_branch_keeps_the_original_pair_across_pages():
+    """The page floor advances; the pairs the dedupe is taken against does not."""
+    _, first = activity_worklist_page_sql(
+        source_prefix="raw.hubspot",
+        activity_object="calls",
+        activity_type="CALL",
+        landing_table=LANDING,
+        branch="unseen",
+        cursor_pair=PAIR,
+    )
+    _, second = activity_worklist_page_sql(
+        source_prefix="raw.hubspot",
+        activity_object="calls",
+        activity_type="CALL",
+        landing_table=LANDING,
+        branch="unseen",
+        cursor_pair=PAIR,
+        unseen_after_id="700",
+    )
+
+    assert "unseen_after_id" not in first
+    assert second["cursor_ts"] == first["cursor_ts"] == PAIR[0]
+    assert second["cursor_id"] == first["cursor_id"] == PAIR[1]
+    assert second["unseen_after_id"] == "700"
+
+
+def test_an_incremental_page_floors_the_scan_but_keeps_the_strict_pair_predicate():
+    """`>=` in the scan, strict `>` on the outer pair.
+
+    The scan floor has to be `>=`, because an activity tied with the page boundary must still be
+    aggregated; the outer predicate then keeps only rows strictly past the pair. A bare `>` inside
+    the scan drops the rest of a tie group, which a bulk import produces in thousands.
+    """
+    sql, _ = activity_worklist_page_sql(
+        source_prefix="raw.hubspot",
+        activity_object="calls",
+        activity_type="CALL",
+        landing_table=LANDING,
+        branch="incremental",
+        cursor_pair=PAIR,
+        page_ts=PAIR[0],
+        page_id=PAIR[1],
+    )
+
+    scan_floor = sql.index("hs_lastmodifieddate >= CAST(:after_ts AS TIMESTAMP)")
+    assert scan_floor < sql.index("GROUP BY activity_id")
+    assert "source_changed_at > CAST(:after_ts AS TIMESTAMP)" in sql
+    assert "source_changed_at = CAST(:after_ts AS TIMESTAMP) and activity_id > :after_id" in sql
+
+
+def test_a_sweep_first_page_is_incremental_and_unfloored():
+    """No cursor at all: a full sweep lists everything, so the branch is incremental and the only
+    predicate is the not-null check. There is nothing to page against yet."""
+    sql, params = activity_worklist_page_sql(
+        source_prefix="raw.hubspot",
+        activity_object="calls",
+        activity_type="CALL",
+        landing_table=LANDING,
+        branch="incremental",
+        cursor_pair=None,
+    )
+
+    assert "FROM incremental WHERE" in sql
+    assert "NOT EXISTS" not in sql
+    assert "hs_lastmodifieddate >=" not in sql
+    assert "CAST(:after_ts" not in sql
+    assert params == {}
+
+
+def test_a_sweep_page_after_the_first_is_paged_by_the_pair():
+    sql, params = activity_worklist_page_sql(
+        source_prefix="raw.hubspot",
+        activity_object="calls",
+        activity_type="CALL",
+        landing_table=LANDING,
+        branch="incremental",
+        cursor_pair=None,
+        page_ts=PAIR[0],
+        page_id=PAIR[1],
+    )
+
+    assert "hs_lastmodifieddate >= CAST(:after_ts AS TIMESTAMP)" in sql
+    assert params == {"after_ts": PAIR[0], "after_id": PAIR[1]}
+
+
+@pytest.mark.parametrize("branch", ["", "everything", "INCREMENTAL", None])
+def test_a_page_branch_that_is_not_one_of_the_two_is_refused(branch):
+    """A branch that silently defaults is how the inversion got in."""
+    with pytest.raises(ValueError, match="branch"):
+        activity_worklist_page_sql(
+            source_prefix="raw.hubspot",
+            activity_object="calls",
+            activity_type="CALL",
+            landing_table=LANDING,
+            branch=branch,
+            cursor_pair=PAIR,
+        )
+
+
+def test_an_unseen_page_without_a_cursor_is_refused():
+    """Without a cursor nothing is unseen: the incremental branch lists everything, and the
+    existing whole-set SQL omits the branch in exactly that case. Returning one would be a
+    whole-table sweep wearing the unseen label."""
+    with pytest.raises(ValueError, match="cursor"):
+        activity_worklist_page_sql(
+            source_prefix="raw.hubspot",
+            activity_object="calls",
+            activity_type="CALL",
+            landing_table=LANDING,
+            branch="unseen",
+            cursor_pair=None,
+        )
+
+
+@pytest.mark.parametrize("limit", [1, 500, 10_000])
+def test_a_page_size_is_always_named_in_the_statement(limit):
+    """Every page carries an explicit LIMIT, so a regression to an unbounded read is visible in
+    the SQL rather than only in a memory profile."""
+    sql, _ = activity_worklist_page_sql(
+        source_prefix="raw.hubspot",
+        activity_object="calls",
+        activity_type="CALL",
+        landing_table=LANDING,
+        branch="incremental",
+        cursor_pair=None,
+        limit=limit,
+    )
+
+    assert sql.rstrip().endswith(f"LIMIT {limit}")
+
+
+def test_the_default_page_size_is_the_bounded_fetch_chunk():
+    sql, _ = activity_worklist_page_sql(
+        source_prefix="raw.hubspot",
+        activity_object="calls",
+        activity_type="CALL",
+        landing_table=LANDING,
+        branch="incremental",
+        cursor_pair=None,
+    )
+
+    assert sql.rstrip().endswith(f"LIMIT {WORKLIST_FETCH_CHUNK}")
