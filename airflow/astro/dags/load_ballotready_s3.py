@@ -95,7 +95,9 @@ def should_land(stream_name: str, requested: list[str]) -> bool:
 
 @dag(
     dag_id="load_ballotready_s3",
-    schedule="0 10 * * *",
+    # Monday only: BallotReady delivers once a week, so a daily schedule would insert six runs a
+    # week that can only log "nothing landed" and would bury a missed Monday delivery.
+    schedule="0 10 * * 1",
     start_date=datetime(2026, 12, 1, tz="UTC"),
     catchup=False,
     # One writer per landing table, and a concurrent run would only duplicate COPY INTO's work.

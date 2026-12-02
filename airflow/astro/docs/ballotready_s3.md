@@ -11,7 +11,9 @@ Service Principal, `sp_ballotready_loader`, and never as the shared `airflow` pr
 | `office_holders_v3` | `office_holders_v3` |
 | `recruitment_v1` | `recruitment_v1` |
 
-Monday 10:00 UTC. All three files had landed by 09:03 UTC on each of the last twelve Mondays.
+Monday 10:00 UTC (`0 10 * * 1`). All three files had landed by 09:03 UTC on each of the last
+twelve Mondays, so the hour of slack is real. A daily schedule would add six runs a week that can
+only find nothing new.
 
 ## Airflow only orchestrates
 

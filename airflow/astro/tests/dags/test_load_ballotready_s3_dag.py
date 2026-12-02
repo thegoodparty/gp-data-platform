@@ -95,8 +95,12 @@ def test_serialised_and_paused_on_creation():
 
 def test_scheduled_after_the_monday_delivery():
     """BallotReady has delivered all three files by 09:03 UTC on each of the last twelve Mondays, so
-    10:00 UTC follows it with an hour of slack and sits before the 12:02 build."""
-    assert _DAG.timetable.expression == "0 10 * * *"
+    10:00 UTC follows it with an hour of slack and sits before the 12:02 build.
+
+    Pinned to Monday deliberately. A daily cron is the mistake this test exists to catch: it would
+    run six times a week that can only find nothing new.
+    """
+    assert _DAG.timetable.expression == "0 10 * * 1"
 
 
 def test_one_task_per_stream_and_no_aws_dependency():
