@@ -2031,28 +2031,52 @@ sources:
             description: When the respondent submitted, as HubSpot records it.
           - name: hs_response_group
             description: HubSpot's response grouping for the submission.
+          # 134 of the 754 frozen rows carry a query string and none is a plain
+          # app.hubspot.com link, which is consistent with a per-response token. Tagged
+          # because that is a bearer-capable link, not because it is a URL.
           - name: hs_submission_url
             description: >
               A link to the submission in HubSpot. Most rows carry a query string, which is
               consistent with a per-response token.
+            config:
+              meta:
+                sensitive: confidential
           - name: hs_contact_id
             description: >
               The associated HubSpot contact id. Empty rather than null when a web survey
               was submitted anonymously, which staging normalises.
+            config:
+              meta:
+                sensitive: identifier
           - name: hs_contact_email_rollup
             description: The contact's email as HubSpot rolled it up onto the submission.
+            config:
+              meta:
+                sensitive: identifier
           - name: hs_contact_firstname
             description: The contact's first name as HubSpot copied it onto the submission.
+            config:
+              meta:
+                sensitive: confidential
           - name: hs_contact_lastname
             description: The contact's last name as HubSpot copied it onto the submission.
+            config:
+              meta:
+                sensitive: confidential
           - name: hs_content
             description: The raw response content HubSpot stores.
+            config:
+              meta:
+                sensitive: confidential
           - name: pmf_survey_4_options
             description: >
               The PMF answer, as HubSpot's internal option label. The mart decodes it, so
               a relabelled option moves the PMF score without moving a count.
           - name: pmf_additional_feedback
             description: Free text the respondent added to the PMF survey.
+            config:
+              meta:
+                sensitive: confidential
           - name: pmf_score
             description: >
               HubSpot's own PMF score for the submission. Landed for parity with the
@@ -2063,12 +2087,18 @@ sources:
             description: The satisfaction survey's 1 to 5 stars, as text; staging casts it.
           - name: survey_additional_notes
             description: Free text the respondent added to any survey.
+            config:
+              meta:
+                sensitive: confidential
           - name: user_research_opt_in
             description: Whether the respondent opted into user research.
           - name: win_user_research_opt_in
             description: The Win-specific research opt-in answer.
           - name: feature_request
             description: Free text feature request, where the survey asked for one.
+            config:
+              meta:
+                sensitive: confidential
           - name: hs_createdate
             description: HubSpot's property-level create date.
           - name: hs_lastmodifieddate
