@@ -579,8 +579,8 @@ def ensure_landing_tables(connection, catalog: str, schema: str) -> None:
 
     The schema is created only when it is missing, and the check is a query rather than
     `CREATE SCHEMA IF NOT EXISTS`, because the loader's principal holds `CREATE_SCHEMA` on
-    no catalog it writes: `raw.hubspot` belongs to ingestor and is created before the loader
-    ever runs. Unity Catalog requires `CREATE_SCHEMA` on the catalog for the statement even
+    no catalog it writes: `raw.hubspot` belongs to `hubspot_ingestor` and is created before the
+    loader ever runs. Unity Catalog requires `CREATE_SCHEMA` on the catalog for the statement even
     when the schema exists, so issuing it here would fail the run rather than no-op.
 
     A dev deployment still creates its own schema this way, because `raw` has no `_dev`

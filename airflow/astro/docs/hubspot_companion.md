@@ -20,14 +20,19 @@ comes last in the sequence below.
 - `USE_CATALOG` on `raw`, and nothing else at catalog level, so it reaches no other raw schema.
 - `USE_SCHEMA` and `CREATE_TABLE` on `raw.hubspot`. The loader creates its own landing tables
   and therefore owns them, so it needs no grant on them afterwards.
-- `SELECT` on `calls`, `meetings`, `notes` and `tasks` only, which is what the worklist query
-  reads. Contacts, companies, owners and emails are out of reach.
 - `CAN_USE` on the Starter warehouse.
 
 It is deliberately **not** a member of `ingestor`, which writes every raw schema.
 
-The loader does **not** create `raw.hubspot`. That schema is owned by `ingestor` and managed in
-`gp-terraform-dataplatform`, and the loader's principal holds no `CREATE_SCHEMA` on `raw`, so
+Separately from those grants, and worth not confusing with them: **`sp_hubspot_loader` owns
+`calls`, `meetings`, `notes` and `tasks`**, the four tables the worklist query reads. The Lakeflow
+pipeline runs as that principal, so it publishes those tables as their owner and reads them as
+owner rather than through a `SELECT` grant. There is no table grant on them to hold, lose or
+rebuild. Contacts, companies, owners and emails stay out of reach. A rebuild that changes who the
+pipeline runs as is what would move ownership; nothing else does.
+
+The loader does **not** create `raw.hubspot`. That schema is owned by `hubspot_ingestor` and
+managed in `gp-terraform-dataplatform`, and the loader's principal holds no `CREATE_SCHEMA` on `raw`, so
 each run checks `system.information_schema.schemata` and only issues `CREATE SCHEMA` when the
 schema is absent. In production it never is.
 
@@ -80,3 +85,19 @@ sweep's results reach dbt at the next 00:02 build.
 `extract_hubspot_office_holders` sweeps the whole object every run instead, because the app
 upserts a record before creating its links, so a cursor would never revisit a record whose
 links changed.
+
+### Restarting a sweep
+
+A sweep resumes: it starts at the furthest `(source_changed_at, activity_id)` its **own
+`dag_run_id`** has already landed, so a killed try costs a page rather than the whole pass, and
+the job's `retries` make progress instead of repeating.
+
+The consequence for an operator: **clearing a completed sweep's task resumes it, it does not
+restart it.** Airflow keeps the same run id on a clear, so the resume lookup finds that run's
+last landed pair and the attempt begins there, which on a finished sweep is the end. To re-read
+everything, trigger a **fresh** `full_sweep=True` run rather than clearing the old one: a new run
+id has nothing landed under it and starts from the top.
+
+This matters because a sweep exists to catch link changes that do not move
+`hs_lastmodifieddate`. A clear that silently resumed an empty tail would look like a successful
+sweep that refreshed nothing.
