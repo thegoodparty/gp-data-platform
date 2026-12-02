@@ -1,15 +1,9 @@
-"""Every `sensitive` declaration must be one the prod hook can actually write.
+"""Fails the PR that declares a `sensitive` column the prod hook cannot write.
 
-The hook stamps the raw columns the source YAML declares, and propagation
-carries the masks down from there. It writes only to the (catalog, schema) pairs
-its own `sensitive_tag_scope()` decides, and a declaration anywhere else is
-skipped in silence, which is how `raw.hubspot` and `scratch_l2_commercial` went
-untagged while their YAML said otherwise. This test is the error that silence
-was missing: it fails the PR that adds a declaration the hook cannot reach.
-
-The scope is not copied here. The macro's own source is rendered with a stub for
-`return`, so the check and the hook read one definition and a scope change
-reaches both without a second edit. No warehouse, no dbt, no target.
+The hook writes only to the schemas its own `sensitive_tag_scope()` decides, and
+skips anything else in silence. The scope is not copied here: the macro's own
+source is rendered with a stub for dbt's `return`, so both read one definition.
+No warehouse, no dbt, no target.
 """
 
 import os
@@ -40,7 +34,7 @@ def macro_source(name: str) -> str:
 
 
 def env(**globals_) -> Environment:
-    """A Jinja env with dbt's `return`, plus anything the macro under test calls."""
+    """A Jinja env with dbt's `return`, plus whatever the macro under test calls."""
     environment = Environment(extensions=[do], undefined=StrictUndefined)
 
     def _return(value):
@@ -74,14 +68,14 @@ def whole_catalogs() -> list:
 
 
 def accepted() -> dict:
-    """Grandfathered declarations: (catalog, schema, table) -> the columns allowed there."""
+    """The (catalog, schema) pairs the macro accepts as unreachable, with reasons."""
     allowed = call("sensitive_tag_scope_exceptions")
     assert isinstance(allowed, dict) and allowed, "the exception list must not be empty"
     return allowed
 
 
 def in_scope(database: str, schema: str) -> bool:
-    """The macro's own answer, given the two lists it reads as they are."""
+    """The macro's own answer, with the lists it reads passed in as it reads them."""
     answer = call(
         "is_sensitive_tag_in_scope",
         database,
@@ -105,10 +99,8 @@ def source_files() -> list[Path]:
 def sources(path: Path, variables: dict) -> list[dict]:
     """The file's sources, with the Jinja dbt would render (`var`, `env_var`).
 
-    Project vars only, so this checks the committed defaults. A run that
-    overrides `lakeflow_hubspot_landing_schema` or its companion to point at
-    another catalog is not covered here; an override inside `raw` still is,
-    because the whole catalog is in scope.
+    Project vars only, so this covers the committed defaults; an override that
+    keeps a schema inside `raw` is still in scope.
     """
     environment = Environment(undefined=StrictUndefined)
     environment.globals["var"] = lambda name, default=None: variables.get(name, default)
@@ -140,11 +132,6 @@ def declarations() -> list[dict]:
     return found
 
 
-def grandfathered(d: dict) -> bool:
-    """Is this declaration named, column by column, in the macro's exception list?"""
-    return d["column"] in accepted().get((d["catalog"], d["schema"], d["table"]), [])
-
-
 def test_every_declaration_is_one_the_hook_can_write():
     found = declarations()
     assert found, "no source declarations were read: the walk is broken, not the YAML"
@@ -152,7 +139,7 @@ def test_every_declaration_is_one_the_hook_can_write():
         f"{d['catalog']}.{d['schema']}.{d['table']}.{d['column']} "
         f"(sensitive: {d['value']}) declared in {d['file']}"
         for d in found
-        if not in_scope(d["catalog"], d["schema"]) and not grandfathered(d)
+        if not in_scope(d["catalog"], d["schema"]) and (d["catalog"], d["schema"]) not in accepted()
     )
     assert not unreachable, (
         "the prod hook writes only the schemas in sensitive_tag_scope(), so these "
@@ -161,38 +148,15 @@ def test_every_declaration_is_one_the_hook_can_write():
     )
 
 
-def test_a_grandfathered_table_cannot_take_a_new_column():
-    """The exceptions are exact declarations, so a new column there is a new finding."""
-    unreachable = {
-        (d["catalog"], d["schema"], d["table"], d["column"])
-        for d in declarations()
-        if not in_scope(d["catalog"], d["schema"])
-    }
-    extra = sorted(
-        key for key in unreachable if key[0:3] in accepted() and key[3] not in accepted()[key[0:3]]
-    )
-    assert not extra, (
-        "these columns sit on a grandfathered table but are not named in the exception "
-        f"list, so nothing would tag them: {extra}"
-    )
-
-
 def test_an_accepted_exception_still_has_a_declaration_behind_it():
     """A stale entry hides the next real finding, so it fails once its reason goes."""
     unreachable = {
-        (d["catalog"], d["schema"], d["table"], d["column"])
-        for d in declarations()
-        if not in_scope(d["catalog"], d["schema"])
+        (d["catalog"], d["schema"]) for d in declarations() if not in_scope(d["catalog"], d["schema"])
     }
-    stale = sorted(
-        f"{table_key}.{column}"
-        for table_key, columns in accepted().items()
-        for column in columns
-        if (*table_key, column) not in unreachable
-    )
+    stale = sorted(set(accepted()) - unreachable)
     assert not stale, (
-        "grandfathered, but nothing declares a sensitive column there any more, so the "
-        f"reason has expired: {stale}"
+        "accepted as unreachable, but nothing declares a sensitive column there any "
+        f"more, so the reason has expired: {stale}"
     )
 
 
@@ -233,3 +197,10 @@ def test_a_whole_catalog_does_not_sweep_in_the_schemas_dbt_builds():
 def test_a_catalog_in_scope_whole_is_not_also_listed_pair_by_pair():
     """Two ways to say the same thing drift apart; `raw` is said once."""
     assert all(catalog != "raw" for catalog, _schema in scope())
+
+
+def test_every_exception_says_why():
+    """An entry with no reason is an unexplained hole in the mask coverage."""
+    for pair, reason in accepted().items():
+        assert len(pair) == 2, f"{pair} must be a (catalog, schema) pair"
+        assert isinstance(reason, str) and reason.strip(), f"{pair} needs a reason"

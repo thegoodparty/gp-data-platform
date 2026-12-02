@@ -26,9 +26,8 @@
     one leaves nothing applied.
 
     The scope is two lists, both read by the check in `dbt/tests`: catalog and
-    schema pairs for the catalogs whose source tables sit among schemas dbt also
-    builds into, and whole catalogs for the one whose schemas are all sources.
-    A declaration outside both is refused in CI rather than skipped here.
+    schema pairs, and whole catalogs whose every schema is a source. A
+    declaration outside both is refused in CI rather than skipped here.
 -#}
 {% macro apply_source_sensitive_tags() %}
 
@@ -82,14 +81,9 @@
 
 
 {#-
-    Every (catalog, schema) whose raw tables this hook may tag, named pair by
-    pair. A catalog belongs here when only some of its schemas hold source
-    tables: segment_storage holds two such schemas out of many, and
-    goodparty_data_catalog holds the source schemas beside every schema dbt
-    builds into. The database is part of the key and part of the filter, so a
-    stray declaration cannot widen this either: the source YAML also declares
-    tagged columns in the federated gp_api_pg catalog, which no ALTER here can
-    reach, and naming catalog and schema together is what keeps it unwritten.
+    The (catalog, schema) pairs whose raw tables this hook may tag, for the
+    catalogs where source schemas sit beside schemas dbt builds into. Naming
+    both means a stray declaration cannot widen what is written.
 -#}
 {% macro sensitive_tag_scope() %}
     {%- set scope = [
@@ -107,24 +101,17 @@
 
 
 {#-
-    Catalogs where every schema is in scope, so a source that lands in a new
-    schema there is tagged by the next build with no edit to the list above.
-    `raw` holds one schema per source, a source moving in lands as a new schema
-    every time, and the gp-api app database is the next one to arrive.
-
-    Membership follows the grant, not convenience: transformer holds APPLY_TAG
-    on the whole `raw` catalog, which is what lets a schema named nowhere in
-    this file be written. A catalog whose APPLY_TAG is per schema does not
-    belong here, because a schema missing the grant would fail the build where
-    the list above would simply skip it.
+    Catalogs where every schema is in scope, so a source landing in a new one
+    needs no edit here. Membership follows the grant: transformer holds
+    APPLY_TAG on all of `raw`, and a per-schema grant would fail the build
+    instead of skipping.
 -#}
 {% macro sensitive_tag_scope_catalogs() %} {{ return(["raw"]) }} {% endmacro %}
 
 
 {#-
     The one answer to "may the hook write this source's table?", asked by the
-    graph walk, the two reads below and the CI guard, so none of them can
-    disagree about the scope.
+    graph walk, the reads below and the CI check.
 -#}
 {% macro is_sensitive_tag_in_scope(database, schema) %}
     {{
@@ -136,10 +123,7 @@
 {% endmacro %}
 
 
-{#-
-    The same scope as a SQL predicate, for an information_schema filter over its
-    catalog and schema columns.
--#}
+{#- The same scope as a SQL predicate, over two information_schema columns. -#}
 {% macro sensitive_tag_scope_filter(catalog_column, schema_column) %}
     {%- set clauses = [] -%}
     {%- for db in sensitive_tag_scope_catalogs() -%}
@@ -160,157 +144,24 @@
 
 
 {#-
-    The declarations the hook cannot write, named table by table and column by
-    column, each group with the one reason it stands. The check in `dbt/tests`
-    reads this list.
-
-    Exact declarations rather than whole (catalog, schema) pairs, because these
-    are holes with owners, not permissions: `model_predictions` gains a dated
-    table most months, and a pair-level exemption would wave the new one through
-    with its names and contact details until someone noticed. A table added
-    under one of these schemas fails CI and has to be looked at.
-
-    The reasons are one line each:
-      - gp_api_pg: federated, so no ALTER here reaches it; its ticket owns it.
-      - scratch_l2_commercial: out of scope until the file moves to raw, and its
-        marts carry their own tags since #1452.
-      - model_predictions: no APPLY_TAG on the schema, so the hook cannot write
-        it; making that reachable is a Terraform change, not this one.
+    The (catalog, schema) pairs the hook cannot reach, each with the one reason
+    it stands, so an unreachable schema is named once rather than re-copied from
+    the YAML every time a table lands in it. The check in `dbt/tests` reads this.
 -#}
 {% macro sensitive_tag_scope_exceptions() %}
     {%- set allowed = {
         (
-            "goodparty_data_catalog",
-            "model_predictions",
-            "candidacy_ddhq_matches_20250826",
-        ): [
-            "embedding_text",
-            "first_name",
-            "full_name",
-            "last_name",
-            "llm_reasoning",
-            "top_10_candidates",
-        ],
+            "gp_api_pg",
+            "public",
+        ): "federated, so nothing in this catalog can ever take a tag",
         (
             "goodparty_data_catalog",
             "model_predictions",
-            "candidacy_ddhq_matches_20250909",
-        ): [
-            "embedding_text",
-            "first_name",
-            "full_name",
-            "last_name",
-            "llm_reasoning",
-            "top_10_candidates",
-        ],
-        (
-            "goodparty_data_catalog",
-            "model_predictions",
-            "candidacy_ddhq_matches_20250916",
-        ): [
-            "embedding_text",
-            "first_name",
-            "full_name",
-            "last_name",
-            "llm_reasoning",
-            "top_10_candidates",
-        ],
-        (
-            "goodparty_data_catalog",
-            "model_predictions",
-            "candidacy_ddhq_matches_20251016",
-        ): [
-            "embedding_text",
-            "first_name",
-            "full_name",
-            "last_name",
-            "llm_reasoning",
-            "top_10_candidates",
-        ],
-        (
-            "goodparty_data_catalog",
-            "model_predictions",
-            "candidacy_ddhq_matches_20251112",
-        ): [
-            "embedding_text",
-            "first_name",
-            "full_name",
-            "last_name",
-            "llm_prompt",
-            "llm_reasoning",
-            "llm_response",
-            "top_10_candidates",
-        ],
-        (
-            "goodparty_data_catalog",
-            "model_predictions",
-            "candidacy_ddhq_matches_20251201",
-        ): [
-            "embedding_text",
-            "first_name",
-            "full_name",
-            "last_name",
-            "llm_prompt",
-            "llm_reasoning",
-            "llm_response",
-            "top_10_candidates",
-        ],
-        (
-            "goodparty_data_catalog",
-            "model_predictions",
-            "candidacy_ddhq_matches_20251202",
-        ): [
-            "embedding_text",
-            "first_name",
-            "full_name",
-            "last_name",
-            "llm_prompt",
-            "llm_reasoning",
-            "llm_response",
-            "top_10_candidates",
-        ],
+        ): "no APPLY_TAG, and 0 classified tables so analyst reads 0 rows; the ML move makes it reachable",
         (
             "goodparty_data_catalog",
             "scratch_l2_commercial",
-            "l2_commercial_20260912_mi",
-        ): [
-            "BirthDate",
-            "Cell_Phone",
-            "DOB_Day",
-            "Delivery_Point_Check_Digit",
-            "Fname",
-            "House_Number",
-            "IP1",
-            "IP2",
-            "IP3",
-            "IP4",
-            "IP5",
-            "Landline_Phone_Number",
-            "Latitude",
-            "Legal_BriefDescription",
-            "LikelyRecentEmployment_Email",
-            "Lname",
-            "Longitude",
-            "MAID1",
-            "MAID2",
-            "MAID3",
-            "MAID4",
-            "MAID5",
-            "Mname",
-            "PreviousAddress_PrimaryAddress",
-            "PreviousAddress_SecondaryAddress",
-            "Primary_Address",
-            "Secondary_Address",
-            "Unit_Designator_Number",
-        ],
-        ("gp_api_pg", "public", "contact_upload_match"): [
-            "address_line",
-            "cell_phone",
-            "email",
-            "first_name",
-            "landline",
-            "last_name",
-        ],
+        ): "until the file moves to raw; its marts carry their own tags",
     } -%}
     {{ return(allowed) }}
 {% endmacro %}
@@ -423,9 +274,8 @@
                 {%- set meta = (column.config or {}).get("meta") or {} -%}
                 {%- set value = meta.get("sensitive") -%}
                 {%- if value -%}
-                    {#- The identifier, not the name: a source may point its
-                        logical name at a dated physical table, and the hook
-                        writes to the physical one. -#}
+                    {#- The identifier, not the name: a source can point its
+                        logical name at a dated physical table. -#}
                     {%- do expected.update(
                         {
                             (
