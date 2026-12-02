@@ -1,0 +1,314 @@
+"""Contracts for the extract_hubspot_feedback_submissions loader.
+
+Feedback survey submissions are a HubSpot CRM object (type `0-19`) with no Lakeflow table, so this
+loader is their only path into the warehouse. Every test here is written against a recorded or
+hand-built response, never a live call: the loader's token is read at runtime from an Airflow Variable
+and no test holds it.
+
+What these tests pin, in the order a reviewer asks for it:
+
+- the object type and the cursor loop, because a wrong object id or a loop that does not advance
+  fails silently by returning nothing;
+- the property list, because a property omitted from the request comes back null rather than as an
+  error, which reads downstream as empty data;
+- the landing shape, because a missing key must land a null in a fixed column, not a missing column;
+- the completion marker, because that is what makes a partial run unable to shrink the live set.
+"""
+
+import json
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+from include.custom_functions.hubspot_feedback_submissions import (
+    LANDING_COLUMNS,
+    LANDING_TABLE,
+    OBJECT_TYPE,
+    PAGE_LIMIT,
+    PROPERTIES,
+    RUNS_TABLE,
+    FeedbackExtractionConfig,
+    extract_feedback_submissions,
+    list_submissions,
+    submission_row_values,
+)
+
+FIXTURES = Path(__file__).resolve().parent / "fixtures" / "hubspot_feedback"
+
+
+def _fixture(name: str) -> dict:
+    return json.loads((FIXTURES / name).read_text())
+
+
+class FakeResponse:
+    def __init__(self, body=None, status_code=200, headers=None):
+        self._body = body if body is not None else {}
+        self.status_code = status_code
+        self.headers = headers or {}
+
+    def json(self):
+        return self._body
+
+
+class FakeSession:
+    """Returns queued responses in order and records every request it was sent."""
+
+    def __init__(self, responses):
+        self._responses = list(responses)
+        self.requests = []
+
+    def request(self, method, url, headers=None, params=None, timeout=None):
+        self.requests.append({"url": url, "params": dict(params or {})})
+        response = self._responses.pop(0)
+        if isinstance(response, Exception):
+            raise response
+        return response
+
+
+# --- the object and the paging loop ----------------------------------------
+
+
+def test_the_object_type_is_feedback_submissions_0_19():
+    """HubSpot's object-type table: Feedback submissions is `0-19`.
+
+    A wrong id here fails as an empty or 404 read, not as a type error, so it is pinned.
+    """
+    assert OBJECT_TYPE == "0-19"
+
+
+def test_the_page_loop_reads_the_object_by_its_after_cursor_until_it_stops():
+    """Three pages, then no cursor. Each request carries the previous page's `after` token."""
+    session = FakeSession(
+        [
+            FakeResponse({"results": [{"id": "1"}], "paging": {"next": {"after": "AAA"}}}),
+            FakeResponse({"results": [{"id": "2"}], "paging": {"next": {"after": "BBB"}}}),
+            FakeResponse({"results": [{"id": "3"}]}),
+        ]
+    )
+
+    records = list(list_submissions(session, "tok"))
+
+    assert [r["id"] for r in records] == ["1", "2", "3"]
+    assert [r["params"].get("after") for r in session.requests] == [None, "AAA", "BBB"]
+    assert all(r["url"].endswith(f"/crm/v3/objects/{OBJECT_TYPE}") for r in session.requests)
+    assert all(r["params"]["limit"] == PAGE_LIMIT for r in session.requests)
+
+
+def test_a_cursor_that_stops_advancing_raises_rather_than_looping():
+    """A server repeating the same token would otherwise spin until the task times out."""
+    session = FakeSession(
+        [FakeResponse({"results": [], "paging": {"next": {"after": "SAME"}}}) for _ in range(3)]
+    )
+
+    with pytest.raises(Exception, match="paging|advance|after"):
+        list(list_submissions(session, "tok", max_pages=10))
+
+
+# --- the property list -----------------------------------------------------
+
+
+def test_every_property_is_requested_in_the_list_call():
+    """A property omitted from the request comes back null, not as an error.
+
+    This is the test that catches the most likely real bug: a property-name typo reads as empty
+    data downstream rather than failing anywhere.
+    """
+    session = FakeSession([FakeResponse({"results": []})])
+
+    list(list_submissions(session, "tok"))
+
+    requested = session.requests[0]["params"]["properties"].split(",")
+    assert set(requested) == set(PROPERTIES)
+    assert len(PROPERTIES) == 24
+
+
+def test_the_property_list_is_the_24_the_frozen_table_carries():
+    """All 24 keys the Airbyte `properties` JSON carries, `pmf_score` included.
+
+    The gate asked for all 24 to land: dropping one contradicts this list and a later addition
+    costs a backfill.
+    """
+    assert len(PROPERTIES) == 24
+    assert "pmf_score" in PROPERTIES
+    assert "hs_content" in PROPERTIES
+
+
+# --- the landing shape -----------------------------------------------------
+
+
+def test_a_record_missing_a_property_lands_a_null_not_a_missing_column():
+    """The landing has a fixed column list; an omitted key must produce a null, not a gap."""
+    values = submission_row_values(
+        {"id": "42", "properties": {"hs_survey_id": "8"}},
+        run_id="run-1",
+        loaded_at="2026-12-02T00:00:00+00:00",
+    )
+
+    assert len(values) == len(LANDING_COLUMNS)
+    by_name = dict(zip([name for name, _ in LANDING_COLUMNS], values, strict=True))
+    assert by_name["record_id"] == "42"
+    assert by_name["hs_survey_id"] == "8"
+    assert by_name["hs_content"] is None
+
+
+def test_the_landing_carries_the_top_level_object_timestamps():
+    """`createdAt`/`updatedAt` are top-level fields, not properties.
+
+    Measured on the frozen set: they are absent from `properties` and non-null on every row. Landing
+    only the properties would leave them null and the parity filter would match nothing.
+    """
+    values = submission_row_values(
+        {
+            "id": "42",
+            "createdAt": "2026-01-02T03:04:05Z",
+            "updatedAt": "2026-01-03T00:00:00Z",
+            "properties": {},
+        },
+        run_id="run-1",
+        loaded_at="2026-12-02T00:00:00+00:00",
+    )
+    by_name = dict(zip([name for name, _ in LANDING_COLUMNS], values, strict=True))
+
+    assert by_name["hs_created_at"] == "2026-01-02T03:04:05Z"
+    assert by_name["hs_updated_at"] == "2026-01-03T00:00:00Z"
+
+
+def test_every_landed_column_is_either_a_property_a_top_level_field_or_loader_metadata():
+    names = [name for name, _ in LANDING_COLUMNS]
+    assert names[:2] == ["record_id", "run_id"]
+    assert "loaded_at" in names
+    assert "hs_created_at" in names and "hs_updated_at" in names
+    props = [
+        n
+        for n in names
+        if n.startswith("hs_")
+        or n.startswith("pmf_")
+        or n.startswith("user_")
+        or n.startswith("survey_")
+        or n.startswith("feature_")
+    ]
+    assert set(props) <= set(PROPERTIES) | {"hs_created_at", "hs_updated_at"}
+
+
+# --- the completion marker -------------------------------------------------
+
+
+def test_the_completion_marker_is_the_last_write():
+    """Staging reads only runs that have a marker, so ordering is the whole property."""
+    writes = []
+    connection = MagicMock()
+
+    with (
+        patch(
+            "include.custom_functions.hubspot_feedback_submissions.ensure_landing_tables",
+            lambda *a, **k: None,
+        ),
+        patch(
+            "include.custom_functions.hubspot_feedback_submissions.list_submissions",
+            lambda *a, **k: iter([{"id": "1", "properties": {"hs_survey_id": "8"}}]),
+        ),
+        patch(
+            "include.custom_functions.hubspot_feedback_submissions.insert_landing_rows",
+            lambda *a, **k: writes.append("rows"),
+        ),
+        patch(
+            "include.custom_functions.hubspot_feedback_submissions.write_completion_marker",
+            lambda *a, **k: writes.append("marker"),
+        ),
+    ):
+        extract_feedback_submissions(
+            connection,
+            FakeSession([]),
+            FeedbackExtractionConfig(
+                catalog="raw",
+                schema="hubspot",
+                token="tok",
+                run_id="run-1",
+            ),
+        )
+
+    assert writes == ["rows", "marker"]
+
+
+def test_a_run_that_fails_before_the_marker_writes_no_marker():
+    writes = []
+    connection = MagicMock()
+
+    def boom(*a, **k):
+        raise RuntimeError("insert failed")
+
+    with (
+        patch(
+            "include.custom_functions.hubspot_feedback_submissions.ensure_landing_tables",
+            lambda *a, **k: None,
+        ),
+        patch(
+            "include.custom_functions.hubspot_feedback_submissions.list_submissions",
+            lambda *a, **k: iter([{"id": "1", "properties": {}}]),
+        ),
+        patch("include.custom_functions.hubspot_feedback_submissions.insert_landing_rows", boom),
+        patch(
+            "include.custom_functions.hubspot_feedback_submissions.write_completion_marker",
+            lambda *a, **k: writes.append("marker"),
+        ),
+        pytest.raises(RuntimeError, match="insert failed"),
+    ):
+        extract_feedback_submissions(
+            connection,
+            FakeSession([]),
+            FeedbackExtractionConfig(catalog="raw", schema="hubspot", token="tok", run_id="run-1"),
+        )
+
+    assert writes == []
+
+
+def test_a_sweep_that_returns_nothing_is_an_error_not_an_empty_snapshot():
+    """A marker over zero records would publish an empty live set."""
+    writes = []
+
+    with (
+        patch(
+            "include.custom_functions.hubspot_feedback_submissions.ensure_landing_tables",
+            lambda *a, **k: None,
+        ),
+        patch(
+            "include.custom_functions.hubspot_feedback_submissions.list_submissions",
+            lambda *a, **k: iter([]),
+        ),
+        patch(
+            "include.custom_functions.hubspot_feedback_submissions.write_completion_marker",
+            lambda *a, **k: writes.append("marker"),
+        ),
+        pytest.raises(Exception, match="no .*records|empty"),
+    ):
+        extract_feedback_submissions(
+            MagicMock(),
+            FakeSession([]),
+            FeedbackExtractionConfig(catalog="raw", schema="hubspot", token="tok", run_id="run-1"),
+        )
+
+    assert writes == []
+
+
+def test_dry_run_writes_nothing():
+    with (
+        patch("include.custom_functions.hubspot_feedback_submissions.write_completion_marker") as marker,
+        patch("include.custom_functions.hubspot_feedback_submissions.insert_landing_rows") as insert,
+    ):
+        summary = extract_feedback_submissions(
+            MagicMock(),
+            FakeSession([]),
+            FeedbackExtractionConfig(
+                catalog="raw", schema="hubspot", token="tok", run_id="run-1", dry_run=True
+            ),
+            records=[{"id": "1", "properties": {}}],
+        )
+
+    marker.assert_not_called()
+    insert.assert_not_called()
+    assert summary["records"] == 1
+
+
+def test_the_landing_table_names_are_the_companion_prefix():
+    assert LANDING_TABLE == "companion_feedback_submissions"
+    assert RUNS_TABLE == "companion_feedback_submissions_runs"
