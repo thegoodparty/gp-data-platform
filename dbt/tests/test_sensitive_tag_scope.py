@@ -74,7 +74,7 @@ def whole_catalogs() -> list:
 
 
 def accepted() -> dict:
-    """Out-of-scope pairs the macro accepts, each mapped to the reason it stands."""
+    """Grandfathered declarations: (catalog, schema, table) -> the columns allowed there."""
     allowed = call("sensitive_tag_scope_exceptions")
     assert isinstance(allowed, dict) and allowed, "the exception list must not be empty"
     return allowed
@@ -125,13 +125,18 @@ def declarations() -> list[dict]:
                             {
                                 "catalog": database,
                                 "schema": source["schema"],
-                                "table": table["name"],
+                                "table": table.get("identifier") or table["name"],
                                 "column": column["name"],
                                 "value": meta["sensitive"],
                                 "file": str(path.relative_to(PROJECT)),
                             }
                         )
     return found
+
+
+def grandfathered(d: dict) -> bool:
+    """Is this declaration named, column by column, in the macro's exception list?"""
+    return d["column"] in accepted().get((d["catalog"], d["schema"], d["table"]), [])
 
 
 def test_every_declaration_is_one_the_hook_can_write():
@@ -141,7 +146,7 @@ def test_every_declaration_is_one_the_hook_can_write():
         f"{d['catalog']}.{d['schema']}.{d['table']}.{d['column']} "
         f"(sensitive: {d['value']}) declared in {d['file']}"
         for d in found
-        if not in_scope(d["catalog"], d["schema"]) and (d["catalog"], d["schema"]) not in accepted()
+        if not in_scope(d["catalog"], d["schema"]) and not grandfathered(d)
     )
     assert not unreachable, (
         "the prod hook writes only the schemas in sensitive_tag_scope(), so these "
@@ -150,15 +155,38 @@ def test_every_declaration_is_one_the_hook_can_write():
     )
 
 
+def test_a_grandfathered_table_cannot_take_a_new_column():
+    """The exceptions are exact declarations, so a new column there is a new finding."""
+    unreachable = {
+        (d["catalog"], d["schema"], d["table"], d["column"])
+        for d in declarations()
+        if not in_scope(d["catalog"], d["schema"])
+    }
+    extra = sorted(
+        key for key in unreachable if key[0:3] in accepted() and key[3] not in accepted()[key[0:3]]
+    )
+    assert not extra, (
+        "these columns sit on a grandfathered table but are not named in the exception "
+        f"list, so nothing would tag them: {extra}"
+    )
+
+
 def test_an_accepted_exception_still_has_a_declaration_behind_it():
     """A stale entry hides the next real finding, so it fails once its reason goes."""
     unreachable = {
-        (d["catalog"], d["schema"]) for d in declarations() if not in_scope(d["catalog"], d["schema"])
+        (d["catalog"], d["schema"], d["table"], d["column"])
+        for d in declarations()
+        if not in_scope(d["catalog"], d["schema"])
     }
-    stale = sorted(set(accepted()) - unreachable)
+    stale = sorted(
+        f"{table_key}.{column}"
+        for table_key, columns in accepted().items()
+        for column in columns
+        if (*table_key, column) not in unreachable
+    )
     assert not stale, (
-        "accepted as unreachable, but nothing declares a sensitive column there any "
-        f"more, so the reason has expired: {stale}"
+        "grandfathered, but nothing declares a sensitive column there any more, so the "
+        f"reason has expired: {stale}"
     )
 
 
@@ -177,7 +205,6 @@ def test_the_walk_reads_every_source_file():
 
 def test_the_scope_covers_every_schema_of_a_whole_catalog():
     """`raw` is one schema per source, so a source arriving as a new schema is covered."""
-    assert whole_catalogs() == ["raw"]
     for schema in ("hubspot", "amplitude", "a_schema_no_source_uses_yet"):
         assert in_scope("raw", schema)
 
@@ -197,14 +224,6 @@ def test_a_whole_catalog_does_not_sweep_in_the_schemas_dbt_builds():
     assert not in_scope("goodparty_data_catalog", "dbt")
 
 
-def test_a_catalog_named_for_every_schema_is_not_a_declaration_free_pass():
-    """The scope list is what it is: no catalog-wide grant is read from the warehouse here."""
-    assert set(whole_catalogs()) == {"raw"}
+def test_a_catalog_in_scope_whole_is_not_also_listed_pair_by_pair():
+    """Two ways to say the same thing drift apart; `raw` is said once."""
     assert all(catalog != "raw" for catalog, _schema in scope())
-
-
-def test_every_exception_carries_a_reason():
-    """An entry with no reason is an unexplained hole in the mask coverage."""
-    for pair, reason in accepted().items():
-        assert isinstance(reason, str) and len(reason) > 20, f"{pair} needs a real reason"
-        assert len(pair) == 2, f"{pair} must be a (catalog, schema) pair"

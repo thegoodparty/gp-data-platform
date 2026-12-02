@@ -160,29 +160,157 @@
 
 
 {#-
-    The (catalog, schema) pairs that may hold a `sensitive` declaration the hook
-    cannot reach, each with the one reason it stands. The check in `dbt/tests`
-    reads this list, so an entry here is the only way an out-of-scope
-    declaration passes CI, and an entry with no declaration left behind it fails
-    CI, which keeps the list from outliving its reasons.
+    The declarations the hook cannot write, named table by table and column by
+    column, each group with the one reason it stands. The check in `dbt/tests`
+    reads this list.
 
-    Nothing in `raw` or in the pair list above appears here: the hook writes
-    those. An entry is a hole in the mask coverage with an owner, not a fix.
+    Exact declarations rather than whole (catalog, schema) pairs, because these
+    are holes with owners, not permissions: `model_predictions` gains a dated
+    table most months, and a pair-level exemption would wave the new one through
+    with its names and contact details until someone noticed. A table added
+    under one of these schemas fails CI and has to be looked at.
+
+    The reasons are one line each:
+      - gp_api_pg: federated, so no ALTER here reaches it; its ticket owns it.
+      - scratch_l2_commercial: out of scope until the file moves to raw, and its
+        marts carry their own tags since #1452.
+      - model_predictions: no APPLY_TAG on the schema, so the hook cannot write
+        it; making that reachable is a Terraform change, not this one.
 -#}
 {% macro sensitive_tag_scope_exceptions() %}
     {%- set allowed = {
         (
-            "gp_api_pg",
-            "public",
-        ): "federated catalog, so no ALTER can reach it",
-        (
             "goodparty_data_catalog",
-            "scratch_l2_commercial",
-        ): "out of scope until the file moves to raw; its marts carry their own tags",
+            "model_predictions",
+            "candidacy_ddhq_matches_20250826",
+        ): [
+            "embedding_text",
+            "first_name",
+            "full_name",
+            "last_name",
+            "llm_reasoning",
+            "top_10_candidates",
+        ],
         (
             "goodparty_data_catalog",
             "model_predictions",
-        ): "no APPLY_TAG grant, so the hook cannot write it; needs its own Terraform",
+            "candidacy_ddhq_matches_20250909",
+        ): [
+            "embedding_text",
+            "first_name",
+            "full_name",
+            "last_name",
+            "llm_reasoning",
+            "top_10_candidates",
+        ],
+        (
+            "goodparty_data_catalog",
+            "model_predictions",
+            "candidacy_ddhq_matches_20250916",
+        ): [
+            "embedding_text",
+            "first_name",
+            "full_name",
+            "last_name",
+            "llm_reasoning",
+            "top_10_candidates",
+        ],
+        (
+            "goodparty_data_catalog",
+            "model_predictions",
+            "candidacy_ddhq_matches_20251016",
+        ): [
+            "embedding_text",
+            "first_name",
+            "full_name",
+            "last_name",
+            "llm_reasoning",
+            "top_10_candidates",
+        ],
+        (
+            "goodparty_data_catalog",
+            "model_predictions",
+            "candidacy_ddhq_matches_20251112",
+        ): [
+            "embedding_text",
+            "first_name",
+            "full_name",
+            "last_name",
+            "llm_prompt",
+            "llm_reasoning",
+            "llm_response",
+            "top_10_candidates",
+        ],
+        (
+            "goodparty_data_catalog",
+            "model_predictions",
+            "candidacy_ddhq_matches_20251201",
+        ): [
+            "embedding_text",
+            "first_name",
+            "full_name",
+            "last_name",
+            "llm_prompt",
+            "llm_reasoning",
+            "llm_response",
+            "top_10_candidates",
+        ],
+        (
+            "goodparty_data_catalog",
+            "model_predictions",
+            "candidacy_ddhq_matches_20251202",
+        ): [
+            "embedding_text",
+            "first_name",
+            "full_name",
+            "last_name",
+            "llm_prompt",
+            "llm_reasoning",
+            "llm_response",
+            "top_10_candidates",
+        ],
+        (
+            "goodparty_data_catalog",
+            "scratch_l2_commercial",
+            "l2_commercial_20260912_mi",
+        ): [
+            "BirthDate",
+            "Cell_Phone",
+            "DOB_Day",
+            "Delivery_Point_Check_Digit",
+            "Fname",
+            "House_Number",
+            "IP1",
+            "IP2",
+            "IP3",
+            "IP4",
+            "IP5",
+            "Landline_Phone_Number",
+            "Latitude",
+            "Legal_BriefDescription",
+            "LikelyRecentEmployment_Email",
+            "Lname",
+            "Longitude",
+            "MAID1",
+            "MAID2",
+            "MAID3",
+            "MAID4",
+            "MAID5",
+            "Mname",
+            "PreviousAddress_PrimaryAddress",
+            "PreviousAddress_SecondaryAddress",
+            "Primary_Address",
+            "Secondary_Address",
+            "Unit_Designator_Number",
+        ],
+        ("gp_api_pg", "public", "contact_upload_match"): [
+            "address_line",
+            "cell_phone",
+            "email",
+            "first_name",
+            "landline",
+            "last_name",
+        ],
     } -%}
     {{ return(allowed) }}
 {% endmacro %}
@@ -295,12 +423,15 @@
                 {%- set meta = (column.config or {}).get("meta") or {} -%}
                 {%- set value = meta.get("sensitive") -%}
                 {%- if value -%}
+                    {#- The identifier, not the name: a source may point its
+                        logical name at a dated physical table, and the hook
+                        writes to the physical one. -#}
                     {%- do expected.update(
                         {
                             (
                                 node.database,
                                 node.schema,
-                                node.name,
+                                node.identifier,
                                 column_name,
                             ): {
                                 "value": value,
