@@ -575,6 +575,35 @@ def read_cursor(
         return (row[0], str(row[1])) if row else (None, None)
 
 
+def sweep_resume_pair(
+    connection, catalog: str, schema: str, activity_type: str, dag_run_id: str
+) -> tuple[datetime, str] | None:
+    """The furthest (source_changed_at, activity_id) this run already landed, or None.
+
+    A sweep ignores the derived cursor by design, so this is the only thing that makes its retries
+    advance. The derived cursor cannot stand in: it holds the highest pair for the activity type,
+    which after a partial sweep is a pair from before the sweep, so resuming from it would skip
+    everything the sweep had read.
+
+    Resolved here rather than on the DAG side because the landing table is created inside the
+    extraction, and a rebuild sweep against an absent table would otherwise fail before the table
+    could be created.
+    """
+    if not _ACTIVITY_TYPE_RE.match(activity_type or ""):
+        raise ValueError(f"not a valid activity type: {activity_type!r}")
+    table = landing_relation(catalog, schema)
+    with contextlib.closing(connection.cursor()) as cursor:
+        execute_with_retry(
+            cursor,
+            f"SELECT source_changed_at, activity_id FROM {table} "
+            "WHERE activity_type = :activity_type AND dag_run_id = :dag_run_id "
+            "ORDER BY source_changed_at DESC, activity_id DESC LIMIT 1",
+            {"activity_type": activity_type, "dag_run_id": dag_run_id},
+        )
+        row = cursor.fetchone()
+        return (row[0], str(row[1])) if row else None
+
+
 def _cursor_pair(after_changed_at: datetime | None, after_activity_id: str | None) -> tuple[str, str] | None:
     """The cursor as a usable pair, or None when either half is missing.
 
@@ -786,6 +815,95 @@ class AssociationExtractionConfig:
     full_sweep: bool = False
 
 
+def _drain_pages(
+    connection,
+    *,
+    activity_object: str,
+    activity_type: str,
+    config: AssociationExtractionConfig,
+    landing_table: str,
+    branch: str,
+    cursor_pair: tuple[datetime, str] | None,
+    page_ts: datetime | None,
+    page_id: str | None,
+    unseen_after_id: str | None,
+    http_session: requests.Session,
+) -> tuple[list[str], list[datetime], int, int, int]:
+    """Read one branch of the worklist a page at a time, landing each page before the next.
+
+    Returns (activity_ids, changed_at, pages, batches, with_links). The read-close-insert cycle
+    lives here once: a page is fetched, its cursor is closed, and only then does the HTTP read and
+    the INSERT run, because a single connection is shared and an open result set would hold the
+    page for the duration of the batch.
+
+    A run that dies part way leaves contiguous pages landed, and the caller's floor advances with
+    each page, so a retry continues rather than repeating.
+    """
+    activity_ids: list[str] = []
+    changed_at: list[datetime] = []
+    pages = 0
+    batches = 0
+    with_links = 0
+
+    # One page size for the statement, the server fetch and the short-page check. Read here
+    # rather than bound as a default argument so all three move together.
+    page_size = WORKLIST_FETCH_CHUNK
+    while True:
+        sql, params = activity_worklist_page_sql(
+            source_prefix=config.source_prefix,
+            activity_object=activity_object,
+            activity_type=activity_type,
+            landing_table=landing_table,
+            branch=branch,
+            cursor_pair=cursor_pair,
+            page_ts=page_ts,
+            page_id=page_id,
+            unseen_after_id=unseen_after_id,
+            limit=page_size,
+        )
+        with contextlib.closing(connection.cursor(arraysize=page_size)) as cursor:
+            # `params or None`: every branch with binds has them, and a page with none must
+            # execute without a parameter collection rather than with an empty one.
+            execute_with_retry(cursor, sql, parameters=params if params else None)
+            page = cursor.fetchall()
+        if not page:
+            break
+        pages += 1
+        page_ids = [str(row[0]) for row in page]
+        page_times = [row[1] for row in page]
+        activity_ids.extend(page_ids)
+        changed_at.extend(page_times)
+
+        for start in range(0, len(page_ids), ASSOCIATION_BATCH_SIZE):
+            batch = page_ids[start : start + ASSOCIATION_BATCH_SIZE]
+            associations = fetch_contact_associations(http_session, activity_object, batch, config.api_token)
+            with_links += sum(1 for contact_ids in associations.values() if contact_ids)
+            rows = build_snapshot_rows(
+                associations,
+                dict(zip(batch, page_times[start : start + ASSOCIATION_BATCH_SIZE], strict=True)),
+                activity_type,
+                config.extracted_at,
+                config.dag_run_id,
+            )
+            insert_rows(connection, config.catalog, config.schema, rows)
+            batches += 1
+
+        # Advance the page floor. The order is (source_changed_at, activity_id), so both halves
+        # move together and a tie group that straddles the boundary is neither skipped nor repeated.
+        if branch == "unseen":
+            unseen_after_id = page_ids[-1]
+        else:
+            page_ts, page_id = page_times[-1], page_ids[-1]
+
+        # A short page is the last one. Compared against the size this loop asked for, not the
+        # module default: reading the module constant here would end the read on page one
+        # whenever the page size is anything else.
+        if len(page) < page_size:
+            break
+
+    return activity_ids, changed_at, pages, batches, with_links
+
+
 def extract_activity_associations(
     connection,
     config: AssociationExtractionConfig,
@@ -795,59 +913,94 @@ def extract_activity_associations(
 ) -> dict:
     """Read one activity type's contact associations and land a snapshot per activity.
 
-    The worklist is materialised before any HTTP call so the read cursor is closed before
-    the INSERTs run on the same connection. Rows are still built and inserted one batch at
-    a time, in worklist order, so a run that dies part way leaves a contiguous prefix and
-    the derived cursor resumes from exactly there.
+    The worklist is drained one page at a time rather than materialised, so peak memory is a page
+    and does not grow with the activity table. Each page's read cursor is closed before that page's
+    INSERTs run, because one connection is shared. Pages land in worklist order, so a run that dies
+    part way leaves a contiguous prefix.
+
+    Two phases, and the order matters:
+
+    - **unseen** first: activities with no landing row at all, whatever their timestamp. They can
+      sit behind the derived cursor, so they cannot be paged by it. Landing them never moves the
+      cursor, which is what keeps it honest.
+    - **incremental** second: activities at or past the cursor pair, paged by that pair.
+
+    A full sweep skips the unseen phase and starts its incremental phase at the furthest pair
+    **this run** has landed, so a retry continues instead of restarting.
     """
     create_landing_table(connection, config.catalog, config.schema)
     landing_table = landing_relation(config.catalog, config.schema)
-    after: tuple[datetime | None, str | None] = (
-        (None, None)
-        if config.full_sweep
-        else read_cursor(connection, config.catalog, config.schema, activity_type)
-    )
 
-    sql = activity_worklist_sql(
-        source_prefix=config.source_prefix,
-        activity_object=activity_object,
-        activity_type=activity_type,
-        landing_table=landing_table,
-        after_changed_at=after[0],
-        after_activity_id=after[1],
-    )
+    # A pair is only usable whole. `read_cursor` returns (None, None) when nothing has landed,
+    # which is truthy as a tuple, so normalize before it reaches timestamp formatting or the
+    # unseen decision.
+    if config.full_sweep:
+        derived = None
+    else:
+        derived = _cursor_pair(*read_cursor(connection, config.catalog, config.schema, activity_type))
 
-    activity_ids: list[str] = []
-    changed_at: list[datetime] = []
-    with contextlib.closing(connection.cursor()) as cursor:
-        execute_with_retry(cursor, sql)
-        while True:
-            chunk = cursor.fetchmany(WORKLIST_FETCH_CHUNK)
-            if not chunk:
-                break
-            for row in chunk:
-                activity_ids.append(str(row[0]))
-                changed_at.append(row[1])
-
-    batches = 0
-    with_links = 0
-    # A caller-provided session is the caller's to close; only one created here is closed here.
     owned_session = session is None
     http_session = session or requests.Session()
+    activity_ids: list[str] = []
+    changed_at: list[datetime] = []
+    pages = 0
+    batches = 0
+    with_links = 0
+    unseen_count = 0
     try:
-        for start in range(0, len(activity_ids), ASSOCIATION_BATCH_SIZE):
-            batch = activity_ids[start : start + ASSOCIATION_BATCH_SIZE]
-            associations = fetch_contact_associations(http_session, activity_object, batch, config.api_token)
-            with_links += sum(1 for contact_ids in associations.values() if contact_ids)
-            rows = build_snapshot_rows(
-                associations,
-                dict(zip(batch, changed_at[start : start + ASSOCIATION_BATCH_SIZE], strict=True)),
-                activity_type,
-                config.extracted_at,
-                config.dag_run_id,
+        if derived is not None:
+            (
+                unseen_ids,
+                unseen_times,
+                unseen_pages,
+                unseen_batches,
+                unseen_links,
+            ) = _drain_pages(
+                connection,
+                activity_object=activity_object,
+                activity_type=activity_type,
+                config=config,
+                landing_table=landing_table,
+                branch="unseen",
+                cursor_pair=derived,
+                page_ts=None,
+                page_id=None,
+                unseen_after_id=None,
+                http_session=http_session,
             )
-            insert_rows(connection, config.catalog, config.schema, rows)
-            batches += 1
+            unseen_count = len(unseen_ids)
+            activity_ids.extend(unseen_ids)
+            changed_at.extend(unseen_times)
+            pages += unseen_pages
+            batches += unseen_batches
+            with_links += unseen_links
+
+        # A sweep ignores the derived cursor: it starts at this run's own furthest landed pair,
+        # which is how far its earlier tries got.
+        sweep_start = None
+        if config.full_sweep:
+            resume = sweep_resume_pair(
+                connection, config.catalog, config.schema, activity_type, config.dag_run_id
+            )
+            sweep_start = _cursor_pair(*resume) if resume is not None else None
+        incremental_ids, incremental_times, inc_pages, inc_batches, inc_links = _drain_pages(
+            connection,
+            activity_object=activity_object,
+            activity_type=activity_type,
+            config=config,
+            landing_table=landing_table,
+            branch="incremental",
+            cursor_pair=derived,
+            page_ts=sweep_start[0] if sweep_start else (derived[0] if derived else None),
+            page_id=sweep_start[1] if sweep_start else (derived[1] if derived else None),
+            unseen_after_id=None,
+            http_session=http_session,
+        )
+        activity_ids.extend(incremental_ids)
+        changed_at.extend(incremental_times)
+        pages += inc_pages
+        batches += inc_batches
+        with_links += inc_links
     finally:
         if owned_session:
             http_session.close()
@@ -873,5 +1026,10 @@ def extract_activity_associations(
         # cannot be resumed from.
         "cursor_source_changed_at": format_cursor_ts(changed_at[-1]) if changed_at else None,
         "cursor_activity_id": activity_ids[-1] if activity_ids else None,
-        "prior_cursor_activity_id": after[1],
+        "prior_cursor_activity_id": derived[1] if derived else None,
+        # Pages drained this run, and how many of the activities read came from the unseen
+        # phase. A large unseen count after a backfill is the shape of a slow run, so it is
+        # reported rather than inferred from the runtime.
+        "worklist_pages": pages,
+        "unseen_activities": unseen_count,
     }

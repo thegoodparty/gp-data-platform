@@ -15,7 +15,7 @@ break silently, which is the three decisions the landing grain depends on:
 import json
 from datetime import datetime, timedelta
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 from include.custom_functions.hubspot_api import (
@@ -44,6 +44,7 @@ from include.custom_functions.hubspot_api import (
     parse_association_batch,
     read_cursor,
     retry_wait_seconds,
+    sweep_resume_pair,
     validate_identifier,
     validate_source_prefix,
 )
@@ -104,6 +105,12 @@ class FakeCursor:
         chunk, self._pending = self._pending[:size], self._pending[size:]
         return chunk
 
+    def fetchall(self):
+        """One whole page. The paged read asks per page rather than draining a buffer, so the
+        old `fetchmany` loop is no longer what the extraction uses."""
+        rows, self._pending = self._pending, []
+        return rows
+
     def fetchone(self):
         return self.cursor_row
 
@@ -126,7 +133,116 @@ class FakeConnection:
         return self._cursor
 
 
-# --- the API contract -------------------------------------------------------
+class PagedFakeConnection:
+    """A connection that answers worklist pages by reading a dataset, not by returning a queue.
+
+    The page is computed from the SQL's own bound parameters, so a wrong floor, a wrong branch or a
+    dropped predicate produces the wrong rows. A queue of canned pages cannot do that: it would let
+    a broken resume or an inverted branch pass. What is modelled here is the two branches'
+    predicates, which is the part of the query this change is about.
+
+    Non-page cursors (the landing-table DDL, the cursor reads) are recorded rather than executed,
+    and `cursor_row` is what `fetchone` returns for them. `resume_pairs` stands in for the landing
+    table's `(dag_run_id, activity_type)` index: a mapping from run id to that run's furthest pair.
+    """
+
+    def __init__(self, dataset=None, cursor_row=None, resume_pairs=None):
+        self.dataset = list(dataset or [])  # [(activity_id, ts)] for the activity type
+        self.cursor_row = cursor_row
+        self.resume_pairs = dict(resume_pairs or {})
+        self.reads = []  # [(sql, parameters)] page requests, in order
+        self.events = []  # open/close/insert ordering
+        self.statements = []  # [(sql, parameters)] non-page statements
+
+    def cursor(self, arraysize=None, *args, **kwargs):
+        conn = self
+
+        if arraysize is None:
+
+            class _StatementCursor(FakeCursor):
+                def __init__(self):
+                    super().__init__(cursor_row=conn.cursor_row)
+
+                def execute(self, sql, parameters=None):
+                    conn.statements.append((sql, parameters))
+                    self._pending = []
+                    # A run-keyed resume lookup answers from `resume_pairs`, so the extraction's
+                    # retry path is exercised rather than stubbed to a fixed value.
+                    if "dag_run_id = :dag_run_id" in sql and parameters:
+                        self.cursor_row = conn.resume_pairs.get(parameters.get("dag_run_id"))
+
+                def close(self):
+                    conn.events.append(("write_close",))
+
+            return _StatementCursor()
+
+        index = len(conn.reads)
+
+        class _ReadCursor(FakeCursor):
+            def execute(self, sql, parameters=None):
+                conn.reads.append((sql, parameters))
+                self._pending = _answer(sql, parameters or {}, conn.dataset)
+                conn.events.append(("read_open", index))
+
+            def fetchall(self):
+                rows, self._pending = self._pending, []
+                return rows
+
+            def fetchmany(self, size):
+                chunk, self._pending = self._pending[:size], self._pending[size:]
+                return chunk
+
+            def close(self):
+                conn.events.append(("read_close", index))
+
+        return _ReadCursor()
+
+    @property
+    def landed_ids(self):
+        """Every activity id this connection inserted, in insert order."""
+        return [rid for event, rid in self.events if event == "insert"]
+
+
+def _answer(sql, params, dataset):
+    """The page the SQL asks for, evaluated against `dataset`.
+
+    Only the two branches this change introduces are modelled: their predicate and their keyset.
+    A page with no LIMIT would be unbounded, which is the regression test_a_page_size_is_always_
+    named_in_the_statement guards instead.
+    """
+    limit = int(sql.rsplit("LIMIT", 1)[1].strip()) if "LIMIT" in sql else len(dataset) + 1
+    if "NOT EXISTS" in sql:
+        # Unseen: no landing row (nothing is landed in these tests), paged by activity_id, with
+        # the incremental set excluded against the ORIGINAL pair.
+        rows = [
+            row
+            for row in dataset
+            if (params.get("unseen_after_id") is None or str(row[0]) > params["unseen_after_id"])
+            and not _past_pair(row, params.get("cursor_ts"), params.get("cursor_id"))
+        ]
+        rows.sort(key=lambda row: str(row[0]))
+        return rows[:limit]
+
+    after_ts = params.get("after_ts")
+    after_id = params.get("after_id")
+    if after_ts is None:
+        rows = sorted(dataset, key=lambda row: (row[1], str(row[0])))
+    else:
+        rows = [
+            row
+            for row in sorted(dataset, key=lambda row: (row[1], str(row[0])))
+            if (row[1], str(row[0])) > (datetime.fromisoformat(after_ts), after_id)
+        ]
+    return rows[:limit]
+
+
+def _past_pair(row, cursor_ts, cursor_id):
+    if cursor_ts is None or cursor_id is None:
+        return False
+    return (row[1], str(row[0])) > (datetime.fromisoformat(cursor_ts), cursor_id)
+
+
+# --- the API contract -------------------------------------------------------# --- the API contract -------------------------------------------------------
 
 
 def test_a_linked_activity_yields_its_contact_ids():
@@ -857,8 +973,16 @@ def test_extract_inserts_one_batch_at_a_time_in_worklist_order():
         assert batch == [activity_id for activity_id, _ in worklist[start : start + ASSOCIATION_BATCH_SIZE]]
 
 
-def test_a_full_sweep_does_not_read_a_cursor():
-    connection = FakeConnection([])
+def test_a_full_sweep_does_not_read_the_unscoped_cursor():
+    """A sweep ignores the derived cursor: it would start from the highest pair for the activity
+    type, which after a partial sweep is a pair from before the sweep, so resuming from it would
+    skip everything the sweep had read.
+
+    It does read a cursor, and one that orders descending: the furthest pair **this run** has
+    already landed, which is how its retries advance. So the assertion is about scope, not about
+    the query shape.
+    """
+    connection = PagedFakeConnection([], cursor_row=None)
     session = FakeSession([])
     config = AssociationExtractionConfig(
         catalog="dev",
@@ -874,8 +998,12 @@ def test_a_full_sweep_does_not_read_a_cursor():
         mp.setattr("include.custom_functions.hubspot_api.insert_rows", MagicMock())
         extract_activity_associations(connection, config, "tasks", "TASK", session=session)
 
-    executed = [sql for sql, _ in connection.cursor().executed]
-    assert not any("ORDER BY source_changed_at DESC" in sql for sql in executed)
+    descending = [
+        (sql, params) for sql, params in connection.statements if "ORDER BY source_changed_at DESC" in sql
+    ]
+    assert descending, "a sweep must still look up how far its own run got"
+    unscoped = [sql for sql, params in descending if not (params or {}).get("dag_run_id")]
+    assert not unscoped, "a sweep must not read the unscoped derived cursor"
 
 
 # --- the paged worklist ----------------------------------------------------
@@ -1087,3 +1215,228 @@ def test_the_default_page_size_is_the_bounded_fetch_chunk():
     )
 
     assert sql.rstrip().endswith(f"LIMIT {WORKLIST_FETCH_CHUNK}")
+
+
+# --- draining the worklist a page at a time --------------------------------
+
+
+def test_the_page_cursor_is_closed_before_its_page_is_inserted():
+    """One connection, so an open read result set still holds the page while the INSERT runs.
+
+    The first events are not the page's: `create_landing_table` and `read_cursor` each open and
+    close a non-arraysize cursor before any page is read, so the assertion is an index comparison
+    between the first page close and the first insert.
+    """
+    connection = PagedFakeConnection([("101", datetime(2026, 11, 1))])
+    session = FakeSession([FakeResponse(body=_fixture("associations_linked.json"))])
+    config = AssociationExtractionConfig(
+        catalog="dev",
+        schema="hubspot",
+        source_prefix="raw.hubspot",
+        api_token="tok",
+        dag_run_id="run-1",
+        extracted_at="2026-11-02T00:00:00+00:00",
+    )
+
+    def fake_insert(conn, catalog, schema, rows):
+        connection.events.extend(("insert", row.activity_id) for row in rows)
+
+    with patch("include.custom_functions.hubspot_api.insert_rows", fake_insert):
+        extract_activity_associations(connection, config, "calls", "CALL", session=session)
+
+    kinds = [event for event, *_ in connection.events]
+    first_read_close = kinds.index("read_close")
+    first_insert = kinds.index("insert")
+    assert first_read_close < first_insert
+
+
+def test_a_never_landed_activity_behind_the_cursor_is_paged_exactly_once_across_pages():
+    """Two unseen pages, then the incremental handoff.
+
+    The first page is full, so a correct loop asks for a second unseen page with a higher
+    `activity_id` floor. Each request is checked for the branch it named and the keyset it bound,
+    which is what a count-only fake cannot see.
+    """
+    cursor_pair = (datetime(2026, 11, 5), "900")
+    # Three ids behind the cursor with no landing row, and one above it.
+    dataset = [
+        ("101", datetime(2026, 10, 1)),
+        ("102", datetime(2026, 10, 2)),
+        ("103", datetime(2026, 10, 3)),
+        ("950", datetime(2026, 11, 6)),
+    ]
+    connection = PagedFakeConnection(dataset, cursor_row=cursor_pair)
+    session = FakeSession([FakeResponse(body={"results": []}) for _ in range(6)])
+    config = AssociationExtractionConfig(
+        catalog="dev",
+        schema="hubspot",
+        source_prefix="raw.hubspot",
+        api_token="tok",
+        dag_run_id="run-1",
+        extracted_at="2026-11-02T00:00:00+00:00",
+    )
+
+    with (
+        patch("include.custom_functions.hubspot_api.WORKLIST_FETCH_CHUNK", 2),
+        patch("include.custom_functions.hubspot_api.insert_rows") as insert,
+    ):
+        summary = extract_activity_associations(connection, config, "calls", "CALL", session=session)
+
+    unseen_requests = [(s, p) for s, p in connection.reads if "NOT EXISTS" in s]
+    assert len(unseen_requests) == 2, "the full first page must be followed by a second unseen page"
+    # The floor advances to the last id of page one, and the pair stays the ORIGINAL one.
+    assert "unseen_after_id" not in unseen_requests[0][1], "the first unseen page has no floor"
+    assert unseen_requests[1][1]["unseen_after_id"] == "102"
+    assert unseen_requests[1][1]["cursor_id"] == "900"
+    # The dedupe is present on every unseen page.
+    assert all("AND NOT ((source_changed_at > CAST(:cursor_ts AS TIMESTAMP)" in s for s, _ in unseen_requests)
+
+    incremental_requests = [(s, p) for s, p in connection.reads if "FROM incremental WHERE" in s]
+    assert incremental_requests, "the unseen phase must hand off to the incremental branch"
+    assert incremental_requests[0][1] == {"after_ts": format_cursor_ts(cursor_pair[0]), "after_id": "900"}
+
+    landed = [row.activity_id for call in insert.call_args_list for row in call[0][3]]
+    # The unseen rows land once and the above-cursor row lands once, from the incremental branch.
+    assert sorted(landed) == ["101", "102", "103", "950"]
+    assert len(landed) == len(set(landed)), "no row may be read by both branches"
+    assert summary["unseen_activities"] == 3
+    assert summary["worklist_pages"] == 3
+
+
+def test_an_empty_cursor_does_not_enter_the_unseen_phase():
+    """`read_cursor` returns (None, None) when nothing has landed for the type.
+
+    A tuple is truthy, so an unnormalized pair would enter the unseen phase and pass None into
+    timestamp formatting. With nothing landed there is nothing to be unseen behind, so it must go
+    straight to the incremental branch, unfloored.
+    """
+    connection = PagedFakeConnection([("101", datetime(2026, 11, 1))], cursor_row=None)
+    session = FakeSession([FakeResponse(body={"results": []})])
+    config = AssociationExtractionConfig(
+        catalog="dev",
+        schema="hubspot",
+        source_prefix="raw.hubspot",
+        api_token="tok",
+        dag_run_id="run-1",
+        extracted_at="2026-11-02T00:00:00+00:00",
+    )
+
+    with patch("include.custom_functions.hubspot_api.insert_rows"):
+        summary = extract_activity_associations(connection, config, "calls", "CALL", session=session)
+
+    assert not any("NOT EXISTS" in s for s, _ in connection.reads)
+    first_sql, first_params = connection.reads[0]
+    assert "FROM incremental WHERE" in first_sql
+    # No binds at all, so the statement runs without a parameter collection.
+    assert not first_params
+    assert summary["unseen_activities"] == 0
+
+
+# --- resuming a full sweep within its retries ------------------------------
+
+
+def test_a_sweep_resumes_from_the_furthest_pair_landed_under_this_run():
+    """Keyed on the run id, not the activity type alone.
+
+    A sweep ignores the derived cursor, so a retry that resumed from it would restart from before
+    the sweep. The furthest pair this run already landed is exactly how far it got.
+    """
+    run_id = "scheduled__2026-11-29T14:00:00+00:00"
+    connection = PagedFakeConnection([], resume_pairs={run_id: (datetime(2026, 11, 4, 3), "515151")})
+
+    pair = sweep_resume_pair(connection, "dev", "hubspot", "CALL", run_id)
+
+    assert pair == (datetime(2026, 11, 4, 3), "515151")
+    sql, params = connection.statements[0]
+    assert "dag_run_id = :dag_run_id" in sql
+    assert "activity_type = :activity_type" in sql
+    assert "ORDER BY source_changed_at DESC, activity_id DESC" in sql
+    # Bound, not interpolated.
+    assert params == {"activity_type": "CALL", "dag_run_id": run_id}
+
+
+def test_a_sweep_with_nothing_landed_yet_starts_at_the_top():
+    """The first try of a sweep has no rows under its run id, so it reads everything."""
+    connection = PagedFakeConnection([], resume_pairs={})
+
+    assert sweep_resume_pair(connection, "dev", "hubspot", "CALL", "manual__1") is None
+
+
+def test_a_sweep_resume_rejects_an_injected_activity_type():
+    connection = PagedFakeConnection([])
+
+    with pytest.raises(ValueError, match="activity type"):
+        sweep_resume_pair(connection, "dev", "hubspot", "CALL' --", "run-1")
+
+
+def test_a_sweep_retry_after_a_partial_insert_lands_every_row_exactly_once():
+    """Page size 4 inside a tie group of 6, so the resume boundary lands in the middle of a tie.
+
+    Try 1 lands one page then fails. Try 2 is given the pair the resume lookup returns, which is
+    the last committed row, and must continue strictly after it: a `>` in both the scan and the
+    outer predicate would drop the rest of the tie group, and a `>=` in both would re-read the pair.
+
+    The fake computes each page from the SQL's bound parameters against the dataset, so a resume
+    that ignored the pair, or a predicate that skipped the tie group, would land the wrong ids
+    rather than the ones this test happens to have queued.
+
+    Only the page size is patched. `ASSOCIATION_BATCH_SIZE` is HubSpot's documented ceiling on ids
+    per request and stays at 1,000, so a four-row page is already one insert.
+    """
+    run_id = "scheduled__2026-12-06T14:00:00+00:00"
+    # Two tie groups of six: 100-105 at 0:00 and 106-111 at 0:01. A four-row page therefore ends
+    # at 103, leaving 104 and 105 at the SAME timestamp but ahead of the pair. That is the row pair
+    # a `>` scan floor loses, which is why the floor is `>=` with a strict outer predicate.
+    dataset = [(str(100 + i), datetime(2026, 11, 1, 0, i // 6)) for i in range(12)]
+    connection = PagedFakeConnection(dataset, resume_pairs={})
+    session = FakeSession([FakeResponse(body={"results": []}) for _ in range(12)])
+    config = AssociationExtractionConfig(
+        catalog="dev",
+        schema="hubspot",
+        source_prefix="raw.hubspot",
+        api_token="tok",
+        dag_run_id=run_id,
+        extracted_at="2026-11-02T00:00:00+00:00",
+        full_sweep=True,
+    )
+    landed: list[str] = []
+
+    def insert_once_then_fail(conn, catalog, schema, batch):
+        if landed:
+            raise RuntimeError("insert failed on the second page")
+        landed.extend(row.activity_id for row in batch)
+
+    # Try 1: nothing landed under this run, so it starts at the top and dies on page two.
+    with (
+        patch("include.custom_functions.hubspot_api.WORKLIST_FETCH_CHUNK", 4),
+        patch("include.custom_functions.hubspot_api.insert_rows", insert_once_then_fail),
+        pytest.raises(RuntimeError, match="second page"),
+    ):
+        extract_activity_associations(connection, config, "calls", "CALL", session=session)
+
+    assert landed == ["100", "101", "102", "103"], "one four-row page, inside the first tie group"
+
+    # Try 2: the landing table now holds this run's first page, so the resume lookup reports it.
+    connection.resume_pairs[run_id] = (dataset[3][1], dataset[3][0])
+    connection.reads.clear()
+    landed_2: list[str] = []
+
+    def collect(conn, catalog, schema, batch):
+        landed_2.extend(row.activity_id for row in batch)
+
+    with (
+        patch("include.custom_functions.hubspot_api.WORKLIST_FETCH_CHUNK", 4),
+        patch("include.custom_functions.hubspot_api.insert_rows", collect),
+    ):
+        extract_activity_associations(connection, config, "calls", "CALL", session=session)
+
+    # Every row landed exactly once across the two tries, and the tie group was not lost. This is
+    # asserted first because it is the property that matters: a resume that restarted would land
+    # page one twice, and one that skipped the tie group would never land 104-107.
+    assert landed + landed_2 == [str(100 + i) for i in range(12)]
+
+    # And the request that produced it started strictly after the committed pair.
+    resumed_sql, resumed_params = connection.reads[0]
+    assert "FROM incremental WHERE" in resumed_sql
+    assert resumed_params["after_id"] == "103"
+    assert resumed_params["after_ts"] == format_cursor_ts(dataset[3][1])
