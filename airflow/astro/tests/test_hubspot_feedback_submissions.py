@@ -371,21 +371,25 @@ def test_a_transport_error_is_retried_and_then_raised_redacted():
     """A timeout or reset is retryable like a 5xx, and the token must not reach the log.
 
     Without the catch, the first transport error fails the attempt and Airflow re-sweeps from page
-    one; without the redaction, requests can put the header value in its exception text.
+    one; without the redaction, requests can put the header value in its exception text. The
+    exception deliberately carries the token, because that is how the real one can leak: requests
+    embeds header values in some of its messages.
     """
     import requests
     from include.custom_functions.hubspot_feedback_submissions import request_json
 
-    class Boom(Exception):
-        pass
-
+    token = "SECRET-TOKEN-1234"
     session = MagicMock()
-    session.request.side_effect = requests.exceptions.ReadTimeout("timed out talking to api")
+    session.request.side_effect = requests.exceptions.ReadTimeout(f"timed out sending Bearer {token}")
 
-    with pytest.raises(Exception, match="ReadTimeout"):
-        request_json(session, "GET", "/crm/v3/objects/0-19", "SECRET-TOKEN", sleep=lambda _s: None)
+    with pytest.raises(Exception) as raised:
+        request_json(session, "GET", "/crm/v3/objects/0-19", token, sleep=lambda _s: None)
 
-    assert session.request.call_count == 5
+    message = str(raised.value)
+    assert session.request.call_count == 5, "every attempt is tried before giving up"
+    assert "ReadTimeout" in message, "the failure names its cause"
+    assert token not in message, f"the token reached the exception text: {message!r}"
+    assert "***" in message, "the redaction is visible, not just absent by luck"
 
 
 def test_a_429_is_retried_and_retry_after_is_honoured():

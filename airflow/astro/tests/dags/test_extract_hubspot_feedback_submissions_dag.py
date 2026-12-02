@@ -153,6 +153,12 @@ def test_a_dry_run_opens_no_connection_and_writes_nothing():
     globals_ = extract.__globals__
     connect = MagicMock()
     session = MagicMock()
+    captured = {}
+
+    def fake_extract(connection, session_, config):
+        captured["connection"] = connection
+        captured["config"] = config
+        return {"dry_run": True}
 
     with (
         patch.dict(
@@ -160,7 +166,7 @@ def test_a_dry_run_opens_no_connection_and_writes_nothing():
             {
                 "connect_from_conn_id": connect,
                 "make_session": MagicMock(return_value=session),
-                "extract_feedback_submissions": MagicMock(return_value={"dry_run": True}),
+                "extract_feedback_submissions": fake_extract,
                 "Variable": _variables(),
                 "get_current_context": _context(dry_run=True, run_id="manual__1"),
             },
@@ -169,6 +175,10 @@ def test_a_dry_run_opens_no_connection_and_writes_nothing():
         extract()
 
     connect.assert_not_called()
+    # The flag has to reach the loader, not just skip the connection: a dry run that reached the
+    # loader with dry_run=False would write a snapshot.
+    assert captured["connection"] is None
+    assert captured["config"].dry_run is True
     session.close.assert_called_once()
 
 
