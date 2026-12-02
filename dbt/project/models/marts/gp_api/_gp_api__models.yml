@@ -270,6 +270,55 @@ models:
         description: L2's formatted landline, null unless it is a usable 10-digit number.
         databricks_tags:
           sensitive: identifier
+      # Mirrors the gp_api_voters tags; the source tag hook does not reach the
+      # commercial schema, so nothing propagates to this table.
+      - name: FirstName
+        databricks_tags:
+          sensitive: confidential
+      - name: MiddleName
+        databricks_tags:
+          sensitive: confidential
+      - name: LastName
+        databricks_tags:
+          sensitive: confidential
+      - name: Mailing_Addresses_AddressLine
+        databricks_tags:
+          sensitive: confidential
+      - name: Mailing_Addresses_ApartmentNum
+        databricks_tags:
+          sensitive: confidential
+      # The third character of the declared Delivery_Point_Check_Digit; the
+      # first two are the DPBC below.
+      - name: Mailing_Addresses_CheckDigit
+        databricks_tags:
+          sensitive: confidential
+      - name: Mailing_Addresses_DPBC
+        databricks_tags:
+          sensitive: confidential
+      - name: Mailing_Addresses_HouseNumber
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_AddressLine
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_ApartmentNum
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_CheckDigit
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_DPBC
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_HouseNumber
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_Latitude
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_Longitude
+        databricks_tags:
+          sensitive: confidential
 
   - name: gp_api_consumer_only_people
     description: >
@@ -348,6 +397,66 @@ models:
         description: L2's formatted landline, null unless it is a usable 10-digit number.
         databricks_tags:
           sensitive: identifier
+      # Mirrors the gp_api_voters tags; the source tag hook does not reach the
+      # commercial schema. CountyVoterID, StateVoterID and both ExtraAddressLine
+      # columns are always null here and are tagged to keep the contract uniform.
+      - name: FirstName
+        databricks_tags:
+          sensitive: confidential
+      - name: MiddleName
+        databricks_tags:
+          sensitive: confidential
+      - name: LastName
+        databricks_tags:
+          sensitive: confidential
+      - name: CountyVoterID
+        databricks_tags:
+          sensitive: identifier
+      - name: StateVoterID
+        databricks_tags:
+          sensitive: identifier
+      - name: Mailing_Addresses_AddressLine
+        databricks_tags:
+          sensitive: confidential
+      - name: Mailing_Addresses_ApartmentNum
+        databricks_tags:
+          sensitive: confidential
+      - name: Mailing_Addresses_CheckDigit
+        databricks_tags:
+          sensitive: confidential
+      - name: Mailing_Addresses_DPBC
+        databricks_tags:
+          sensitive: confidential
+      - name: Mailing_Addresses_ExtraAddressLine
+        databricks_tags:
+          sensitive: confidential
+      - name: Mailing_Addresses_HouseNumber
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_AddressLine
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_ApartmentNum
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_CheckDigit
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_DPBC
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_ExtraAddressLine
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_HouseNumber
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_Latitude
+        databricks_tags:
+          sensitive: confidential
+      - name: Residence_Addresses_Longitude
+        databricks_tags:
+          sensitive: confidential
 
   - name: gp_api_constituents
     description: >
