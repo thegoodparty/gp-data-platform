@@ -1,9 +1,9 @@
 """Land BallotReady's weekly S3 CSV exports in ``raw.ballotready``.
 
 BallotReady writes one full export per stream to ``s3://goodparty-ballotready`` every Monday, so a
-file holds the whole universe rather than a delta. Airbyte used to land these; it was paused after
-the 2026-11-16 breach and the frozen ``airbyte_source.ballotready_s3_*`` tables stop at that
-week's file.
+file holds the whole universe rather than a delta. Airbyte used to land these until it was paused
+after the security incident; its last load was the 2026-11-16 file, and the frozen
+``airbyte_source.ballotready_s3_*`` tables stop there.
 
 **Airflow only orchestrates.** Every statement runs server-side in Databricks as
 ``sp_ballotready_loader`` through its own connection, and ``COPY INTO`` reads S3 through the Unity
@@ -17,8 +17,8 @@ and the loader needs no cursor, no watermark and no file bookkeeping of its own.
 Monday's file loads and every earlier one stays out of the weekly statement. COPY INTO's own
 bookkeeping is what makes the same file load once.
 
-**One-time statements catch up what Airbyte never landed.** Ten deliveries between 2025-07 and
-2026-11 are missing from its tables, and each runs once after its stream's weekly statement and is a
+**One-time statements catch up ten deliveries missing from Airbyte's tables.** Ten files between
+2025-07 and 2026-11 have no rows there, and each runs once after its stream's weekly statement and is a
 no-op afterwards. Office holders needs three of them because its nine files carry three header
 shapes; a column a shape lacks is projected as a typed NULL, since the target table has the column
 and ``FAILFAST`` rejects a row whose field count disagrees with the projection.
