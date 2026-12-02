@@ -1498,6 +1498,10 @@ models:
           LLM-generated reasoning text explaining why the DDHQ match was or
           was not made. Provides human-readable justification for the
           match_confidence score. Only populated for 2025 archive records.
+        # LLM free text about the matched candidates, the same class as
+        # llm_reasoning on the candidacy_ddhq_matches sources.
+        databricks_tags:
+          sensitive: confidential
 
       - name: match_top_candidates
         description: >

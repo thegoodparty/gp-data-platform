@@ -1043,12 +1043,8 @@ models:
       - name: user_phone
         description: User's phone number
 
-      # A signup zip, finer than city. No zip on a product-user mart is tagged,
-      # so there is no precedent to copy.
       - name: user_zip
         description: User's zip code
-        databricks_tags:
-          sensitive: confidential
 
       - name: user_created_at
         description: Timestamp when user account was created (signup date)
