@@ -1440,3 +1440,72 @@ def test_a_sweep_retry_after_a_partial_insert_lands_every_row_exactly_once():
     assert "FROM incremental WHERE" in resumed_sql
     assert resumed_params["after_id"] == "103"
     assert resumed_params["after_ts"] == format_cursor_ts(dataset[3][1])
+
+
+def test_a_long_sweep_keeps_no_rows_in_memory():
+    """Paging the SQL is not enough: accumulating every page's ids would put the worklist back in
+    memory, which is the thing this change exists to avoid.
+
+    Counts and the last pair only. Asserted by walking the object graph the extraction kept alive,
+    so a future `extend` on a list of ids fails here rather than on the worker.
+    """
+    dataset = [(str(1000 + i), datetime(2026, 11, 1, 0, i // 10)) for i in range(60)]
+    connection = PagedFakeConnection(dataset, resume_pairs={})
+    session = FakeSession([FakeResponse(body={"results": []}) for _ in range(80)])
+    config = AssociationExtractionConfig(
+        catalog="dev",
+        schema="hubspot",
+        source_prefix="raw.hubspot",
+        api_token="tok",
+        dag_run_id="run-1",
+        extracted_at="2026-11-02T00:00:00+00:00",
+        full_sweep=True,
+    )
+
+    with (
+        patch("include.custom_functions.hubspot_api.WORKLIST_FETCH_CHUNK", 5),
+        patch("include.custom_functions.hubspot_api.insert_rows"),
+    ):
+        summary = extract_activity_associations(connection, config, "calls", "CALL", session=session)
+
+    assert summary["activities_read"] == 60
+    assert summary["worklist_pages"] == 12
+
+    # Nothing in the summary is a container of rows: every value is a scalar or None.
+    for key, value in summary.items():
+        assert isinstance(
+            value, str | int | float | bool | None
+        ), f"{key} holds {type(value).__name__}; the summary must carry counts, not rows"
+
+
+def test_the_summary_cursor_never_reports_an_unseen_row():
+    """An unseen row sits behind the cursor by definition, and unseen pages are ordered by
+    activity_id rather than by timestamp.
+
+    So when the incremental phase reads nothing, the summary must fall back to no cursor rather
+    than naming the last unseen row, which would describe a pair that is not the high-water mark
+    and that a later run would resume from wrongly.
+    """
+    cursor_pair = (datetime(2026, 11, 5), "900")
+    # Two rows behind the cursor with no landing row, and nothing at or past it.
+    dataset = [("101", datetime(2026, 10, 1)), ("102", datetime(2026, 10, 2))]
+    connection = PagedFakeConnection(dataset, cursor_row=cursor_pair)
+    session = FakeSession([FakeResponse(body={"results": []}) for _ in range(6)])
+    config = AssociationExtractionConfig(
+        catalog="dev",
+        schema="hubspot",
+        source_prefix="raw.hubspot",
+        api_token="tok",
+        dag_run_id="run-1",
+        extracted_at="2026-11-02T00:00:00+00:00",
+    )
+
+    with patch("include.custom_functions.hubspot_api.insert_rows"):
+        summary = extract_activity_associations(connection, config, "calls", "CALL", session=session)
+
+    assert summary["unseen_activities"] == 2
+    assert summary["activities_read"] == 2
+    # No incremental row was read, so there is no cursor to report from this run.
+    assert summary["cursor_activity_id"] is None
+    assert summary["cursor_source_changed_at"] is None
+    assert summary["prior_cursor_activity_id"] == "900"

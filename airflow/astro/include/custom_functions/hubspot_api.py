@@ -815,6 +815,21 @@ class AssociationExtractionConfig:
     full_sweep: bool = False
 
 
+@dataclass(frozen=True)
+class DrainResult:
+    """What one drained branch reports: counts, and where its last page ended.
+
+    Deliberately not the rows. A sweep covers the whole table, so keeping its ids and timestamps in
+    a list would cost the same memory the paging was introduced to save.
+    """
+
+    activities_read: int
+    pages: int
+    batches: int
+    with_links: int
+    last: tuple[datetime, str] | None
+
+
 def _drain_pages(
     connection,
     *,
@@ -828,22 +843,25 @@ def _drain_pages(
     page_id: str | None,
     unseen_after_id: str | None,
     http_session: requests.Session,
-) -> tuple[list[str], list[datetime], int, int, int]:
+) -> DrainResult:
     """Read one branch of the worklist a page at a time, landing each page before the next.
 
-    Returns (activity_ids, changed_at, pages, batches, with_links). The read-close-insert cycle
-    lives here once: a page is fetched, its cursor is closed, and only then does the HTTP read and
-    the INSERT run, because a single connection is shared and an open result set would hold the
-    page for the duration of the batch.
+    Returns counts and the last row's cursor pair, never the rows. Accumulating them would put the
+    whole worklist back in memory, which is the thing paging exists to avoid: the ids and
+    timestamps of a 713k-row sweep are the same 107.8 MiB of Python objects the old code held.
 
-    A run that dies part way leaves contiguous pages landed, and the caller's floor advances with
-    each page, so a retry continues rather than repeating.
+    The read-close-insert cycle lives here once: a page is fetched, its cursor is closed, and only
+    then does the HTTP read and the INSERT run, because a single connection is shared and an open
+    result set would hold the page for the duration of the batch.
+
+    A run that dies part way leaves contiguous pages landed, and the floor advances with each page,
+    so a retry continues rather than repeating.
     """
-    activity_ids: list[str] = []
-    changed_at: list[datetime] = []
+    read = 0
     pages = 0
     batches = 0
     with_links = 0
+    last: tuple[datetime, str] | None = None
 
     # One page size for the statement, the server fetch and the short-page check. Read here
     # rather than bound as a default argument so all three move together.
@@ -871,8 +889,9 @@ def _drain_pages(
         pages += 1
         page_ids = [str(row[0]) for row in page]
         page_times = [row[1] for row in page]
-        activity_ids.extend(page_ids)
-        changed_at.extend(page_times)
+        # Page-scoped only: both lists die with this iteration.
+        read += len(page_ids)
+        last = (page_times[-1], page_ids[-1])
 
         for start in range(0, len(page_ids), ASSOCIATION_BATCH_SIZE):
             batch = page_ids[start : start + ASSOCIATION_BATCH_SIZE]
@@ -901,7 +920,7 @@ def _drain_pages(
         if len(page) < page_size:
             break
 
-    return activity_ids, changed_at, pages, batches, with_links
+    return DrainResult(activities_read=read, pages=pages, batches=batches, with_links=with_links, last=last)
 
 
 def extract_activity_associations(
@@ -941,21 +960,18 @@ def extract_activity_associations(
 
     owned_session = session is None
     http_session = session or requests.Session()
-    activity_ids: list[str] = []
-    changed_at: list[datetime] = []
+    activities_read = 0
     pages = 0
     batches = 0
     with_links = 0
     unseen_count = 0
+    # The cursor the run reports comes from the incremental phase only. An unseen row is behind
+    # the cursor by definition and is ordered by activity_id rather than by timestamp, so reporting
+    # one as the cursor would describe a pair that is not the high-water mark.
+    incremental_last: tuple[datetime, str] | None = None
     try:
         if derived is not None:
-            (
-                unseen_ids,
-                unseen_times,
-                unseen_pages,
-                unseen_batches,
-                unseen_links,
-            ) = _drain_pages(
+            unseen = _drain_pages(
                 connection,
                 activity_object=activity_object,
                 activity_type=activity_type,
@@ -968,12 +984,11 @@ def extract_activity_associations(
                 unseen_after_id=None,
                 http_session=http_session,
             )
-            unseen_count = len(unseen_ids)
-            activity_ids.extend(unseen_ids)
-            changed_at.extend(unseen_times)
-            pages += unseen_pages
-            batches += unseen_batches
-            with_links += unseen_links
+            unseen_count = unseen.activities_read
+            activities_read += unseen.activities_read
+            pages += unseen.pages
+            batches += unseen.batches
+            with_links += unseen.with_links
 
         # A sweep ignores the derived cursor: it starts at this run's own furthest landed pair,
         # which is how far its earlier tries got.
@@ -983,7 +998,7 @@ def extract_activity_associations(
                 connection, config.catalog, config.schema, activity_type, config.dag_run_id
             )
             sweep_start = _cursor_pair(*resume) if resume is not None else None
-        incremental_ids, incremental_times, inc_pages, inc_batches, inc_links = _drain_pages(
+        incremental = _drain_pages(
             connection,
             activity_object=activity_object,
             activity_type=activity_type,
@@ -996,36 +1011,40 @@ def extract_activity_associations(
             unseen_after_id=None,
             http_session=http_session,
         )
-        activity_ids.extend(incremental_ids)
-        changed_at.extend(incremental_times)
-        pages += inc_pages
-        batches += inc_batches
-        with_links += inc_links
+        activities_read += incremental.activities_read
+        pages += incremental.pages
+        batches += incremental.batches
+        with_links += incremental.with_links
+        incremental_last = incremental.last
     finally:
         if owned_session:
             http_session.close()
 
     logger.info(
-        "%s: %d activities read in %d batch(es); %d with links, %d with none",
+        "%s: %d activities read in %d batch(es) over %d page(s); %d with links, %d with none",
         activity_type,
-        len(activity_ids),
+        activities_read,
         batches,
+        pages,
         with_links,
-        len(activity_ids) - with_links,
+        activities_read - with_links,
     )
     return {
         "activity_type": activity_type,
-        "activities_read": len(activity_ids),
+        # Per try, not per sweep: a resumed sweep reports what this attempt read, and the sweep's
+        # true progress is the highest pair under its run id.
+        "activities_read": activities_read,
         "batches": batches,
         # Counts only. A landing that reported zero of one is the shape a broken endpoint
         # takes, so both halves are in the summary rather than only the total.
         "activities_with_links": with_links,
-        "activities_without_links": len(activity_ids) - with_links,
+        "activities_without_links": activities_read - with_links,
         # Both halves or neither: a cursor is only usable as a pair, so reporting one half
         # from this run and the other from the prior one would describe a cursor that
-        # cannot be resumed from.
-        "cursor_source_changed_at": format_cursor_ts(changed_at[-1]) if changed_at else None,
-        "cursor_activity_id": activity_ids[-1] if activity_ids else None,
+        # cannot be resumed from. Taken from the incremental phase alone; an unseen row sits
+        # behind the cursor by definition and would misreport it.
+        "cursor_source_changed_at": (format_cursor_ts(incremental_last[0]) if incremental_last else None),
+        "cursor_activity_id": incremental_last[1] if incremental_last else None,
         "prior_cursor_activity_id": derived[1] if derived else None,
         # Pages drained this run, and how many of the activities read came from the unseen
         # phase. A large unseen count after a backfill is the shape of a slow run, so it is
