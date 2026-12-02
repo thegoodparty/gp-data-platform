@@ -47,6 +47,11 @@ from include.custom_functions.ballotready_s3 import (  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # The projection is the contract
+#
+# Header drift against BallotReady's real exports is not testable from here: no export header is
+# checked in, and the staging models apply macros that make a parse of them unreliable. `FAILFAST`
+# plus the explicit projection is what catches drift at runtime, failing the task by column name.
+# These tests instead keep the column lists internally honest: every projection matches its DDL.
 # ---------------------------------------------------------------------------
 
 
@@ -62,10 +67,6 @@ def test_every_stream_projects_exactly_its_table_columns():
 
 
 def test_no_vendor_column_is_named_twice():
-    """Header drift against BallotReady's real exports is not testable from here: there is no
-    checked-in header to compare against, and the staging models apply macros that make a parse
-    unreliable. `FAILFAST` plus the explicit projection is what catches it at runtime, failing the
-    task by name. What these tests can do is keep the lists internally honest."""
     """A duplicate would make the projection ambiguous and fail the COPY INTO with a confusing
     error, so it is caught here instead."""
     for stream in STREAMS:
