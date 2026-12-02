@@ -15,29 +15,25 @@ What these tests pin, in the order a reviewer asks for it:
 - the completion marker, because that is what makes a partial run unable to shrink the live set.
 """
 
-import json
-from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
 from include.custom_functions.hubspot_feedback_submissions import (
+    INSERT_COLUMNS,
     LANDING_COLUMNS,
     LANDING_TABLE,
     OBJECT_TYPE,
     PAGE_LIMIT,
     PROPERTIES,
+    RUNS_COLUMNS,
+    RUNS_INSERT_COLUMNS,
     RUNS_TABLE,
     FeedbackExtractionConfig,
     extract_feedback_submissions,
+    insert_landing_rows,
     list_submissions,
     submission_row_values,
 )
-
-FIXTURES = Path(__file__).resolve().parent / "fixtures" / "hubspot_feedback"
-
-
-def _fixture(name: str) -> dict:
-    return json.loads((FIXTURES / name).read_text())
 
 
 class FakeResponse:
@@ -122,15 +118,39 @@ def test_every_property_is_requested_in_the_list_call():
     assert len(PROPERTIES) == 24
 
 
-def test_the_property_list_is_the_24_the_frozen_table_carries():
-    """All 24 keys the Airbyte `properties` JSON carries, `pmf_score` included.
+def test_the_property_list_is_exactly_the_24_the_frozen_table_carries():
+    """An exact set, not a count and two names.
 
-    The gate asked for all 24 to land: dropping one contradicts this list and a later addition
-    costs a backfill.
+    A one-for-one typo in an unpinned name passes a count assertion while requesting the wrong
+    property and dropping the expected column, so every name is written out.
     """
+    assert set(PROPERTIES) == {
+        "feature_request",
+        "hs_content",
+        "hs_createdate",
+        "hs_contact_email_rollup",
+        "hs_contact_firstname",
+        "hs_contact_id",
+        "hs_contact_lastname",
+        "hs_lastmodifieddate",
+        "hs_object_id",
+        "hs_response_group",
+        "hs_submission_timestamp",
+        "hs_submission_url",
+        "hs_survey_channel",
+        "hs_survey_id",
+        "hs_survey_name",
+        "hs_survey_type",
+        "pmf_additional_feedback",
+        "pmf_score",
+        "pmf_survey_4_options",
+        "survey_additional_notes",
+        "user_research_opt_in",
+        "user_satisfaction_rating",
+        "user_satisfaction_stars",
+        "win_user_research_opt_in",
+    }
     assert len(PROPERTIES) == 24
-    assert "pmf_score" in PROPERTIES
-    assert "hs_content" in PROPERTIES
 
 
 # --- the landing shape -----------------------------------------------------
@@ -144,8 +164,9 @@ def test_a_record_missing_a_property_lands_a_null_not_a_missing_column():
         loaded_at="2026-12-02T00:00:00+00:00",
     )
 
-    assert len(values) == len(LANDING_COLUMNS)
-    by_name = dict(zip([name for name, _ in LANDING_COLUMNS], values, strict=True))
+    # The row carries only the bound columns: `loaded_at` is server-set, so it is not a value.
+    assert len(values) == len(INSERT_COLUMNS)
+    by_name = dict(zip(INSERT_COLUMNS, values, strict=True))
     assert by_name["record_id"] == "42"
     assert by_name["hs_survey_id"] == "8"
     assert by_name["hs_content"] is None
@@ -167,7 +188,7 @@ def test_the_landing_carries_the_top_level_object_timestamps():
         run_id="run-1",
         loaded_at="2026-12-02T00:00:00+00:00",
     )
-    by_name = dict(zip([name for name, _ in LANDING_COLUMNS], values, strict=True))
+    by_name = dict(zip(INSERT_COLUMNS, values, strict=True))
 
     assert by_name["hs_created_at"] == "2026-01-02T03:04:05Z"
     assert by_name["hs_updated_at"] == "2026-01-03T00:00:00Z"
@@ -288,6 +309,58 @@ def test_a_sweep_that_returns_nothing_is_an_error_not_an_empty_snapshot():
         )
 
     assert writes == []
+
+
+def _capturing_connection():
+    """A connection whose cursor records every statement and bound parameters."""
+    statements: list[tuple[str, dict]] = []
+    connection = MagicMock()
+
+    class _Cursor:
+        def execute(self, sql, parameters=None):
+            statements.append((sql, parameters or {}))
+
+        def fetchone(self):
+            return (1,)  # the schema exists
+
+        def close(self):
+            pass
+
+    connection.cursor.return_value = _Cursor()
+    return connection, statements
+
+
+def test_the_insert_placeholders_match_the_parameter_keys():
+    """Every bound parameter the SQL names must be one the call supplies, and vice versa.
+
+    A bound parameter the statement never references is dead weight at best and a rejected INSERT at
+    worst, and the server-set `loaded_at` is exactly the kind of column that goes wrong here.
+    """
+    import re
+
+    connection, statements = _capturing_connection()
+    rows = [
+        submission_row_values({"id": "1", "properties": {}}, run_id="run-1"),
+        submission_row_values({"id": "2", "properties": {}}, run_id="run-1"),
+    ]
+
+    insert_landing_rows(connection, "raw", "hubspot", rows)
+
+    sql, parameters = statements[0]
+    # Column names can carry digits themselves (`pmf_survey_4_options`), so anchor on the
+    # trailing `_<row index>` rather than on the first digit.
+    named = set(re.findall(r":([a-z_0-9]+_([0-9]+))(?![a-z_0-9])", sql))
+    named = {match[0] for match in named}
+    assert named == set(parameters), "the statement names exactly the parameters supplied"
+    assert "loaded_at" in sql and "current_timestamp()" in sql
+    assert not any(key.startswith("loaded_at_") for key in parameters)
+
+
+def test_the_loaded_at_column_is_server_set_not_bound():
+    assert "loaded_at" in dict(LANDING_COLUMNS)
+    assert "loaded_at" not in INSERT_COLUMNS
+    assert "completed_at" in dict(RUNS_COLUMNS)
+    assert "completed_at" not in RUNS_INSERT_COLUMNS
 
 
 def test_dry_run_writes_nothing():

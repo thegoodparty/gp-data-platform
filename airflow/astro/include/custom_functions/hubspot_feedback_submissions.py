@@ -101,14 +101,25 @@ LANDING_COLUMNS: tuple[tuple[str, str], ...] = (
     ("loaded_at", "TIMESTAMP"),
 )
 
-_TIMESTAMP_COLUMNS = frozenset({"extracted_at", "loaded_at"})
-_SERVER_SET_COLUMNS = {"loaded_at": "current_timestamp()"}
+# Set server-side rather than bound, so no row value backs them.
+_SERVER_SET_COLUMNS = {"loaded_at": "current_timestamp()", "completed_at": "current_timestamp()"}
+_TIMESTAMP_COLUMNS = frozenset({"extracted_at", "started_at"})
 
 RUNS_COLUMNS: tuple[tuple[str, str], ...] = (
     ("run_id", "STRING"),
     ("started_at", "TIMESTAMP"),
     ("completed_at", "TIMESTAMP"),
     ("record_count", "INT"),
+)
+
+# The bound columns are the ones the server does not set. Two lists rather than one because a bound
+# parameter that the SQL never references is at best dead weight and at worst a rejected INSERT, and
+# the sibling loader keeps them apart for the same reason.
+INSERT_COLUMNS: tuple[str, ...] = tuple(
+    name for name, _ in LANDING_COLUMNS if name not in _SERVER_SET_COLUMNS
+)
+RUNS_INSERT_COLUMNS: tuple[str, ...] = tuple(
+    name for name, _ in RUNS_COLUMNS if name not in _SERVER_SET_COLUMNS
 )
 
 # Bound-parameter ceiling, the same reason the sibling loaders chunk: it is a property of the server,
@@ -196,10 +207,10 @@ def request_json(
             sleep(wait)
             continue
         if response.status_code != 200:
-            raise HubSpotError(
-                f"HubSpot returned {response.status_code} for {path}: "
-                f"{_redact(str(response.json())[:300], token)}"
-            )
+            # Status and path only. A non-JSON body (a proxy 403, an HTML error page) would turn
+            # `response.json()` into a decode error that hides the status, which is the one fact
+            # worth having when a scope is missing.
+            raise HubSpotError(f"HubSpot returned {response.status_code} for {path}")
         return response.json()
 
     raise HubSpotError(f"HubSpot call to {path} exhausted its retries")
@@ -244,16 +255,18 @@ def submission_row_values(record: Mapping[str, Any], *, run_id: str, loaded_at: 
 
     A property the record omits lands as None rather than being skipped: the landing has a fixed column
     list, so a missing key must produce a null in its column, never a narrower row.
+
+    A record with no `id` raises rather than landing the string `"None"`: HubSpot's contract always
+    sends one, and a fabricated key would be worse than a failed run.
     """
     properties = record.get("properties") or {}
-    values: list[Any] = [str(record.get("id")), run_id]
+    values: list[Any] = [str(record["id"]), run_id]
     values.extend(properties.get(name) for name in PROPERTIES)
     values.extend(
         [
             record.get("createdAt"),
             record.get("updatedAt"),
             datetime.now(UTC).isoformat(),
-            loaded_at,
         ]
     )
     return tuple(values)
@@ -343,7 +356,7 @@ def insert_landing_rows(connection, catalog: str, schema: str, rows: Sequence[tu
         connection,
         landing_relation(catalog, schema, LANDING_TABLE),
         LANDING_COLUMNS,
-        [name for name, _ in LANDING_COLUMNS],
+        INSERT_COLUMNS,
         rows,
         LANDING_TABLE,
     )
@@ -361,8 +374,8 @@ def write_completion_marker(
         connection,
         landing_relation(catalog, schema, RUNS_TABLE),
         RUNS_COLUMNS,
-        [name for name, _ in RUNS_COLUMNS],
-        [(run_id, started_at, datetime.now(UTC).isoformat(), record_count)],
+        RUNS_INSERT_COLUMNS,
+        [(run_id, started_at, record_count)],
         RUNS_TABLE,
     )
 
