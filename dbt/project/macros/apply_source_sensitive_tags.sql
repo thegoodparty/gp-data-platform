@@ -94,6 +94,7 @@
         ("segment_storage", "gp_api"),
         ("segment_storage", "web_app"),
         ("raw", "amplitude"),
+        ("raw", "hubspot"),
     ] -%}
     {{ return(scope) }}
 {% endmacro %}

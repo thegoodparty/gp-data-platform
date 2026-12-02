@@ -1841,8 +1841,8 @@ sources:
           lives in int__hubspot_contacts_history.
         columns:
           # Copied from the airbyte_source HubSpot entries and mapped to Lakeflow's
-          # column names; `properties` does not exist here. Inert until the
-          # source-tag hook's schema scope covers this source.
+          # column names; `properties` does not exist here. The source-tag hook
+          # stamps these, since its scope names this schema.
           - name: email
             config:
               meta:
@@ -1897,10 +1897,8 @@ sources:
         columns:
           # Owner emails are GoodParty colleagues, so personnel data. Declared
           # here as the same classification the airbyte_source owners entries
-          # carry, but this source is inert until the source-tag hook's schema
-          # scope covers it: it lists specific schemas and this one is not among
-          # them, so nothing is stamped and the declaring column is never
-          # checked against prod.
+          # carry; the source-tag hook stamps it, and the hook's existence check
+          # fails the build if `owners` ever loses the column.
           - name: email
             config:
               meta:
@@ -1941,9 +1939,9 @@ sources:
             description: The HubSpot Office Holder record id.
           # The office's own email and phone are CRM data for the Serve sales workflow.
           # Both declarations are here on purpose: `config.meta.sensitive` is what the
-          # source-tag hook reads, and it is inert until that hook's scope list names this
-          # schema; `databricks_tags` matches how the staging model declares the same
-          # columns. The staging tag is the one protecting them meanwhile.
+          # source-tag hook reads to stamp the raw column, and `databricks_tags` matches
+          # how the staging model declares the same columns, so the tag survives on the
+          # staging relation too.
           - name: office_email
             databricks_tags:
               sensitive: identifier
