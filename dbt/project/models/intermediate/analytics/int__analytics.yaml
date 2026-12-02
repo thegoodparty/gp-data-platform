@@ -1239,7 +1239,7 @@ models:
       and start on Monday. Inactive weeks have no row.
 
       Differs from int__amplitude_win_activity_weekly, which admits only the
-      recurrent allowlist plus dashboard views. Events start at the
+      events the Win metrics are built on. Events start at the
       product_telemetry_start var (2025-04).
 
       Internal only.

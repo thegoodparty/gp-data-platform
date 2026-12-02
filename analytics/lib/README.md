@@ -106,8 +106,9 @@ df = wa.build_win_working_set(run_query, cohorts)
 
 ## Single source of truth: the dbt event-taxonomy model
 
-`int__amplitude_event_catalog` (`event_type, family, is_win, is_recurrent,
-first_seen_date`; DATA-1945) is the one classifier. The dbt models
-(`int__amplitude_win_activity` / `_weekly`) consume it via `is_recurrent`, and this
-helper consumes it via `is_win` + `first_seen_date`. There is no longer a separate
-hardcoded allowlist to keep in sync.
+`int__amplitude_event_catalog` (`event_type, family, is_win, first_seen_date`;
+DATA-1945) is the one classifier, and this helper consumes it via `is_win` +
+`first_seen_date`. The Win activity rollups (`int__amplitude_win_activity` /
+`_weekly`) do not use the catalog: they admit the `anchored_on` legs of the two Win
+metrics through `is_dashboard_view_event` and `is_outreach_activation_event`. There
+is no separate hardcoded allowlist to keep in sync.
