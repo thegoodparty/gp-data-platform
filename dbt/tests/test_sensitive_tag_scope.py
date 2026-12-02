@@ -103,7 +103,13 @@ def source_files() -> list[Path]:
 
 
 def sources(path: Path, variables: dict) -> list[dict]:
-    """The file's sources, with the Jinja dbt would render (`var`, `env_var`)."""
+    """The file's sources, with the Jinja dbt would render (`var`, `env_var`).
+
+    Project vars only, so this checks the committed defaults. A run that
+    overrides `lakeflow_hubspot_landing_schema` or its companion to point at
+    another catalog is not covered here; an override inside `raw` still is,
+    because the whole catalog is in scope.
+    """
     environment = Environment(undefined=StrictUndefined)
     environment.globals["var"] = lambda name, default=None: variables.get(name, default)
     environment.globals["env_var"] = lambda name, default=None: os.environ.get(name, default)
