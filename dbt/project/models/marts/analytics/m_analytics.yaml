@@ -16,6 +16,7 @@ models:
       + Amplitude milestones.
 
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: user_id
         description: Primary key — unique user identifier from mart_civics.users.
         data_tests:
@@ -100,6 +101,8 @@ models:
           - dbt_utils.accepted_range:
               arguments:
                 min_value: 0
+        databricks_tags:
+          open: "true"
 
       - name: first_campaign_created_at
         description: Timestamp of user's first campaign creation.
@@ -112,6 +115,8 @@ models:
 
       - name: has_pledged_campaign
         description: Whether user has at least one pledged campaign.
+        databricks_tags:
+          open: "true"
 
       - name: is_demo_only
         description: >
@@ -141,11 +146,15 @@ models:
           Earliest Amplitude timestamp for event
           'Dashboard - Candidate Dashboard Viewed'. Primary numerator timestamp
           for onboarding conversion.
+        databricks_tags:
+          open: "true"
 
       - name: last_dashboard_viewed_at
         description: >
           Most recent timestamp when the user viewed their Candidate Dashboard.
           From int__amplitude_user_milestones.
+        databricks_tags:
+          open: "true"
 
       - name: dashboard_view_count
         description: >
@@ -158,6 +167,8 @@ models:
           in the last 7 days. Uses last_dashboard_viewed_at from Amplitude milestones.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: is_active_candidate_30d
         description: >
@@ -167,6 +178,8 @@ models:
           is_active_candidate_90d are supplemental windows.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: is_active_candidate_90d
         description: >
@@ -174,6 +187,8 @@ models:
           in the last 90 days. Uses last_dashboard_viewed_at from Amplitude milestones.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: registration_country
         description: >
@@ -189,6 +204,8 @@ models:
           registration_country = 'United States' for clean denominators.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: onboarding_completed_at
         description: >
@@ -210,6 +227,8 @@ models:
           Amplitude-backed metrics.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: is_post_amplitude_registration
         description: >
@@ -222,18 +241,24 @@ models:
         description: >
           Earliest future election date across the user's non-demo campaigns
           (latest version only). NULL if no upcoming election.
+        databricks_tags:
+          open: "true"
 
       - name: last_election_date
         description: >
           Most recent past election date across the user's non-demo campaigns
           (latest version only). NULL if the user has no campaign whose election
           date is before today.
+        databricks_tags:
+          open: "true"
 
       - name: election_date
         description: >
           Best available election date for dashboard filtering: next_election_date
           if the user has an upcoming election, otherwise last_election_date.
           Use this column for the Active Candidates election date cohort filter.
+        databricks_tags:
+          open: "true"
 
       - name: first_campaign_sent_at
         description: >
@@ -241,6 +266,8 @@ models:
           event among the legs that define is_activated. A door knocked or a call
           logged counts, so this can be set while total_campaigns_sent is 0.
           NULL if the user has never reached voters through the product.
+        databricks_tags:
+          open: "true"
 
       - name: is_activated
         description: >
@@ -256,20 +283,28 @@ models:
           has_product_output, which is a different question and a larger number.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: first_activation_channel
         description: >
           The channel of the send that made the user activated. See
           int__amplitude_user_milestones.
+        databricks_tags:
+          open: "true"
       - name: first_activation_is_self_reported
         description: >
           The activating send was a legacy self-report the OKR still counts. See
           int__amplitude_user_milestones.
+        databricks_tags:
+          open: "true"
 
       - name: product_output_at
         description: >
           When the user first made something with the product that left it.
           Owned by int__user_product_activity.
+        databricks_tags:
+          open: "true"
       - name: has_product_output
         description: >
           TRUE if the user has made something with the product that left it: a
@@ -280,6 +315,8 @@ models:
           report one as the other or compare them in one series.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: free_product_output_at
         description: >
@@ -307,6 +344,8 @@ models:
           - dbt_utils.accepted_range:
               arguments:
                 min_value: 0
+        databricks_tags:
+          open: "true"
 
       - name: total_outreach_contacts
         description: >
@@ -318,6 +357,8 @@ models:
           - dbt_utils.accepted_range:
               arguments:
                 min_value: 0
+        databricks_tags:
+          open: "true"
 
       - name: total_recipient_count
         description: >
@@ -333,6 +374,8 @@ models:
           - dbt_utils.accepted_range:
               arguments:
                 min_value: 0
+        databricks_tags:
+          open: "true"
 
       - name: registered_at
         description: >
@@ -542,6 +585,7 @@ models:
 
       Source: int__amplitude_win_activity + mart_civics.users.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: user_id
         description: User identifier (BIGINT).
         data_tests:
@@ -561,19 +605,27 @@ models:
           - dbt_utils.accepted_range:
               arguments:
                 min_value: 0
+        databricks_tags:
+          open: "true"
 
       - name: recipient_count
         description: >
           Sum of outreach recipients in this month per AD-10 logic.
           NULL if no valid campaign sends.
+        databricks_tags:
+          open: "true"
 
       - name: first_campaign_sent_at
         description: >
           Earliest event this month among the legs that define is_activated,
           door knocks and logged calls included.
+        databricks_tags:
+          open: "true"
 
       - name: last_campaign_sent_at
         description: Latest campaign send event in this month.
+        databricks_tags:
+          open: "true"
 
       - name: dashboard_views
         description: Count of dashboard views in this month.
@@ -590,12 +642,18 @@ models:
           - dbt_utils.accepted_range:
               arguments:
                 min_value: 0
+        databricks_tags:
+          open: "true"
 
       - name: first_dashboard_viewed_at
         description: Earliest dashboard view event in this month.
+        databricks_tags:
+          open: "true"
 
       - name: last_dashboard_viewed_at
         description: Latest dashboard view event in this month.
+        databricks_tags:
+          open: "true"
 
       - name: total_events
         description: Total Win engagement events in this month.
@@ -684,6 +742,7 @@ models:
       Source: mart_civics.users + int__amplitude_user_milestones + users_serve_activity.
 
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: user_id
         description: Primary key — unique user identifier from mart_civics.users.
         data_tests:
@@ -744,6 +803,8 @@ models:
           First time the user reached constituents through the product, by any
           event the activated_serve_users metric counts. NULL if never. The
           metric's time dimension.
+        databricks_tags:
+          open: "true"
 
       - name: has_sent_sms_poll
         description: TRUE if first_sms_poll_sent_at is not null.
@@ -757,6 +818,8 @@ models:
           gate.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: is_active_serve_user
         description: >
@@ -766,6 +829,8 @@ models:
           email (applied at the resolver) for the full cohort.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: serve_getting_started_at
         description: >
@@ -912,6 +977,7 @@ models:
       Grain: One row per campaign version.
 
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: campaign_version_id
         description: >
           Primary key - surrogate key uniquely identifying each historical
@@ -919,11 +985,15 @@ models:
         data_tests:
           - unique
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: campaign_id
         description: Campaign identifier from gp-api production database. Not unique — a campaign may have multiple historical versions.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: campaign_slug
         description: URL-friendly campaign identifier used in app URLs
@@ -932,6 +1002,8 @@ models:
 
       - name: hubspot_id
         description: HubSpot identifier for the campaign
+        databricks_tags:
+          open: "true"
 
       - name: user_id
         description: Foreign key to user table - the user who owns this campaign
@@ -986,50 +1058,76 @@ models:
         description: Timestamp when this campaign was created
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: campaign_updated_at
         description: Timestamp when this campaign was last updated
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: is_verified
         description: Whether the campaign has been verified by GoodParty staff
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: is_active
         description: Whether the campaign is currently active
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: is_pro
         description: Whether the campaign is on pro tier
+        databricks_tags:
+          open: "true"
 
       - name: is_demo
         description: Whether the campaign is a demo/test account
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: is_pledged
         description: Whether the candidate has taken the GoodParty pledge
+        databricks_tags:
+          open: "true"
 
       - name: election_date
         description: Date of the election the campaign is targeting
+        databricks_tags:
+          open: "true"
 
       - name: campaign_state
         description: U.S. state where the campaign is running
+        databricks_tags:
+          open: "true"
 
       - name: campaign_office
         description: Political office the candidate is running for
+        databricks_tags:
+          open: "true"
 
       - name: campaign_party
         description: Political party affiliation
+        databricks_tags:
+          open: "true"
 
       - name: election_level
         description: Level of election (local, state, federal)
+        databricks_tags:
+          open: "true"
 
       - name: ballotready_position_id
         description: Numeric identifier for the political position in BallotReady's database
+        databricks_tags:
+          open: "true"
 
       - name: is_latest_version
         description: >
@@ -1038,6 +1136,8 @@ models:
           `where is_latest_version` to restore one-row-per-campaign behavior.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: is_win_user
         description: Whether this is a Win platform user (always true in this model, as it is campaign-based)
@@ -1064,6 +1164,8 @@ models:
 
       - name: icp_office_win
         description: Whether the office meets Ideal Customer Profile criteria for the Win product
+        databricks_tags:
+          open: "true"
 
       - name: icp_office_serve
         description: Whether the office meets Ideal Customer Profile criteria for the Serve product
@@ -1072,6 +1174,8 @@ models:
         description: >
           Whether the office meets all ICP criteria but has >100,000 voters,
           requiring separate consideration outside the standard Win process.
+        databricks_tags:
+          open: "true"
 
       - name: ballotready_position_name
         description: Name of the political position from BallotReady (title case)
@@ -1123,6 +1227,8 @@ models:
           incumbency_source to tell which. Counting incumbents off the candidacy
           route alone biases the rate upward roughly 3.5x, because clearing that
           gate correlates with already holding office.
+        databricks_tags:
+          open: "true"
       - name: incumbency_source
         description: >
           Which arm produced is_incumbent: 'candidacy' (civics.candidacy, which
@@ -1133,12 +1239,18 @@ models:
           - accepted_values:
               arguments:
                 values: ["candidacy", "office_holder_term"]
+        databricks_tags:
+          open: "true"
 
       - name: official_office_name
         description: Formal office title from candidacy data (title case)
+        databricks_tags:
+          open: "true"
 
       - name: office_type
         description: Type of office (executive, legislative, judicial, etc.)
+        databricks_tags:
+          open: "true"
 
       - name: candidacy_result
         description: >
@@ -1150,9 +1262,13 @@ models:
           - accepted_values:
               arguments:
                 values: ['Won', 'Lost', 'Runoff', 'Withdrew', 'Not on Ballot', 'Cannot Determine']
+        databricks_tags:
+          open: "true"
 
       - name: viability_score
         description: Model-generated viability rating for the candidacy
+        databricks_tags:
+          open: "true"
 
       - name: win_number
         description: >
@@ -1161,12 +1277,18 @@ models:
           number and computes it live from election-api projected turnout.
           Rebuild it that way (win-analytics-knowledge sources.md, "Votes
           needed to win is not stored") rather than reading this column.
+        databricks_tags:
+          open: "true"
 
       - name: primary_election_date
         description: Date of the primary election
+        databricks_tags:
+          open: "true"
 
       - name: general_election_date
         description: Date of the general election
+        databricks_tags:
+          open: "true"
 
       - name: primary_runoff_election_date
         description: Date of the primary runoff election, if applicable
@@ -1237,52 +1359,75 @@ models:
       Grain: One row per candidacy.
 
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: gp_candidacy_id
         description: Primary key - unique candidacy identifier
         data_tests:
           - unique
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: product_campaign_id
         description: Foreign key to associated campaign in the Win product
+        databricks_tags:
+          open: "true"
 
       - name: gp_candidate_id
         description: Foreign key to candidate
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: gp_election_id
         description: Foreign key to election
+        databricks_tags:
+          open: "true"
 
       - name: hubspot_contact_id
         description: HubSpot contact identifier
 
       - name: br_position_database_id
         description: BallotReady position database identifier
+        databricks_tags:
+          open: "true"
 
       - name: candidate_name
         description: Candidate full name (title case)
 
       - name: candidate_state
         description: U.S. state of the candidate
+        databricks_tags:
+          open: "true"
 
       - name: party_affiliation
         description: Political party affiliation
+        databricks_tags:
+          open: "true"
 
       - name: is_incumbent
         description: Whether the candidate is an incumbent
+        databricks_tags:
+          open: "true"
 
       - name: is_open_seat
         description: Whether the seat is open (no incumbent)
 
       - name: official_office_name
         description: Formal office title (title case)
+        databricks_tags:
+          open: "true"
 
       - name: office_level
         description: Level of the office (local, state, federal)
+        databricks_tags:
+          open: "true"
 
       - name: office_type
         description: Type of office (executive, legislative, judicial, etc.)
+        databricks_tags:
+          open: "true"
 
       - name: candidacy_result
         description: >
@@ -1294,18 +1439,28 @@ models:
           - accepted_values:
               arguments:
                 values: ['Won', 'Lost', 'Runoff', 'Withdrew', 'Not on Ballot', 'Cannot Determine']
+        databricks_tags:
+          open: "true"
 
       - name: is_pledged
         description: Whether the candidate has taken the GoodParty pledge
+        databricks_tags:
+          open: "true"
 
       - name: is_verified
         description: Whether the candidacy has been verified
+        databricks_tags:
+          open: "true"
 
       - name: is_partisan
         description: Whether the race is partisan
+        databricks_tags:
+          open: "true"
 
       - name: viability_score
         description: Model-generated viability rating for the candidacy
+        databricks_tags:
+          open: "true"
 
       - name: win_number
         description: >
@@ -1314,9 +1469,13 @@ models:
           number and computes it live from election-api projected turnout.
           Rebuild it that way (win-analytics-knowledge sources.md, "Votes
           needed to win is not stored") rather than reading this column.
+        databricks_tags:
+          open: "true"
 
       - name: icp_office_win
         description: Whether the office meets ICP criteria for the Win product
+        databricks_tags:
+          open: "true"
 
       - name: icp_office_serve
         description: Whether the office meets ICP criteria for the Serve product
@@ -1325,6 +1484,8 @@ models:
         description: >
           Whether the office meets all ICP criteria but has >100,000 voters,
           requiring separate consideration outside the standard Win process.
+        databricks_tags:
+          open: "true"
 
       - name: is_judicial
         description: Whether the office is a judicial position (from BallotReady)
@@ -1362,9 +1523,13 @@ models:
 
       - name: primary_election_date
         description: Date of the primary election
+        databricks_tags:
+          open: "true"
 
       - name: general_election_date
         description: Date of the general election
+        databricks_tags:
+          open: "true"
 
       - name: primary_runoff_election_date
         description: Date of the primary runoff election, if applicable
@@ -1410,6 +1575,7 @@ models:
       per survey submission, joined to HubSpot contacts for respondent
       context. PMF Score = (Very Disappointed / total) * 100.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: submission_id
         description: Unique identifier for the feedback submission
         data_tests:
@@ -1419,6 +1585,8 @@ models:
         description: Timestamp when the survey response was submitted
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: hs_survey_id
         description: >
           HubSpot survey ID. As of 2026-04: 8 = 'Serve PMF - Web survey',
@@ -1427,6 +1595,8 @@ models:
           id-based, so relaunches are picked up automatically.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: pmf_variant
         description: >
           Audience variant of the PMF survey, derived from the survey_name
@@ -1438,6 +1608,8 @@ models:
           - accepted_values:
               arguments:
                 values: ['Serve', 'Win']
+        databricks_tags:
+          open: "true"
       - name: pmf_response
         description: >
           Decoded PMF answer: Very Disappointed, Somewhat Disappointed,
@@ -1457,6 +1629,8 @@ models:
           PMF Score = SUM(is_very_disappointed) / COUNT(*) * 100.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: hs_contact_id
         description: >
           HubSpot contact ID of the respondent; null when the survey was
@@ -1504,6 +1678,13 @@ models:
               arguments:
                 values: [true, false]
 
+      - name: survey_name
+        databricks_tags:
+          open: "true"
+      - name: survey_channel
+        databricks_tags:
+          open: "true"
+
   - name: prospects
     description: |
       Wide base table at HubSpot-contact grain for prospect-funnel metrics
@@ -1515,6 +1696,7 @@ models:
       ratios (not transition rates) until the HubSpot Win lifecycle
       workflow is enabled.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: contact_id
         description: HubSpot contact ID. Primary key.
         data_tests:
@@ -1584,6 +1766,8 @@ models:
           - accepted_values:
               arguments:
                 values: [true, false]
+        databricks_tags:
+          open: "true"
 
       - name: has_candidacy
         description: >
@@ -1643,6 +1827,9 @@ models:
                   - 'Stage 2 – Discovery Complete'
               config:
                 severity: warn
+      - name: gp_candidate_id
+        databricks_tags:
+          open: "true"
     tests:
       - dbt_utils.expression_is_true:
           name: prospects_sales_touched_gate
@@ -1753,6 +1940,7 @@ models:
 
       Source: int__amplitude_events_classified.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: uuid
         description: Unique identifier for the event (primary key).
         data_tests:
@@ -1781,6 +1969,8 @@ models:
           users_win_activity / users_win_base, not on raw event counts.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: is_serve
         description: >
@@ -1792,6 +1982,8 @@ models:
           questions belong on users_serve_base, not on raw event counts.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: product_area
         description: >
@@ -1810,6 +2002,8 @@ models:
           activeProduct property is present. Null for events outside both
           products. The
           accepted_values contract is tested on int__amplitude_events_classified.
+        databricks_tags:
+          open: "true"
 
       - name: is_recurrent
         description: >
@@ -1826,6 +2020,8 @@ models:
           allowlist cannot express.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
 
       - name: is_dashboard_view
         description: >
@@ -1850,6 +2046,8 @@ models:
           distinct view-days.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
     tests:
       - dbt_utils.expression_is_true:
           arguments:
@@ -1953,6 +2151,7 @@ models:
       int__serve_district_resolution; the conservative reading excludes them. Thin by design;
       variants may migrate to the dbt semantic layer.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: cohort
         description: >
           'all' (every resolved serve org -- the broad reading) or 'active' (the
@@ -1993,6 +2192,8 @@ models:
               arguments:
                 min_value: 0
                 inclusive: true
+        databricks_tags:
+          open: "true"
       - name: n_cohort_districts
         description: >
           Count of cohort districts behind a count_multiple row; null for count_once.
@@ -2086,6 +2287,7 @@ models:
       training join against as_of has to be able to trust every column it
       finds.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: user_id
         description: Product user id. One row per user.
         data_tests:
@@ -2110,6 +2312,8 @@ models:
           The campaign whose race-level columns this row carries.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: gp_candidacy_id
         description: >
           Canonical candidacy for the chosen campaign, where one resolves.
@@ -2120,6 +2324,8 @@ models:
           not campaign alone: product_campaign_id is not unique in the
           candidacy mart, so a campaign-only join can land on a different
           cycle's candidacy than the arrival count was computed against.
+        databricks_tags:
+          open: "true"
       - name: br_position_id
         description: >
           BallotReady position declared by the chosen campaign. Null when the
@@ -2129,6 +2335,8 @@ models:
               arguments:
                 to: ref('int__win_position_features')
                 field: br_position_id
+        databricks_tags:
+          open: "true"
       - name: campaign_state
         description: >
           State the campaign is declared in.
@@ -2139,6 +2347,8 @@ models:
             declared on the campaign; no gate
           source_audit: "legit_candidate_predictor brief (2026-08-04)"
           claim_reserved_for: [geography, sales_profile]
+        databricks_tags:
+          open: "true"
       - name: office_type
         description: >
           Office category resolved for the declared race.
@@ -2149,6 +2359,8 @@ models:
             declared on the campaign; no gate
           source_audit: "legit_candidate_predictor brief (2026-08-04)"
           claim_reserved_for: [office_level, sales_profile]
+        databricks_tags:
+          open: "true"
       - name: br_normalized_position_type
         description: >
           BallotReady normalized position type for the declared race.
@@ -2168,6 +2380,8 @@ models:
           gate: >
             declared on the campaign; no gate
           source_audit: "legit_candidate_predictor brief (2026-08-04)"
+        databricks_tags:
+          open: "true"
       - name: email_domain_class
         description: >
           goodparty / free / custom / missing. The free-domain list is a fixed
@@ -2207,6 +2421,8 @@ models:
               arguments:
                 min_value: -740
                 max_value: 7400
+        databricks_tags:
+          open: "true"
       - name: days_signup_to_deadline
         description: >
           Days from signup to the filing deadline. Negative after the
@@ -2336,6 +2552,8 @@ models:
           - dbt_utils.accepted_range:
               arguments:
                 min_value: 0
+        databricks_tags:
+          open: "true"
       - name: name_len
         description: >
           Character length of first plus last name.
@@ -2350,6 +2568,8 @@ models:
           - dbt_utils.accepted_range:
               arguments:
                 min_value: 0
+        databricks_tags:
+          open: "true"
       - name: name_has_digit
         description: >
           1 when the signup name contains a digit.
@@ -2364,6 +2584,8 @@ models:
           - accepted_values:
               arguments:
                 values: [0, 1]
+        databricks_tags:
+          open: "true"
       - name: name_has_nonalpha
         description: >
           1 when the name contains a character outside letters, space, period,
@@ -2379,6 +2601,8 @@ models:
           - accepted_values:
               arguments:
                 values: [0, 1]
+        databricks_tags:
+          open: "true"
       - name: name_single_char_token
         description: >
           1 when any name token is a single character.
@@ -2393,6 +2617,8 @@ models:
           - accepted_values:
               arguments:
                 values: [0, 1]
+        databricks_tags:
+          open: "true"
       - name: zip_campaign_state_match
         description: >
           1 when the state of the signup zip equals the declared campaign
@@ -2409,6 +2635,8 @@ models:
               arguments:
                 min_value: 0
                 max_value: 1
+        databricks_tags:
+          open: "true"
       - name: geo_state_match
         description: >
           1 when the login region equals the declared campaign state.
@@ -2428,6 +2656,8 @@ models:
               arguments:
                 min_value: 0
                 max_value: 1
+        databricks_tags:
+          open: "true"
       - name: geo_zip_state_match
         description: >
           1 when the login region matches the state of the signup zip.
@@ -2556,6 +2786,8 @@ models:
           - accepted_values:
               arguments:
                 values: [0, 1]
+        databricks_tags:
+          open: "true"
       - name: det_has_past_experience
         description: >
           1 when the user filled in past experience.
@@ -2571,6 +2803,8 @@ models:
           - accepted_values:
               arguments:
                 values: [0, 1]
+        databricks_tags:
+          open: "true"
       - name: det_has_website
         description: >
           1 when the user filled in a website.
@@ -2586,6 +2820,8 @@ models:
           - accepted_values:
               arguments:
                 values: [0, 1]
+        databricks_tags:
+          open: "true"
       - name: det_has_running_against
         description: >
           1 when the user named who they are running against.
@@ -2601,6 +2837,8 @@ models:
           - accepted_values:
               arguments:
                 values: [0, 1]
+        databricks_tags:
+          open: "true"
       - name: det_has_campaign_committee
         description: >
           1 when the user filled in a campaign committee.
@@ -2616,6 +2854,8 @@ models:
           - accepted_values:
               arguments:
                 values: [0, 1]
+        databricks_tags:
+          open: "true"
       - name: det_has_custom_issues
         description: >
           1 when the user entered custom issues.
@@ -2631,6 +2871,8 @@ models:
           - accepted_values:
               arguments:
                 values: [0, 1]
+        databricks_tags:
+          open: "true"
       - name: det_has_fun_fact
         description: >
           1 when the user filled in a fun fact.
@@ -2646,6 +2888,8 @@ models:
           - accepted_values:
               arguments:
                 values: [0, 1]
+        databricks_tags:
+          open: "true"
       - name: det_n_selfreport_keys
         description: >
           How many of the seven free-text profile fields the user filled in.
@@ -2663,6 +2907,8 @@ models:
           - dbt_utils.accepted_range:
               arguments:
                 min_value: 0
+        databricks_tags:
+          open: "true"
       - name: pos_seats
         description: >
           Seats on the body.
@@ -3453,6 +3699,7 @@ models:
       record_refreshed_at says when; user_journey_refresh_log has per-build
       counts and source load times.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: user_id
         description: gp-api user id. Primary key.
         data_tests:
@@ -3502,20 +3749,28 @@ models:
           row agrees with the reported figure. Null for accounts that are not
           Win users, because the OKR does not apply to them. Not the same
           question as has_product_output.
+        databricks_tags:
+          open: "true"
       - name: activated_at
         description: >
           When is_activated became true, from users_win_base
           first_campaign_sent_at. Null when not activated.
+        databricks_tags:
+          open: "true"
       - name: first_activation_channel
         description: >
           The channel of the activating send (texting, robocall, social, email,
           door_knocking, phone_banking, events, unattributed), from
           users_win_base. Null when not activated.
+        databricks_tags:
+          open: "true"
       - name: first_activation_is_self_reported
         description: >
           The activating send was a legacy self-report the OKR still counts. Most
           of 2025's activations came this way, so split on it before comparing
           years. Null when not activated.
+        databricks_tags:
+          open: "true"
       - name: usage_group
         description: >
           From int__user_usage_group: Power user, Sent, not a power user, Pro,
@@ -3525,6 +3780,8 @@ models:
           - not_null:
               config:
                 where: product in ('win', 'both')
+        databricks_tags:
+          open: "true"
       - name: is_active_eo
         description: Currently an active elected official on Serve.
         data_tests:
@@ -3558,6 +3815,8 @@ models:
           The Activated Serve Users timestamp, read from users_serve_base so this
           row agrees with the governed metric: the first time the official
           reached constituents through the product. Null when not activated.
+        databricks_tags:
+          open: "true"
       - name: serve_onboarding_started_at
         description: >
           First Serve onboarding screen, across both flows: Getting Started
@@ -3573,6 +3832,8 @@ models:
           no poll step).
       - name: days_to_candidacy_election
         description: Days from the build date to the anchor election. Negative once passed.
+        databricks_tags:
+          open: "true"
       - name: days_to_filing_deadline
         description: Days from the build date to the filing deadline.
       - name: first_touch_to_signup_days
@@ -3598,15 +3859,23 @@ models:
           Calendar days from finishing onboarding to first reaching voters
           (activated_at). Median about 15 days. Can be negative for the few who
           reached voters before finishing onboarding.
+        databricks_tags:
+          open: "true"
       - name: onboarding_completed_to_pro_days
         description: >
           Calendar days from finishing onboarding to Pro (pro_since). pro_since is
           undated for about half of Pro users, who read null. Negative where Pro
           came first.
+        databricks_tags:
+          open: "true"
       - name: signup_to_product_output_days
         description: Days from account creation to first product output.
+        databricks_tags:
+          open: "true"
       - name: first_touch_to_election_days
         description: Days from first known contact to the anchor election.
+        databricks_tags:
+          open: "true"
       - name: first_touch_to_filing_days
         description: Days from first known contact to the filing deadline.
       - name: is_demo_only
@@ -3631,6 +3900,228 @@ models:
         description: When this row was rebuilt.
         data_tests:
           - not_null
+      - name: has_candidacy
+        databricks_tags:
+          open: "true"
+      - name: candidacy_campaign_id
+        databricks_tags:
+          open: "true"
+      - name: candidacy_office
+        databricks_tags:
+          open: "true"
+      - name: candidacy_normalized_position_name
+        databricks_tags:
+          open: "true"
+      - name: candidacy_state
+        databricks_tags:
+          open: "true"
+      - name: candidacy_party
+        databricks_tags:
+          open: "true"
+      - name: candidacy_party_normalized
+        databricks_tags:
+          open: "true"
+      - name: candidacy_partisan_type
+        databricks_tags:
+          open: "true"
+      - name: candidacy_election_date
+        databricks_tags:
+          open: "true"
+      - name: candidacy_election_level
+        databricks_tags:
+          open: "true"
+      - name: candidacy_position_id
+        databricks_tags:
+          open: "true"
+      - name: candidacy_office_category
+        databricks_tags:
+          open: "true"
+      - name: candidacy_office_level
+        databricks_tags:
+          open: "true"
+      - name: candidacy_office_level_normalized
+        databricks_tags:
+          open: "true"
+      - name: candidacy_is_pledged
+        databricks_tags:
+          open: "true"
+      - name: candidacy_is_verified
+        databricks_tags:
+          open: "true"
+      - name: candidacy_has_external_match
+        databricks_tags:
+          open: "true"
+      - name: candidacy_is_pro
+        databricks_tags:
+          open: "true"
+      - name: candidacy_is_win_icp
+        databricks_tags:
+          open: "true"
+      - name: candidacy_voter_count
+        databricks_tags:
+          open: "true"
+      - name: candidacy_voter_count_bucket
+        databricks_tags:
+          open: "true"
+      - name: candidacy_result
+        databricks_tags:
+          open: "true"
+      - name: candidacy_primary_election_date
+        databricks_tags:
+          open: "true"
+      - name: candidacy_general_election_date
+        databricks_tags:
+          open: "true"
+      - name: candidacy_race_date
+        databricks_tags:
+          open: "true"
+      - name: is_still_running
+        databricks_tags:
+          open: "true"
+      - name: never_filed
+        databricks_tags:
+          open: "true"
+      - name: candidacy_is_incumbent
+        databricks_tags:
+          open: "true"
+      - name: candidacy_is_uncontested
+        databricks_tags:
+          open: "true"
+      - name: candidacy_is_uncontested_is_estimated
+        databricks_tags:
+          open: "true"
+      - name: candidacy_number_of_opponents
+        databricks_tags:
+          open: "true"
+      - name: candidacy_number_of_opponents_is_estimated
+        databricks_tags:
+          open: "true"
+      - name: candidacy_is_partisan
+        databricks_tags:
+          open: "true"
+      - name: candidacy_is_judicial
+        databricks_tags:
+          open: "true"
+      - name: candidacy_viability_score
+        databricks_tags:
+          open: "true"
+      - name: candidacy_win_number
+        databricks_tags:
+          open: "true"
+      - name: candidacy_legitimacy_score
+        databricks_tags:
+          open: "true"
+      - name: candidacy_legitimacy_bucket
+        databricks_tags:
+          open: "true"
+      - name: candidacy_legitimacy_label
+        databricks_tags:
+          open: "true"
+      - name: candidacy_legitimacy_scored_at
+        databricks_tags:
+          open: "true"
+      - name: prior_election_count
+        databricks_tags:
+          open: "true"
+      - name: has_run_before
+        databricks_tags:
+          open: "true"
+      - name: election_year_count
+        databricks_tags:
+          open: "true"
+      - name: first_dashboard_viewed_at
+        databricks_tags:
+          open: "true"
+      - name: last_dashboard_viewed_at
+        databricks_tags:
+          open: "true"
+      - name: product_output_at
+        databricks_tags:
+          open: "true"
+      - name: has_product_output
+        databricks_tags:
+          open: "true"
+      - name: serve_first_activity_at
+        databricks_tags:
+          open: "true"
+      - name: serve_last_activity_at
+        databricks_tags:
+          open: "true"
+      - name: election_date_status
+        databricks_tags:
+          open: "true"
+      - name: outreach_window_start
+        databricks_tags:
+          open: "true"
+      - name: outreach_window_end
+        databricks_tags:
+          open: "true"
+      - name: outreach_window_is_open
+        databricks_tags:
+          open: "true"
+      - name: outreach_window_days_total
+        databricks_tags:
+          open: "true"
+      - name: outreach_window_days_elapsed
+        databricks_tags:
+          open: "true"
+      - name: outreach_sent_count
+        databricks_tags:
+          open: "true"
+      - name: outreach_requested_count
+        databricks_tags:
+          open: "true"
+      - name: outreach_recipient_count
+        databricks_tags:
+          open: "true"
+      - name: outreach_channel_count
+        databricks_tags:
+          open: "true"
+      - name: outreach_texting_count
+        databricks_tags:
+          open: "true"
+      - name: outreach_robocall_count
+        databricks_tags:
+          open: "true"
+      - name: outreach_social_count
+        databricks_tags:
+          open: "true"
+      - name: outreach_email_count
+        databricks_tags:
+          open: "true"
+      - name: outreach_door_knocking_count
+        databricks_tags:
+          open: "true"
+      - name: outreach_phone_banking_count
+        databricks_tags:
+          open: "true"
+      - name: outreach_unattributed_count
+        databricks_tags:
+          open: "true"
+      - name: outreach_before_window_count
+        databricks_tags:
+          open: "true"
+      - name: outreach_after_election_count
+        databricks_tags:
+          open: "true"
+      - name: pro_since
+        databricks_tags:
+          open: "true"
+      - name: pro_since_source
+        databricks_tags:
+          open: "true"
+      - name: power_user_days_out
+        databricks_tags:
+          open: "true"
+      - name: power_user_view_days
+        databricks_tags:
+          open: "true"
+      - name: power_user_has_sent
+        databricks_tags:
+          open: "true"
+      - name: is_power_user
+        databricks_tags:
+          open: "true"
     data_tests:
       - dbt_utils.equal_rowcount:
           arguments:
@@ -3647,6 +4138,7 @@ models:
       several users can share a stage. Runoffs are listed as scheduled,
       including "if needed" runoffs that never took place.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: user_id
         description: gp-api user. Join to user_journey.user_id.
         data_tests:
@@ -3655,10 +4147,14 @@ models:
         description: The user's anchor civics candidacy.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: gp_election_id
         description: The election that candidacy is in.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: gp_election_stage_id
         description: One stage of that election.
         data_tests:
@@ -3667,6 +4163,8 @@ models:
         description: Primary, general, runoff or special, as the civics mart names it.
       - name: stage_date
         description: Election day of the stage.
+        databricks_tags:
+          open: "true"
       - name: is_runoff
         description: The stage is a runoff.
         data_tests:
@@ -3691,6 +4189,7 @@ models:
       result; results only the one-time master backfill holds have none. A BallotReady day is its last update of the
       record, so a later edit moves it. A TechSpeed day is its latest load.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: user_id
         description: gp-api user. Join to user_journey.user_id.
         data_tests:
@@ -3699,14 +4198,20 @@ models:
         description: Civics candidacy the result belongs to.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: gp_candidacy_stage_id
         description: Civics candidacy stage the result comes from.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: election_stage
         description: Stage of that result, for example general or primary.
       - name: election_stage_date
         description: Election day of that stage.
+        databricks_tags:
+          open: "true"
       - name: election_result
         description: Won or Lost, as the civics mart shows it.
         data_tests:
@@ -3721,6 +4226,8 @@ models:
         description: >
           Day the report reached us. Null when the feed gives no date, or the
           shown source's feed row could not be found.
+        databricks_tags:
+          open: "true"
       - name: is_shown_source
         description: >
           This source supplies the result the civics mart shows. Exactly one
@@ -3739,6 +4246,7 @@ models:
       user_id for filters. Stages are not nested, so read each as the share of
       users who reached it, not as drop-off from the stage before.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: user_id
         description: The gp-api user account.
         data_tests:
@@ -3773,6 +4281,8 @@ models:
           When the user reached the stage. Null where the stage has no date:
           pro_since is undated for about half of Pro users, and third-party
           matches and power users carry no date.
+        databricks_tags:
+          open: "true"
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -3798,6 +4308,7 @@ models:
       stands in for the general. Supersedes user_journey_milestones, which stays
       only until the live workbook stops reading it.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: user_id
         description: The gp-api user account.
         data_tests:
@@ -3878,6 +4389,8 @@ models:
           today.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: event_label
         description: >
           The result for an election (Won, Lost, Runoff and so on), the channel
@@ -3888,6 +4401,8 @@ models:
           poll for a product purchase, otherwise subscription, sales_led or
           unclassified), or the plan interval for a subscription start or end;
           null otherwise.
+        databricks_tags:
+          open: "true"
       - name: event_value
         description: >
           Recipients for an Outreach send or Serve outreach (a poll's audience
@@ -3898,6 +4413,8 @@ models:
           - dbt_utils.accepted_range:
               arguments:
                 min_value: 0
+        databricks_tags:
+          open: "true"
       - name: event_amount_usd
         description: >
           Dollars, signed so a sum is net revenue: the captured amount for a
@@ -3918,6 +4435,8 @@ models:
         description: >
           Whole days from registered_at to event_at. Negative for moments before
           signup, such as first contact. Use it for the 14- and 30-day windows.
+        databricks_tags:
+          open: "true"
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -3936,6 +4455,7 @@ models:
       passthrough exposure and does not restate it. Its current month agrees
       with user_journey.growth_state by test.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: user_id
         description: gp-api user id.
         data_tests:
@@ -3956,20 +4476,32 @@ models:
         description: Days with Serve activity in the month. See int__user_activity_monthly.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: serve_growth_state
         description: >
           Growth state on Serve activity alone; null before the first Serve month.
           See int__user_activity_monthly.
+        databricks_tags:
+          open: "true"
       - name: is_engaged
         description: >
           Any Win activation leg in the month (the dashboard's "engaged"). See
           int__user_activity_monthly.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: is_engaged_serve
         description: Any Serve activation leg in the month. See int__user_activity_monthly.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
+
+      - name: win_activity_days
+        databricks_tags:
+          open: "true"
 
   - name: user_win_activity_weekly
     description: >
@@ -4002,12 +4534,15 @@ models:
       Per-column meaning lives on int__user_product_area_activity_monthly; this
       is a passthrough exposure and does not restate it.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: user_id
         description: gp-api user id.
         data_tests:
           - not_null
       - name: product
         description: win or serve.
+        databricks_tags:
+          open: "true"
       - name: product_area
         description: Product area the day's events touched.
       - name: activity_month
@@ -4107,6 +4642,7 @@ models:
           arguments:
             combination_of_columns: [user_id, product, kind, product_area, step]
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: user_id
         description: gp-api user id.
         data_tests:
@@ -4118,6 +4654,8 @@ models:
           - accepted_values:
               arguments:
                 values: [win, serve]
+        databricks_tags:
+          open: "true"
       - name: kind
         description: area, month or week; picks which columns are filled.
         data_tests:
@@ -4146,6 +4684,8 @@ models:
           - dbt_utils.accepted_range:
               arguments:
                 min_value: 0
+        databricks_tags:
+          open: "true"
       - name: product_active_days
         description: Active days in the product since June 2025, on area rows.
       - name: day_share
@@ -4161,12 +4701,18 @@ models:
           - dbt_utils.accepted_range:
               arguments:
                 min_value: 0
+        databricks_tags:
+          open: "true"
       - name: voters
         description: >
           Voters reached by those sends, on week rows. Recorded for texting
           only.
+        databricks_tags:
+          open: "true"
       - name: is_partial_month
         description: The month is the current one and still filling, on month rows.
+        databricks_tags:
+          open: "true"
   - name: user_elected_office_terms
     description: >
       Term start and end for each gp-api user matched to an elected official,
@@ -4189,6 +4735,7 @@ models:
       full refresh, so the history survives merges. A singular test fails the
       build when any source is more than two days stale.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: dbt_invocation_id
         description: The dbt invocation that wrote the row.
         data_tests:
@@ -4208,6 +4755,8 @@ models:
         description: Rows reaching no live HubSpot contact.
       - name: users_with_candidacy
         description: Rows with an anchor candidacy.
+        databricks_tags:
+          open: "true"
       - name: users_with_telemetry
         description: Rows with any Amplitude data.
       - name: paying_users
@@ -4250,6 +4799,7 @@ models:
           config:
             severity: warn
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: user_id
         description: gp-api user. The candidacy is user_journey's, one per user.
         data_tests:
@@ -4262,17 +4812,23 @@ models:
           the day before.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: is_real_user
         description: Not staff, internal or demo-only.
         data_tests:
           - not_null
       - name: is_confirmed
         description: Legitimacy label is "6. confirmed", the corroboration gate used across Win reporting.
+        databricks_tags:
+          open: "true"
       - name: has_result
         description: >
           The race has a settled won or lost outcome (civics candidacy_result).
           A primary win with the general still ahead is not a result. The
           results coverage measure.
+        databricks_tags:
+          open: "true"
       - name: contest_status
         description: >-
           contested, uncontested, or unknown when the race facts are missing. Taken from the race's
@@ -4283,12 +4839,16 @@ models:
           - accepted_values:
               arguments:
                 values: ["contested", "uncontested", "unknown"]
+        databricks_tags:
+          open: "true"
       - name: contest_source
         description: Where contest_status came from, race or journey; null when neither knows.
         data_tests:
           - accepted_values:
               arguments:
                 values: ["race", "journey"]
+        databricks_tags:
+          open: "true"
       - name: baseline_win_chance
         description: The race's baseline_win_chance from win_race_field, when the race is in the civics mart.
       - name: incumbency_status
@@ -4298,34 +4858,56 @@ models:
           - accepted_values:
               arguments:
                 values: ["incumbent", "challenger", "unknown"]
+        databricks_tags:
+          open: "true"
       - name: is_race_past
         description: race_date is today or earlier. A past race without a result is a coverage gap, not a pending one.
+        databricks_tags:
+          open: "true"
       - name: is_winner
         description: True for won, false for lost, null with no result.
+        databricks_tags:
+          open: "true"
       - name: is_primary_loss
         description: Lost at the primary stage. Counted as a loss and also shown apart.
+        databricks_tags:
+          open: "true"
       - name: is_self_signup
         description: Marketing-sourced rather than sales-sourced.
       - name: is_paid_source
         description: HubSpot original source is paid search or paid social.
       - name: months_signup_to_race
         description: Lead time from signup to race_date.
+        databricks_tags:
+          open: "true"
       - name: is_pro_before_race
         description: Pro, upgraded before race_date.
+        databricks_tags:
+          open: "true"
       - name: is_pro_3_months_out
         description: Upgraded to Pro 90 or more days before race_date.
+        databricks_tags:
+          open: "true"
       - name: is_activated_before_race
         description: Activated before race_date, on the governed activation definition.
+        databricks_tags:
+          open: "true"
       - name: is_power_user
         description: The governed power user flag, measured to the election as it defines.
+        databricks_tags:
+          open: "true"
       - name: used_plan_opposition_research
         description: >
           The plan generated an opposition research section. It fires on plan
           generation, so it marks having a v2 plan, not reading the research.
           Every used_* column reads the shared feature definitions in
           user_feature_use, cut at race_date.
+        databricks_tags:
+          open: "true"
       - name: used_ai_help
         description: Used AI help before race_date.
+        databricks_tags:
+          open: "true"
       - name: first_ai_help_date
         description: First AI help use, any date, for before/after comparisons.
       - name: active_days_last_12_weeks
@@ -4334,10 +4916,16 @@ models:
           - not_null
       - name: reach_per_1000_voters
         description: Recipients across sends before race_date per 1,000 voters in the district. Null without a voter count.
+        databricks_tags:
+          open: "true"
       - name: send_weeks_last_8
         description: Distinct weeks with a Win send in the 8 weeks before race_date.
+        databricks_tags:
+          open: "true"
       - name: channels_used
         description: Distinct named channels sent on before race_date. Unattributed sends do not count as a channel.
+        databricks_tags:
+          open: "true"
       - name: did_send_to_own_segment
         description: Sent to an audience the candidate built or changed, not an untouched recommended list.
       - name: demographic_audiences
@@ -4352,6 +4940,82 @@ models:
         description: A HubSpot meeting before race_date.
       - name: built_at
         description: When this table was built. Pin it beside any count.
+      - name: campaign_id
+        databricks_tags:
+          open: "true"
+      - name: state
+        databricks_tags:
+          open: "true"
+      - name: office
+        databricks_tags:
+          open: "true"
+      - name: office_level
+        databricks_tags:
+          open: "true"
+      - name: position_id
+        databricks_tags:
+          open: "true"
+      - name: election_date
+        databricks_tags:
+          open: "true"
+      - name: number_of_opponents
+        databricks_tags:
+          open: "true"
+      - name: is_partisan
+        databricks_tags:
+          open: "true"
+      - name: voter_count
+        databricks_tags:
+          open: "true"
+      - name: viability_score
+        databricks_tags:
+          open: "true"
+      - name: is_verified
+        databricks_tags:
+          open: "true"
+      - name: is_onboarded_before_race
+        databricks_tags:
+          open: "true"
+      - name: used_onboarding_path_to_victory
+        databricks_tags:
+          open: "true"
+      - name: used_onboarding_v2
+        databricks_tags:
+          open: "true"
+      - name: used_plan_task
+        databricks_tags:
+          open: "true"
+      - name: used_story_rewrite
+        databricks_tags:
+          open: "true"
+      - name: used_opponent_lookup
+        databricks_tags:
+          open: "true"
+      - name: used_content_builder
+        databricks_tags:
+          open: "true"
+      - name: used_segment_build
+        databricks_tags:
+          open: "true"
+      - name: used_voter_file_download
+        databricks_tags:
+          open: "true"
+      - name: used_team_invite
+        databricks_tags:
+          open: "true"
+      - name: used_website_publish
+        databricks_tags:
+          open: "true"
+      - name: used_profile_complete
+        databricks_tags:
+          open: "true"
+      - name: recipients_before_race
+        databricks_tags:
+          open: "true"
+      - name: did_door_knocking
+        databricks_tags:
+          open: "true"
+
   - name: user_feature_use
     description: >
       When each user first and last used each Win feature, and on how many
@@ -4381,6 +5045,7 @@ models:
       running in the same county, and how many partisan-race candidates in that county are
       neither Democrat nor Republican. The post-election analysis joins it on user_id.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: user_id
         data_tests:
           - not_null
@@ -4427,8 +5092,12 @@ models:
           2026 partisan-race candidates on the ballot in nearby_county (their district has
           at least 10% of its voters there), outside the user's own race. One per person per
           race; unknown party labels excluded.
+        databricks_tags:
+          open: "true"
       - name: independents_nearby
         description: Of partisan_candidates_nearby, those neither Democrat nor Republican on any party line.
+        databricks_tags:
+          open: "true"
       - name: independent_share_nearby
         description: independents_nearby over partisan_candidates_nearby; null when there are none.
         data_tests:
@@ -4436,6 +5105,8 @@ models:
               arguments:
                 min_value: 0
                 max_value: 1
+        databricks_tags:
+          open: "true"
       - name: built_at
   - name: win_race_field
     description: >
@@ -4449,17 +5120,24 @@ models:
       candidates. prior_race_margin needs vote counts for the office's last
       race and is rarely available.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: gp_candidacy_stage_id
         data_tests:
           - not_null
           - unique
+        databricks_tags:
+          open: "true"
       - name: gp_election_stage_id
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: is_win_user
         description: The candidacy matches a gp-api campaign.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: user_id
         description: The Win user, when is_win_user.
       - name: candidates_in_race
@@ -4487,10 +5165,16 @@ models:
                 max_value: 1
       - name: is_november_general
         description: A November general-stage race, the on-cycle date with the highest turnout.
+        databricks_tags:
+          open: "true"
       - name: prior_candidacies
         description: The person's earlier candidacies in the civics mart, other than this one.
+        databricks_tags:
+          open: "true"
       - name: prior_wins
         description: How many of those earlier candidacies won a stage.
+        databricks_tags:
+          open: "true"
       - name: prior_race_margin
         description: >
           The same office's most recent earlier race of the same stage type:
@@ -4502,3 +5186,16 @@ models:
         description: Votes received over total votes cast in the stage, where both are known.
       - name: built_at
         description: When this table was built.
+
+      - name: gp_candidacy_id
+        databricks_tags:
+          open: "true"
+      - name: candidate_party
+        databricks_tags:
+          open: "true"
+      - name: election_date
+        databricks_tags:
+          open: "true"
+      - name: is_incumbent
+        databricks_tags:
+          open: "true"

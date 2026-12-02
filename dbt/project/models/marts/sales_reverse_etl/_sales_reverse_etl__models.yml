@@ -12,11 +12,14 @@ models:
       election_stage), gp_candidacy_id / gp_candidate_id (internal forensic ids), is_keyable,
       and last_activity_at.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: gp_candidacy_id
         description: GoodParty candidacy id; the model grain and internal match-back backstop.
         data_tests:
           - unique
           - not_null
+        databricks_tags:
+          open: "true"
       - name: first_name
         description: Candidate first name (TechSpeed researches missing contact from name + state + office).
         data_tests:
@@ -27,10 +30,14 @@ models:
       - name: state
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: election_day
         description: Upcoming election date sent to TechSpeed (legacy prefer-general contract date).
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: election_stage
         description: >
           Nearest-upcoming stage for the reverse-ETL dedup grain; deliberately distinct from
@@ -39,12 +46,16 @@ models:
           - accepted_values:
               arguments:
                 values: ["primary", "general"]
+        databricks_tags:
+          open: "true"
       - name: candidate_code
         description: 4-part deterministic match-back slug (first/last/state/office_type); no city.
       - name: is_keyable
         description: True when candidate_code is non-null; the reverse-ETL diff filters on this.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
       - name: last_activity_at
         description: >
           Basis of the 16-day rolling window, and the recency value ops sorts on. The
@@ -62,6 +73,36 @@ models:
           This feed has no TechSpeed leg by construction; see the model header.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
+
+      - name: position_name
+        databricks_tags:
+          open: "true"
+      - name: level
+        databricks_tags:
+          open: "true"
+      - name: is_judicial
+        databricks_tags:
+          open: "true"
+      - name: normalized_position_name
+        databricks_tags:
+          open: "true"
+      - name: parties
+        databricks_tags:
+          open: "true"
+      - name: candidacy_created_at
+        databricks_tags:
+          open: "true"
+      - name: candidacy_updated_at
+        databricks_tags:
+          open: "true"
+      - name: election_year
+        databricks_tags:
+          open: "true"
+      - name: gp_candidate_id
+        databricks_tags:
+          open: "true"
 
   - name: candidacy_hubspot
     description: >
@@ -91,14 +132,19 @@ models:
           config:
             severity: warn
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: gp_candidacy_id
         description: GoodParty candidacy id; the model grain and internal match-back backstop.
         data_tests:
           - unique
           - not_null
+        databricks_tags:
+          open: "true"
       - name: First Name
       - name: Last Name
       - name: State/Region
+        databricks_tags:
+          open: "true"
       - name: candidate_code
         description: 4-part deterministic match-back slug (first/last/state/office_type); no city.
       - name: icp_win
@@ -106,16 +152,22 @@ models:
           - accepted_values:
               arguments:
                 values: [true, false]
+        databricks_tags:
+          open: "true"
       - name: icp_serve
         data_tests:
           - accepted_values:
               arguments:
                 values: [true, false]
+        databricks_tags:
+          open: "true"
       - name: icp_win_supersize
         data_tests:
           - accepted_values:
               arguments:
                 values: [true, false]
+        databricks_tags:
+          open: "true"
       - name: serve_priority_segment
         description: >
           Serve Priority Segment, from
@@ -136,6 +188,8 @@ models:
                 max_value: 5
               config:
                 where: "viability_rating_2_0 is not null"
+        databricks_tags:
+          open: "true"
       - name: last_activity_at
         description: >
           Basis of the 30-day rolling window, and the recency value ops sorts on. The
@@ -152,6 +206,60 @@ models:
           so those rows land at midnight and sorting on this column ties within a day.
         data_tests:
           - not_null
+        databricks_tags:
+          open: "true"
+
+      - name: Candidate Type
+        databricks_tags:
+          open: "true"
+      - name: Party Affiliation
+        databricks_tags:
+          open: "true"
+      - name: Official Office Name
+        databricks_tags:
+          open: "true"
+      - name: Candidate Office
+        databricks_tags:
+          open: "true"
+      - name: Office Type
+        databricks_tags:
+          open: "true"
+      - name: Office Level
+        databricks_tags:
+          open: "true"
+      - name: Primary Election Date
+        databricks_tags:
+          open: "true"
+      - name: General Election Date
+        databricks_tags:
+          open: "true"
+      - name: Election Date
+        databricks_tags:
+          open: "true"
+      - name: Election Type
+        databricks_tags:
+          open: "true"
+      - name: Uncontested
+        databricks_tags:
+          open: "true"
+      - name: Number of Candidates
+        databricks_tags:
+          open: "true"
+      - name: Partisan Type
+        databricks_tags:
+          open: "true"
+      - name: score_viability_automated
+        databricks_tags:
+          open: "true"
+      - name: gp_candidate_id
+        databricks_tags:
+          open: "true"
+      - name: election_year
+        databricks_tags:
+          open: "true"
+      - name: election_stage
+        databricks_tags:
+          open: "true"
 
   - name: company_viability_hubspot
     description: >
@@ -164,6 +272,7 @@ models:
       excluded: gp-api FETCHES both from HubSpot via its IncomingProperty enum, so
       writing them would make Databricks the source of values product reads.
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: Record ID
         # Space in the name: dbt emits the identifier unquoted in generic tests
         # without this, which is a syntax error.
@@ -172,6 +281,8 @@ models:
         data_tests:
           - unique
           - not_null
+        databricks_tags:
+          open: "true"
       - name: viability_2_0
         description: >
           Viability 2.0 score from candidacy_scored. Where one company id is carried by
@@ -182,6 +293,8 @@ models:
               arguments:
                 min_value: 0
                 max_value: 5
+        databricks_tags:
+          open: "true"
       - name: open_seat_
         description: >
           HubSpot's open_seat_ enumeration. Null where unknown, which emits a blank cell
@@ -197,6 +310,8 @@ models:
           - accepted_values:
               arguments:
                 values: ["Partisan", "Nonpartisan"]
+        databricks_tags:
+          open: "true"
       - name: seats_available
         description: >
           Seats in the race, from the election mart. Null where unknown, and also where
@@ -263,6 +378,7 @@ models:
           arguments:
             expression: "(merge_role = 'secondary') = (match_evidence is not null and matched_on is not null)"
     columns:
+      # Propagation over-masks derived columns, so open what is not personal.
       - name: gp_person_id
         description: The person every contact in the group resolves to.
         data_tests:
@@ -352,6 +468,8 @@ models:
                   - same_name_state_unknown_or_differs
                   - name_incomplete
                   - name_differs
+        databricks_tags:
+          open: "true"
       - name: exact_match
         description: >
           On a secondary, true when the pair is strong enough to merge unattended:
@@ -362,6 +480,8 @@ models:
           name_differs or name_incomplete, which are excluded because the first names
           differ or a name part is missing, either way leaving no matching full name.
           Null on the primary, as with matched_on and match_evidence.
+        databricks_tags:
+          open: "true"
       - name: has_unique_key_conflict
         description: >
           On a secondary, true when the two contacts hold different values of a unique
