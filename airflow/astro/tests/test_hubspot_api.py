@@ -25,13 +25,11 @@ from include.custom_functions.hubspot_api import (
     INSERT_COLUMNS,
     LANDING_COLUMNS,
     NO_ASSOCIATIONS_SUBCATEGORIES,
-    WORKLIST_FETCH_CHUNK,
     AssociationExtractionConfig,
     LandedAssociation,
     _post,
     _redact,
     activity_worklist_page_sql,
-    activity_worklist_sql,
     build_snapshot_rows,
     chunk_rows_for_insert,
     create_landing_table,
@@ -46,7 +44,6 @@ from include.custom_functions.hubspot_api import (
     retry_wait_seconds,
     sweep_resume_pair,
     validate_identifier,
-    validate_source_prefix,
 )
 
 FIXTURES = Path(__file__).resolve().parent / "fixtures" / "hubspot_api"
@@ -242,7 +239,7 @@ def _past_pair(row, cursor_ts, cursor_id):
     return (row[1], str(row[0])) > (datetime.fromisoformat(cursor_ts), cursor_id)
 
 
-# --- the API contract -------------------------------------------------------# --- the API contract -------------------------------------------------------
+# --- the API contract -------------------------------------------------------
 
 
 def test_a_linked_activity_yields_its_contact_ids():
@@ -704,119 +701,6 @@ def test_chunk_rows_bounds_on_parameter_characters_not_only_row_count():
 # --- the worklist ----------------------------------------------------------
 
 
-def _worklist(**kwargs):
-    return activity_worklist_sql(
-        source_prefix="raw.hubspot",
-        activity_object="calls",
-        activity_type="CALL",
-        landing_table="`dev`.`hubspot`.`companion_activity_contact_associations`",
-        **kwargs,
-    )
-
-
-def test_the_worklist_reads_the_configured_source_relation():
-    sql = _worklist()
-
-    assert "`raw`.`hubspot`.`calls`" in sql
-
-
-def test_the_worklist_relation_follows_the_config_value():
-    """This is what lets the source move without a code change: production reads raw.hubspot,
-    and the dev schema stays reachable by setting the Variable."""
-    sql = activity_worklist_sql(
-        source_prefix="goodparty_data_catalog.lakeflow_source_dev",
-        activity_object="calls",
-        activity_type="CALL",
-        landing_table="`raw`.`hubspot`.`companion_activity_contact_associations`",
-    )
-
-    assert "`goodparty_data_catalog`.`lakeflow_source_dev`.`calls`" in sql
-
-
-@pytest.mark.parametrize("prefix", ["", "raw", "raw.hubspot.extra", "raw hubspot", "raw.hub;spot"])
-def test_the_worklist_prefix_must_be_a_bare_catalog_and_schema(prefix):
-    with pytest.raises(ValueError):
-        validate_source_prefix(prefix)
-
-
-def test_the_worklist_selects_only_activities_at_or_past_the_cursor():
-    sql = _worklist(after_changed_at=datetime(2026, 11, 1, 12, 0), after_activity_id="101")
-
-    assert "hs_lastmodifieddate IS NOT NULL" in sql
-    assert "hs_lastmodifieddate >= TIMESTAMP '2026-11-01 12:00:00.000000'" in sql
-    assert "source_changed_at > TIMESTAMP '2026-11-01 12:00:00.000000'" in sql
-    assert "source_changed_at = TIMESTAMP '2026-11-01 12:00:00.000000' and activity_id > '101'" in sql
-
-
-def test_the_worklist_pushes_the_cursor_floor_into_the_keyset_scan():
-    """Without the floor the aggregate scans the whole table on every incremental run.
-
-    It has to sit inside the scan fragment that renames the column, so it is asserted in
-    the scan rather than after the alias.
-    """
-    sql = _worklist(after_changed_at=datetime(2026, 11, 1, 12, 0), after_activity_id="101")
-
-    floor = sql.index("hs_lastmodifieddate >= TIMESTAMP '2026-11-01 12:00:00.000000'")
-    assert floor < sql.index("GROUP BY activity_id")
-    # Naming the pre-rename column outside its own scan would not bind at all.
-    assert "scanned WHERE activity_id IS NOT NULL AND hs_lastmodifieddate" not in sql
-
-
-def test_the_unseen_branch_is_not_floored_at_the_cursor():
-    """The floor is exactly what would hide a late arrival behind the cursor."""
-    sql = _worklist(after_changed_at=datetime(2026, 11, 1, 12, 0), after_activity_id="101")
-
-    unseen = sql[sql.index("unseen AS (") :]
-    assert "hs_lastmodifieddate >= TIMESTAMP" not in unseen
-
-
-def test_the_worklist_adds_never_landed_activities_behind_the_cursor():
-    """A late backfill behind the cursor is only reachable through the unseen branch."""
-    sql = _worklist(after_changed_at=datetime(2026, 11, 1, 12, 0), after_activity_id="101")
-
-    assert "NOT EXISTS" in sql
-    assert "landed.activity_type = 'CALL'" in sql
-    assert "landed.activity_id = k.activity_id" in sql
-    assert "UNION ALL" in sql
-
-
-def test_a_full_sweep_collapses_to_one_row_per_activity_and_omits_the_unseen_branch():
-    sql = _worklist()
-
-    assert "GROUP BY activity_id" in sql
-    assert "NOT EXISTS" not in sql
-    assert "UNION ALL" not in sql
-    # No cursor, so nothing is floored and nothing needs the keyset pair.
-    assert "hs_lastmodifieddate >= TIMESTAMP" not in sql
-    assert "activity_id > '" not in sql
-
-
-def test_the_worklist_is_ordered_by_the_cursor_pair():
-    assert _worklist().rstrip().endswith("ORDER BY source_changed_at ASC, activity_id ASC")
-
-
-@pytest.mark.parametrize("activity_type", ["", "call", "CALL' --", "1CALL"])
-def test_the_worklist_rejects_an_activity_type_that_is_not_a_bare_label(activity_type):
-    with pytest.raises(ValueError, match="activity type"):
-        activity_worklist_sql(
-            source_prefix="raw.hubspot",
-            activity_object="calls",
-            activity_type=activity_type,
-            landing_table="`raw`.`hubspot`.`t`",
-        )
-
-
-def test_a_partial_cursor_reads_as_no_cursor():
-    """An over-broad worklist is safe; raising here would stall a run on a partial value."""
-    assert "NOT EXISTS" not in _worklist(after_changed_at=datetime(2026, 11, 1))
-    assert "NOT EXISTS" not in _worklist(after_activity_id="101")
-
-
-def test_an_injected_cursor_id_is_refused():
-    with pytest.raises(ValueError, match="activity id"):
-        _worklist(after_changed_at=datetime(2026, 11, 1), after_activity_id="1' or '1'='1")
-
-
 # --- the cursor ------------------------------------------------------------
 
 
@@ -1202,22 +1086,6 @@ def test_a_page_size_is_always_named_in_the_statement(limit):
     )
 
     assert sql.rstrip().endswith(f"LIMIT {limit}")
-
-
-def test_the_default_page_size_is_the_bounded_fetch_chunk():
-    sql, _ = activity_worklist_page_sql(
-        source_prefix="raw.hubspot",
-        activity_object="calls",
-        activity_type="CALL",
-        landing_table=LANDING,
-        branch="incremental",
-        cursor_pair=None,
-    )
-
-    assert sql.rstrip().endswith(f"LIMIT {WORKLIST_FETCH_CHUNK}")
-
-
-# --- draining the worklist a page at a time --------------------------------
 
 
 def test_the_page_cursor_is_closed_before_its_page_is_inserted():
