@@ -1043,8 +1043,8 @@ models:
       - name: user_phone
         description: User's phone number
 
-      # A signup zip is finer than city, so it stays masked like the other
-      # product-user geography.
+      # A signup zip, finer than city. No zip on a product-user mart is tagged,
+      # so there is no precedent to copy.
       - name: user_zip
         description: User's zip code
         databricks_tags:
@@ -2134,7 +2134,8 @@ models:
           connected_other, not_connected, unmapped (disposition GUID not yet in
           the seed), or null_disposition (no disposition set on the call). Use
           this rather than re-deriving outcomes from hs_call_disposition.
-      # Free-text subject, the same exposure as the body and summary.
+      # The source declares body and summary but not the title, so propagation
+      # never reaches this column; it is declared here.
       - name: hs_call_title
         description: Call title/subject.
         databricks_tags:

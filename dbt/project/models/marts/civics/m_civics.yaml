@@ -1623,7 +1623,8 @@ models:
         description: >
           TechSpeed's native candidate code. Populated only when 'techspeed'
           is in source_systems.
-        # Name-derived slug, masked the same way as the reverse-ETL candidate_code.
+        # Name-derived TechSpeed slug. Masked like candidate_code in the
+        # reverse-ETL candidacy marts.
         databricks_tags:
           sensitive: confidential
 
@@ -2521,8 +2522,9 @@ models:
 
       - name: mailing_address_line_1
         description: Mailing address line 1 (BR)
-        # BR's office-holder mailing block is the official's own address, and
-        # the person-grain mart already masks it there.
+        # The official's own mailing address, not an office one. Masked on the
+        # person-grain mart by propagation; declared here so the term grain
+        # does not depend on that path.
         databricks_tags:
           sensitive: confidential
 
@@ -3426,7 +3428,7 @@ models:
           or int__user_resolved_keys at user grain.
       - name: ts_candidate_code
         description: Stage-stripped TechSpeed candidate code when unambiguous, else NULL.
-        # Name-derived slug, masked the same way as the reverse-ETL candidate_code.
+        # The same name-derived TechSpeed slug, at person grain.
         databricks_tags:
           sensitive: confidential
       - name: first_name
