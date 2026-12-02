@@ -2,6 +2,7 @@ version: 2
 
 sources:
   - name: source_dsar
+    database: gp_api_prod_catalog
     schema: source_dsar
     description: >
       Data subject deletion requests. Curated by hand in Databricks; dbt reads it and
