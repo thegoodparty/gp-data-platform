@@ -157,7 +157,7 @@
         (
             "goodparty_data_catalog",
             "model_predictions",
-        ): "no APPLY_TAG, and 0 classified tables so analyst reads 0 rows; the ML move makes it reachable",
+        ): "no APPLY_TAG; keep its tables unclassified until the ML move makes the schema taggable",
         (
             "goodparty_data_catalog",
             "scratch_l2_commercial",
