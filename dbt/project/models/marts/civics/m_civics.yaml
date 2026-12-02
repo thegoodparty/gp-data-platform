@@ -1498,12 +1498,19 @@ models:
           LLM-generated reasoning text explaining why the DDHQ match was or
           was not made. Provides human-readable justification for the
           match_confidence score. Only populated for 2025 archive records.
+        # LLM free text about the matched candidates, the same class as
+        # llm_reasoning on the candidacy_ddhq_matches sources.
+        databricks_tags:
+          sensitive: confidential
 
       - name: match_top_candidates
         description: >
           Top candidate matches considered during the DDHQ matching process.
           Shows alternative candidates the LLM evaluated before selecting or
           rejecting a match.
+        # Holds candidate names, so it is masked like candidate_name.
+        databricks_tags:
+          sensitive: confidential
 
       - name: has_match
         description: >
@@ -1620,6 +1627,10 @@ models:
         description: >
           TechSpeed's native candidate code. Populated only when 'techspeed'
           is in source_systems.
+        # Name-derived TechSpeed slug. Masked like candidate_code in the
+        # reverse-ETL candidacy marts.
+        databricks_tags:
+          sensitive: confidential
 
       - name: ddhq_candidate_id
         description: >
@@ -2515,6 +2526,11 @@ models:
 
       - name: mailing_address_line_1
         description: Mailing address line 1 (BR)
+        # The official's own mailing address, not an office one. Masked on the
+        # person-grain mart by propagation; declared here so the term grain
+        # does not depend on that path.
+        databricks_tags:
+          sensitive: confidential
 
       - name: mailing_address_line_2
         description: Mailing address line 2 (BR)
@@ -3416,6 +3432,9 @@ models:
           or int__user_resolved_keys at user grain.
       - name: ts_candidate_code
         description: Stage-stripped TechSpeed candidate code when unambiguous, else NULL.
+        # The same name-derived TechSpeed slug, at person grain.
+        databricks_tags:
+          sensitive: confidential
       - name: first_name
         description: First name, precedence gp_api > HubSpot > BR > TS > TS officeholder.
       - name: last_name

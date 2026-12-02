@@ -2130,6 +2130,12 @@ models:
           connected_other, not_connected, unmapped (disposition GUID not yet in
           the seed), or null_disposition (no disposition set on the call). Use
           this rather than re-deriving outcomes from hs_call_disposition.
+      # The source declares body and summary but not the title, so propagation
+      # never reaches this column; it is declared here.
+      - name: hs_call_title
+        description: Call title/subject.
+        databricks_tags:
+          sensitive: confidential
 
   - name: people_served
     description: >
