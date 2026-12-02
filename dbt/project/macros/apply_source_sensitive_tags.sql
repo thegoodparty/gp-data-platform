@@ -24,6 +24,11 @@
     The two candidate sets -- source declarations and L2 seed columns -- are
     built first, checked together, and only then written, so a failure on either
     one leaves nothing applied.
+
+    The scope is two lists, both read by the check in `dbt/tests`: catalog and
+    schema pairs for the catalogs whose source tables sit among schemas dbt also
+    builds into, and whole catalogs for the one whose schemas are all sources.
+    A declaration outside both is refused in CI rather than skipped here.
 -#}
 {% macro apply_source_sensitive_tags() %}
 
@@ -77,11 +82,14 @@
 
 
 {#-
-    Every (catalog, schema) whose raw tables this hook may tag. The database is
-    part of the key and part of the filter: the source YAML also declares
-    tagged columns in the federated gp_api_pg catalog and in segment_storage,
-    and only the catalogs listed here may ever be written. Naming catalog and
-    schema together means a stray declaration cannot widen this.
+    Every (catalog, schema) whose raw tables this hook may tag, named pair by
+    pair. A catalog belongs here when only some of its schemas hold source
+    tables: segment_storage holds two such schemas out of many, and
+    goodparty_data_catalog holds the source schemas beside every schema dbt
+    builds into. The database is part of the key and part of the filter, so a
+    stray declaration cannot widen this either: the source YAML also declares
+    tagged columns in the federated gp_api_pg catalog, which no ALTER here can
+    reach, and naming catalog and schema together is what keeps it unwritten.
 -#}
 {% macro sensitive_tag_scope() %}
     {%- set scope = [
@@ -93,23 +101,90 @@
         ("goodparty_data_catalog", "dbt_source"),
         ("segment_storage", "gp_api"),
         ("segment_storage", "web_app"),
-        ("raw", "amplitude"),
-        ("raw", "hubspot"),
     ] -%}
     {{ return(scope) }}
 {% endmacro %}
 
 
 {#-
-    A SQL literal list of catalog.schema for an information_schema filter, e.g.
-    ('goodparty_data_catalog', 'airbyte_source'), ...
+    Catalogs where every schema is in scope, so a source that lands in a new
+    schema there is tagged by the next build with no edit to the list above.
+    `raw` holds one schema per source, a source moving in lands as a new schema
+    every time, and the gp-api app database is the next one to arrive.
+
+    Membership follows the grant, not convenience: transformer holds APPLY_TAG
+    on the whole `raw` catalog, which is what lets a schema named nowhere in
+    this file be written. A catalog whose APPLY_TAG is per schema does not
+    belong here, because a schema missing the grant would fail the build where
+    the list above would simply skip it.
 -#}
-{% macro sensitive_tag_scope_values() %}
-    {%- set values = [] -%}
-    {%- for db, schema in sensitive_tag_scope() -%}
-        {%- do values.append("('" ~ db ~ "', '" ~ schema ~ "')") -%}
+{% macro sensitive_tag_scope_catalogs() %} {{ return(["raw"]) }} {% endmacro %}
+
+
+{#-
+    The one answer to "may the hook write this source's table?", asked by the
+    graph walk, the two reads below and the CI guard, so none of them can
+    disagree about the scope.
+-#}
+{% macro is_sensitive_tag_in_scope(database, schema) %}
+    {{
+        return(
+            database in sensitive_tag_scope_catalogs()
+            or (database, schema) in sensitive_tag_scope()
+        )
+    }}
+{% endmacro %}
+
+
+{#-
+    The same scope as a SQL predicate, for an information_schema filter over its
+    catalog and schema columns.
+-#}
+{% macro sensitive_tag_scope_filter(catalog_column, schema_column) %}
+    {%- set clauses = [] -%}
+    {%- for db in sensitive_tag_scope_catalogs() -%}
+        {%- do clauses.append(catalog_column ~ " = '" ~ db ~ "'") -%}
     {%- endfor -%}
-    {{ return(values | join(", ")) }}
+    {%- set pairs = [] -%}
+    {%- for db, schema in sensitive_tag_scope() -%}
+        {%- do pairs.append("('" ~ db ~ "', '" ~ schema ~ "')") -%}
+    {%- endfor -%}
+    {%- if pairs -%}
+        {%- do clauses.append(
+            "(" ~ catalog_column ~ ", " ~ schema_column ~ ") in (" ~ pairs
+            | join(", ") ~ ")"
+        ) -%}
+    {%- endif -%}
+    {{ return("(" ~ clauses | join(" or ") ~ ")") }}
+{% endmacro %}
+
+
+{#-
+    The (catalog, schema) pairs that may hold a `sensitive` declaration the hook
+    cannot reach, each with the one reason it stands. The check in `dbt/tests`
+    reads this list, so an entry here is the only way an out-of-scope
+    declaration passes CI, and an entry with no declaration left behind it fails
+    CI, which keeps the list from outliving its reasons.
+
+    Nothing in `raw` or in the pair list above appears here: the hook writes
+    those. An entry is a hole in the mask coverage with an owner, not a fix.
+-#}
+{% macro sensitive_tag_scope_exceptions() %}
+    {%- set allowed = {
+        (
+            "gp_api_pg",
+            "public",
+        ): "federated catalog, so no ALTER can reach it",
+        (
+            "goodparty_data_catalog",
+            "scratch_l2_commercial",
+        ): "out of scope until the file moves to raw; its marts carry their own tags",
+        (
+            "goodparty_data_catalog",
+            "model_predictions",
+        ): "no APPLY_TAG grant, so the hook cannot write it; needs its own Terraform",
+    } -%}
+    {{ return(allowed) }}
 {% endmacro %}
 
 
@@ -164,9 +239,8 @@
     {%- set rows = run_query(
         "select table_catalog, table_schema, table_name, column_name "
         ~ "from system.information_schema.columns "
-        ~ "where (table_catalog, table_schema) in ("
-        ~ sensitive_tag_scope_values()
-        ~ ")"
+        ~ "where "
+        ~ sensitive_tag_scope_filter("table_catalog", "table_schema")
     ) -%}
     {%- set existing = {} -%}
     {%- for row in rows.rows -%}
@@ -182,9 +256,8 @@
         "select catalog_name, schema_name, table_name, column_name, tag_value "
         ~ "from system.information_schema.column_tags "
         ~ "where tag_name = 'sensitive' "
-        ~ "and (catalog_name, schema_name) in ("
-        ~ sensitive_tag_scope_values()
-        ~ ")"
+        ~ "and "
+        ~ sensitive_tag_scope_filter("catalog_name", "schema_name")
     ) -%}
     {%- set current = {} -%}
     {%- for row in rows.rows -%}
@@ -215,10 +288,9 @@
 
 {#- The declared source columns, from the manifest's source column meta. -#}
 {% macro declared_source_sensitive_tags() %}
-    {%- set scope = sensitive_tag_scope() -%}
     {%- set expected = {} -%}
     {%- for node in graph.sources.values() -%}
-        {%- if (node.database, node.schema) in scope -%}
+        {%- if is_sensitive_tag_in_scope(node.database, node.schema) -%}
             {%- for column_name, column in (node.columns or {}).items() -%}
                 {%- set meta = (column.config or {}).get("meta") or {} -%}
                 {%- set value = meta.get("sensitive") -%}
