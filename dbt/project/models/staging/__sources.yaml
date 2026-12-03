@@ -1697,6 +1697,10 @@ sources:
             config:
               meta:
                 sensitive: confidential
+          - name: hs_call_title
+            config:
+              meta:
+                sensitive: confidential
           - name: hs_call_to_number
             config:
               meta:

@@ -854,6 +854,11 @@ models:
           two TS rows with different source_candidate_ids into the same
           cluster, the mart's dedup keeps one and drops the other's natural
           keys. Investigate when count grows.
+        # The same name slug as candidate_code, one grain down. Propagation
+        # cannot reach it: the slug is built from source columns the pipeline
+        # leaves untagged as public record.
+        databricks_tags:
+          sensitive: confidential
         data_tests:
           # Threshold rationale tracked with the ER cluster-quality work
           # (tightening these thresholds back to default is expected once
