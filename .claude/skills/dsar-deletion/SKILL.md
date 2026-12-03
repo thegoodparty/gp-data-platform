@@ -217,7 +217,7 @@ the marts before matcha has rerun and they carry the person from the previous cl
    Every `last_altered` must be later than the request's `created_at` in the register.
    Do not rely on the nightly sync until this holds.
 6. Run the `sync_election_api` DAG. It rebuilds all 13 tables and swaps set-wise, so
-   once step 4 holds, the person is removed from the serving database.
+   once step 5 holds, the person is removed from the serving database.
 
 ## Step 6: verify
 
