@@ -11,8 +11,8 @@
 -- in its survivor's `hs_merged_object_ids`. The second check is the guard, since
 -- a sweep that began before a merge can still return the absorbed record.
 --
--- The loader may not have run yet. A missing source relation compiles to an
--- empty, typed projection rather than failing the build.
+-- A missing landing table fails the build in prod and CI; only a dev run that
+-- overrides the landing var gets the typed empty set.
 {%- set landing = source("hubspot_companion", "companion_office_holders") -%}
 {%- set runs = source("hubspot_companion", "companion_office_holders_runs") -%}
 {%- set columns = hubspot_office_holder_columns() -%}
@@ -26,14 +26,21 @@
     is not none
 ) -%}
 {%- if not landed and execute -%}
-    {{
-        log(
-            "hubspot_companion landings are absent; "
-            ~ this.name
-            ~ " emits an empty Office Holder set",
-            info=True,
-        )
-    }}
+    {%- if companion_landing_must_exist() -%}
+        {{
+            exceptions.raise_compiler_error(
+                companion_landing_missing_message(this.name, landing, runs)
+            )
+        }}
+    {%- else -%}
+        {{
+            log(
+                this.name
+                ~ " emits an empty Office Holder set: the landing tables are absent",
+                info=True,
+            )
+        }}
+    {%- endif -%}
 {%- endif -%}
 {% if landed %}
     with

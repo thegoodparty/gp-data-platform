@@ -21,14 +21,21 @@
     is not none
 ) -%}
 {%- if not landed and execute -%}
-    {{
-        log(
-            "hubspot_companion feedback landings are absent; "
-            ~ this.name
-            ~ " emits an empty feedback submission set",
-            info=True,
-        )
-    }}
+    {%- if companion_landing_must_exist() -%}
+        {{
+            exceptions.raise_compiler_error(
+                companion_landing_missing_message(this.name, landing, runs)
+            )
+        }}
+    {%- else -%}
+        {{
+            log(
+                this.name
+                ~ " emits an empty feedback submission set: the landing tables are absent",
+                info=True,
+            )
+        }}
+    {%- endif -%}
 {%- endif -%}
 
 {% if landed %}

@@ -65,7 +65,7 @@ def test_the_veto_is_per_submission_id_and_never_not_in():
     `not in` returns no rows at all on a single null id, which would empty the model silently.
     """
     sql = COMPAT.read_text()
-    veto = sql[sql.index("vetoed as (") : sql.index("ranked as (")]
+    veto = sql[sql.index("vetoed as (") : sql.index("kept as (")]
 
     assert (
         "group by submission_id" in veto.lower()
