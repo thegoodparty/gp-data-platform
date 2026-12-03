@@ -10,9 +10,9 @@
 -- other number here is meaningless. The comparison is the two pre-union inputs,
 -- because comparing the
 -- merged output against Airbyte would count a missing companion row as agreement.
-{%- set landing = source("hubspot_companion", "companion_feedback_submissions") -%}
-{%- set runs = source("hubspot_companion", "companion_feedback_submissions_runs") -%}
-{%- set columns = hubspot_feedback_submission_columns() -%}
+{% set landing = source("hubspot_companion", "companion_feedback_submissions") %}
+{% set runs = source("hubspot_companion", "companion_feedback_submissions_runs") %}
+{% set columns = hubspot_feedback_submission_columns() %}
 
 with
 
