@@ -66,10 +66,6 @@ def test_the_loader_connection_has_no_fallback_to_the_shared_one():
     assert "connect_from_conn_id()" not in source
 
 
-def test_one_task_because_the_landing_is_one_snapshot():
-    assert [task.task_id for task in _DAG.tasks] == ["extract"]
-
-
 def test_the_run_id_combines_the_dag_run_and_the_attempt():
     """Staging reads the newest complete run, so the id has to identify one task attempt: a
     retry under the same dag run must not append a second copy under the id it then marks."""

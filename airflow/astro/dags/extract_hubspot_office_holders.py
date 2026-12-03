@@ -1,69 +1,13 @@
-"""## Extract the HubSpot Office Holder custom object
+"""Extract the HubSpot Office Holder custom object into `raw.hubspot`.
 
-Reads the Office Holder custom object (object type `2-65502604`) through the HubSpot CRM API
-and lands one complete snapshot per record in `raw.hubspot.companion_office_holders`, with
-each record's linked Contact and Company ids. dbt reads it through the `hubspot_companion`
-source.
+A full sweep every run, marker last, so a run that dies partway leaves the previous snapshot in force.
+One task: the landing is one snapshot, so a task boundary would only add a partial state.
 
-One task, because the landing is one snapshot and a task boundary would only add a partial
-state: `extract` sweeps the object, inserts every record, and writes the run's completion
-marker last.
+Schedule `SCHEDULE`, twice daily after the Lakeflow pipeline and the activity DAG, before the dbt
+builds. Deploys paused; unpausing is the owner-gated step.
 
-### A full sweep, every run
-
-Every run lists every record and reads every record's links. That is deliberate and it is
-the one place this differs from an incremental extractor:
-
-- The app upserts a record and then creates its links in separate association calls, so a
-  run landing between the two records empty arrays, and a later link change does not move
-  the record's `hs_lastmodifieddate`, so a modified-since cursor would never revisit it.
-- The model is one row per live record, and a cursor never sees a deletion.
-
-The list endpoint is used rather than search, which stops at 10,000 results.
-
-### A partial run cannot shrink the live set
-
-Rows are append-only under one run id, and the completion marker row in
-`companion_office_holders_runs` is written after the last record row. Staging reads only
-the newest run that has a marker, so a run that dies halfway leaves the previous complete
-snapshot in force. A marker rather than one atomic statement, because the landing spans a
-page loop plus one association batch series per direction.
-
-### Connections (set in Astro Environment Manager)
-
-- `databricks_hubspot_loader` (Airflow connection) — the loader's own Databricks identity,
-  `sp_hubspot_loader`, which reaches `raw.hubspot` and nothing else. It is named by a
-  Variable and is **required**: the DAG never falls back to the shared `databricks_conn_id`,
-  because that resolves to the `airflow` service principal, which runs every other DAG and
-  must not be given a raw writer role.
-
-### Variables
-
-- `hubspot_companion_databricks_conn_id` — the Variable naming the loader's Databricks
-  connection. **Set it in astro-prod only**: there is no dev loader principal yet, so an
-  unset Variable fails the run here rather than letting it borrow the shared connection.
-- `hubspot_companion_landing_schema` — `catalog.schema` the companion tables land in.
-  Production is `raw.hubspot`. One Variable rather than a catalog and a schema pair, so an
-  environment cannot be half-pointed at production, and so it matches the sibling DAG.
-- `hubspot_companion_loader_token` — the read-only loader key. Read at task runtime and
-  nowhere else.
-
-### Params
-
-- `dry_run` — sweep the object and log the counts, write nothing.
-
-The DAG deploys `is_paused_upon_creation=True`: unpausing is the owner-gated activation step.
-
-Unpause only AFTER the loader's Databricks connection and Variables exist. The first run
-creates its landing tables, and only creates the schema when it is absent, so a schema this
-principal makes would be one it owns.
-
-### Schedule
-
-Twice daily at 11:45 and 23:45 UTC, after the Lakeflow pipeline's 11:00 and 23:00 runs and
-after the activity-association DAG at 11:30 and 23:30, so both companion tables are current
-before the 12:02 and 00:02 dbt builds. The cadence lives here rather than in a deployment's
-environment: it is a decision, and a schedule set per deployment is a silent surprise.
+Variables: `hubspot_companion_loader_token`, `hubspot_companion_landing_schema`, and
+`hubspot_companion_databricks_conn_id`, the loader's own connection, which is required.
 """
 
 import logging
