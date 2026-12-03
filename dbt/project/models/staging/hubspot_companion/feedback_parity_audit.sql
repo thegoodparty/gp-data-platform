@@ -27,7 +27,7 @@ with
     companion_all as (select * from {{ landing }}),
 
     -- The frozen window: everything created before Airbyte stopped, 2026-11-17.
-    airbyte_history as (
+    frozen_airbyte as (
         select
             id as submission_id,
             properties:hs_survey_id::string as hs_survey_id,
@@ -85,7 +85,7 @@ with
             c.unused_createdate as c_unused_createdate,
             a.pmf_score as a_pmf_score,
             c.pmf_score as c_pmf_score
-        from airbyte_history a
+        from frozen_airbyte a
         full outer join companion c on a.submission_id = c.submission_id
     )
 

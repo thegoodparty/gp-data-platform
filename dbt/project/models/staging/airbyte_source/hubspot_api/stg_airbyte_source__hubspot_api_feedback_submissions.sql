@@ -10,11 +10,11 @@
 -- is merely missing the identifier. It is a left anti join, since `not in` returns no
 -- rows at all on
 -- a single null id.
-{%- set columns = hubspot_feedback_submission_columns() -%}
+{% set columns = hubspot_feedback_submission_columns() %}
 
 with
 
-    airbyte_history as (
+    frozen_airbyte as (
         select
             id as submission_id,
             properties:hs_survey_id::string as hs_survey_id,
@@ -58,7 +58,7 @@ with
         from companion
         union all
         select *
-        from airbyte_history
+        from frozen_airbyte
     ),
 
     -- One suppressed copy suppresses the submission.
