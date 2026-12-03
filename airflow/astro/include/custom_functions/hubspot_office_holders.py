@@ -1,43 +1,11 @@
-"""Extraction helpers for the extract_hubspot_office_holders DAG.
+"""Reads the HubSpot Office Holder custom object and lands one complete snapshot per run.
 
-Reads the HubSpot Office Holder custom object (object type `2-65502604`) and lands one
-complete snapshot per record in `raw.hubspot.companion_office_holders`, with each
-record's linked Contact and Company ids.
+A full sweep every run, not a cursor: the app writes a record and its links in separate calls, and a
+link change does not move `hs_lastmodifieddate`, so a cursor would never revisit it.
 
-Three decisions shape the module:
-
-**A full sweep every run, not a modified-since cursor.** The app upserts a record and
-then creates its links in separate association calls, so a run that lands between the
-two records empty arrays, and a later link change does not move `hs_lastmodifieddate`,
-so nothing would ever reread that record. A cursor also never sees a deletion, and the
-model is one row per live record. So every run lists every record and reads every
-record's links. That is about 31 list pages plus a handful of association batches at the
-object's current size. The list endpoint is used rather than search, which stops at
-10,000 results.
-
-**A partial run must never shrink the live set.** A run's rows are append-only, and a
-completion marker is written to `companion_office_holders_runs` only after every record
-and every link has landed. The staging model reads only the newest run that has a marker,
-so a run that dies halfway leaves the previous complete snapshot in force. A marker over
-a single atomic statement is impossible here: the landing spans a page loop and one
-association read per direction.
-
-The run id is per task attempt (`attempt_run_id`), not per dag run, because Airflow retries
-a task under the same dag run: a retry after a failed insert chunk or a failed marker write
-would otherwise append a second copy of every record under the id whose marker it then
-writes. And because `execute_with_retry` can resend an INSERT the server applied before it
-returned a 5xx, the staging model also takes one row per record id within a run.
-
-**Links are read one v4 batch call per direction, taking every association type.**
-`/crm/v4/associations/2-65502604/contacts/batch/read` (and the same for `companies`)
-returns each linked id once with all of its association types listed. The app writes
-types 76 and 73, HubSpot adds 71 and 70 for the same pair, and filtering on `typeId`
-would drop a link that carries only the unlabeled type. So every `toObjectId` is taken,
-whatever its type, distinct.
-
-The HTTP plumbing here is deliberately self-contained. The companion loader's shared
-client module factors it out when the other entities land; this module keeps only what
-the Office Holder object needs.
+The completion marker is written last, so a run that dies partway leaves the previous snapshot in
+force. Links are read one v4 batch call per direction, taking every association type, because
+filtering on `typeId` drops a link that carries only the unlabeled one.
 """
 
 import json
@@ -130,7 +98,7 @@ ASSOCIATION_DIRECTIONS: tuple[str, ...] = ("contacts", "companies")
 # property rather than one JSON payload column so that `office_email` and `office_phone`
 # exist as columns a source declaration can tag, and so staging casts a named column
 # instead of reading 31 JSON paths.
-_ROW_COLUMNS: tuple[tuple[str, str], ...] = (
+LANDING_COLUMNS: tuple[tuple[str, str], ...] = (
     ("run_id", "STRING"),
     ("record_id", "STRING"),
     *((property_name, "STRING") for property_name in REQUESTED_PROPERTIES),
@@ -139,8 +107,6 @@ _ROW_COLUMNS: tuple[tuple[str, str], ...] = (
     ("extracted_at", "TIMESTAMP"),
     ("loaded_at", "TIMESTAMP"),
 )
-
-LANDING_COLUMNS: tuple[tuple[str, str], ...] = _ROW_COLUMNS
 
 RUNS_COLUMNS: tuple[tuple[str, str], ...] = (
     ("run_id", "STRING"),
@@ -198,12 +164,7 @@ def _landed_row(
 
 
 def _property_text(value: Any) -> str | None:
-    """A property value as the text HubSpot sends.
-
-    HubSpot returns every property as a string, so this is normally a passthrough. A null
-    stays null rather than becoming the text "None": staging distinguishes an unset
-    property from one holding a value, and an empty string is a real HubSpot value.
-    """
+    """A property value as text. A null stays null rather than becoming "None"."""
     if value is None:
         return None
     return value if isinstance(value, str) else str(value)
@@ -222,11 +183,7 @@ def _row_values(row: LandedRow) -> tuple[Any, ...]:
 
 
 def _landed_row_fields() -> tuple[str, ...]:
-    """The column names a LandedRow's fields stand for, in order.
-
-    `property_values` is one tuple field standing for 35 columns, so the plain
-    field-versus-column comparison the BallotReady module uses cannot apply here.
-    """
+    """The field names a row exposes, in landing order."""
     return (
         "run_id",
         "record_id",
@@ -247,13 +204,10 @@ if _landed_row_fields() != INSERT_COLUMNS:
 
 
 def attempt_run_id(context) -> str:
-    """The landing run id for one task attempt: the dag run's id plus the try number.
+    """The landing run id for one task attempt, `dag_run_id.try_number`.
 
-    `dag_run.run_id` alone is not enough, because Airflow retries a task under the same dag
-    run: a retry after a failed chunk, or after the marker write failed, would append a
-    second copy of every record under the id whose marker it then writes. A per-attempt id
-    makes a retry its own run, so the failed attempt's rows are readable by nothing and the
-    retry's snapshot is the only one the marker covers.
+    A retry runs under the same dag run, so a plain dag run id would let it append a second copy of
+    every record under the id whose marker it then writes.
     """
     dag_run_id = context["dag_run"].run_id
     try_number = getattr(context.get("ti") or context.get("task_instance"), "try_number", 1)
@@ -304,11 +258,10 @@ def request_json(
     body: Mapping[str, Any] | None = None,
     sleep=time.sleep,
 ) -> dict[str, Any]:
-    """One HubSpot API call, retrying 429 and 5xx, returning the decoded body.
+    """One HubSpot call, retrying 429 and 5xx.
 
-    `token` is stripped here so a trailing newline from an Airflow Variable cannot reach
-    the header, and it is redacted out of any exception text: requests embeds the offending
-    header value in some of its errors, and task logs persist.
+    The token is stripped (a Variable can carry a newline) and redacted from errors, since request
+    headers can reach exception text and task logs persist.
     """
     token = token.strip()
     if not token:
@@ -387,11 +340,7 @@ def list_records(
     page_limit: int = PAGE_LIMIT,
     max_pages: int = MAX_PAGES,
 ) -> Iterator[dict[str, Any]]:
-    """Yield every live Office Holder record, paged on `after`.
-
-    Paged on `after` rather than by offset so a record created mid-sweep cannot shift the
-    page boundaries and hide another record behind them.
-    """
+    """Every record the object holds. List, not search: search stops at 10,000 results."""
     query: dict[str, Any] = {
         "limit": page_limit,
         "properties": ",".join(REQUESTED_PROPERTIES),
@@ -410,12 +359,8 @@ def list_records(
 
 
 def linked_ids(body: Mapping[str, Any]) -> dict[str, list[str]]:
-    """The linked ids in one association batch response, keyed by the record id.
-
-    Every `toObjectId` is taken whatever its association type, distinct and in the order
-    HubSpot returned it. Types are ignored on purpose: a link carrying only the unlabeled
-    type would be dropped by a `typeId` filter.
-    """
+    """Linked ids per record id. A record with no links is usually absent from the
+    response rather than present with an empty list."""
     linked: dict[str, list[str]] = {}
     for result in body.get("results") or []:
         from_id = str((result.get("from") or {}).get("id") or "")
@@ -440,12 +385,9 @@ def fetch_links(
     *,
     batch_size: int = ASSOCIATION_BATCH_SIZE,
 ) -> dict[str, list[str]]:
-    """Linked ids per record, one v4 batch call per `batch_size` ids.
+    """Every id each record links to, one batch call per 1,000.
 
-    A batch that returns any error entry fails the run rather than landing an empty array
-    for that record: an empty array is a claim that the record has no links, and a failed
-    batch does not know that. Failing means no completion marker, so the previous complete
-    snapshot stays in force.
+    A 207 "no associations" per-entry error is a success, not a failure.
     """
     if to_object_type not in ASSOCIATION_DIRECTIONS:
         raise ValueError(f"unexpected association direction {to_object_type!r}")
@@ -517,12 +459,7 @@ def build_landing_rows(
     run_id: str,
     extracted_at: str,
 ) -> list[LandedRow]:
-    """One row per record, with an explicit empty array for a record with no links.
-
-    `links` is keyed by direction (`contacts`, `companies`). A missing key is a record with
-    no links, which serializes as `[]`: an omitted row would read downstream as a record
-    that does not exist, and a null as an unknown link set.
-    """
+    """The landing rows, sorted by record id so a re-read produces the same order."""
     rows: list[LandedRow] = []
     for record in records:
         record_id = str(record.get("id") or "")
@@ -553,12 +490,7 @@ def _validate_identifier(name: str, value: str) -> str:
 
 
 def split_landing_schema(value: str) -> tuple[str, str]:
-    """Split the `catalog.schema` landing Variable into its two validated parts.
-
-    One Variable rather than a catalog and a schema pair, so an environment cannot be
-    half-pointed at production, and so this matches the sibling companion DAG. The name is
-    in the error because a malformed Variable is fixed in the Airflow UI.
-    """
+    """Split a `catalog.schema` Variable into its validated parts."""
     parts = (value or "").strip().split(".")
     if len(parts) != 2 or not all(parts):
         raise ValueError(f"hubspot_companion_landing_schema must be `catalog.schema`, got {value!r}")
@@ -575,20 +507,12 @@ def landing_relation(catalog: str, schema: str, table: str) -> str:
 
 
 def ensure_landing_tables(connection, catalog: str, schema: str) -> None:
-    """Create the schema if absent, then both tables if they are absent.
+    """Create both tables if absent, and the schema only when it is missing.
 
-    The schema is created only when it is missing, and the check is a query rather than
-    `CREATE SCHEMA IF NOT EXISTS`, because the loader's principal holds `CREATE_SCHEMA` on
-    no catalog it writes: `raw.hubspot` belongs to `hubspot_ingestor` and is created before the
-    loader ever runs. Unity Catalog requires `CREATE_SCHEMA` on the catalog for the statement even
-    when the schema exists, so issuing it here would fail the run rather than no-op.
-
-    A dev deployment still creates its own schema this way, because `raw` has no `_dev`
-    sibling and nothing else makes `dev.hubspot`.
-
-    ORDERING still matters for that case: whoever creates a schema owns it, so a schema this
-    call creates belongs to the loader's principal. In production the schema exists, so this
-    creates nothing and ownership stays with ingestor.
+    A query rather than `CREATE SCHEMA IF NOT EXISTS`: the loader holds `CREATE_SCHEMA` on no
+    catalog, and Unity Catalog needs it even when the schema exists, so the statement would fail
+    rather than no-op. Whoever creates a schema owns it, so a dev deployment gets one owned by the
+    loader while production's stays with its owner.
     """
     _validate_identifier("catalog", catalog)
     _validate_identifier("schema", schema)
@@ -605,12 +529,8 @@ def ensure_landing_tables(connection, catalog: str, schema: str) -> None:
 
 
 def schema_exists(cursor, catalog: str, schema: str) -> bool:
-    """Whether the schema is present, read from the system information schema.
-
-    Bound parameters rather than interpolation: the names come from a Variable, and this is
-    the one query here that runs before any identifier has been quoted. Retried like every
-    other statement, because on a cold warehouse this is the first thing the task issues.
-    """
+    """Whether the schema is present. Bound parameters: this runs before any identifier is
+    quoted."""
     execute_with_retry(
         cursor,
         "select 1 from system.information_schema.schemata "
@@ -693,11 +613,8 @@ def write_completion_marker(
     contact_link_count: int,
     company_link_count: int,
 ) -> None:
-    """Write the run's completion marker. Must be the run's last write.
-
-    Staging reads only runs that have one, so a run that dies before this leaves the
-    previous complete snapshot in force and a partial sweep can never shrink the live set.
-    """
+    """The run's completion marker. Must be the run's last write, or a partial
+    sweep shrinks the live set."""
     _insert(
         connection,
         landing_relation(catalog, schema, RUNS_TABLE),

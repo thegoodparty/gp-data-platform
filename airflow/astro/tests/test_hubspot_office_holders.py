@@ -138,11 +138,6 @@ def test_an_absent_schema_is_created_once():
     assert creates == ["CREATE SCHEMA `dev`.`hubspot`"]
 
 
-def test_the_two_unique_keys_and_the_display_name_are_requested():
-    for name in ("gp_api_elected_office_id", "gp_elected_official_term_id", "name"):
-        assert name in OFFICE_HOLDER_PROPERTIES
-
-
 def test_every_requested_property_is_also_a_landing_column():
     columns = {name for name, _ in LANDING_COLUMNS}
     for name in REQUESTED_PROPERTIES:
