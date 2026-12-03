@@ -89,6 +89,10 @@ sources:
         description: raw data scan from [`races` query](https://developers.civicengine.com/docs/api/graphql/reference/queries/races)
       - name: ballotready_s3_candidacies_v3
         description: raw data load from s3 data dump sent from ballotready
+        config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed replacement is freshness-monitored.
+          freshness: null
         columns:
           - name: is_primary
             data_tests:
@@ -106,8 +110,16 @@ sources:
                       - 'false'
       - name: ballotready_s3_office_holders_v3
         description: raw data load from s3 data dump sent from ballotready
+        config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed replacement is freshness-monitored.
+          freshness: null
       - name: ballotready_s3_recruitment_v1
         description: raw data load from s3 data dump sent from ballotready
+        config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed replacement is freshness-monitored.
+          freshness: null
       - name: ballotready_s3_uscities_v1_77
         description: raw data load from s3 data dump sent from ballotready
         config:
@@ -1921,15 +1933,37 @@ sources:
     schema: "{{ var('ballotready_landing_schema', 'raw.ballotready').split('.')[1] }}"
     description: >
       BallotReady's weekly S3 CSV exports, landed by the loader DAG as `sp_ballotready_loader`.
-      `raw.ballotready` in production. No freshness: a table gains rows only when the loader
-      runs, and the loader's own task is the signal.
+      `raw.ballotready` in production. This is the live feed: the frozen `airbyte_source` copies
+      stopped receiving rows on 2026-11-16, so the freshness backstop moved here.
     config:
-      freshness: null
+      # The export's own vintage, not the load time: a backfill of old files must not read as a
+      # fresh delivery. Warns when a Monday is missed, errors at a month.
+      loaded_at_field: _source_filename_date
+      freshness:
+        warn_after: { count: 10, period: day }
+        error_after: { count: 31, period: day }
 
     tables:
       - name: candidacies_v3
         description: One row per candidacy per weekly export.
         columns:
+          # The model maps these to booleans with `= 'true'`, so any other token reads as
+          # false rather than failing. The frozen table's identical tests do not cover these rows.
+          - name: is_primary
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values:
+                      - 'true'
+                      - 'false'
+          - name: is_runoff
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values:
+                      - 'true'
+                      - 'false'
+
           # The rule #1453 states for these feeds: email and phone identify a person, a home
           # street address is confidential, and names and public office details are public record.
           - name: email

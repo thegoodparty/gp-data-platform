@@ -72,7 +72,7 @@
                 date_format(
                     _source_file_modified_at, "yyyy-MM-dd'T'HH:mm:ss.SSSSSS'Z'"
                 ) as _ab_source_file_last_modified,
-                cast(_source_file_modified_at as timestamp) as _airbyte_extracted_at,
+                _airbyte_extracted_at,
                 cast(null as string) as _airbyte_raw_id,
                 '{"sync_id":null,"changes":[]}' as _airbyte_meta,
                 0 as _airbyte_generation_id
@@ -99,4 +99,4 @@
                 )
                 = 1
         ),
-{%- endmacro %}
+{%- endmacro %}  {#- The trailing comma above is for the caller, which appends its own CTE. -#}
