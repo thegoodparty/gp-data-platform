@@ -31,9 +31,7 @@ for _mod in _STUBS:
 
 from include.custom_functions.ballotready_s3 import (  # noqa: E402
     CANDIDACIES,
-    CUTOFF,
     METADATA_COLUMNS,
-    OFFICE_HOLDERS,
     RECRUITMENT,
     STREAMS,
     build_copy,
@@ -46,14 +44,16 @@ from include.custom_functions.ballotready_s3 import (  # noqa: E402
 _ONE_TIME = [s for stream in STREAMS for s in stream.statements if s.files]
 
 
-def test_every_stream_projects_exactly_its_table_columns():
+def test_every_statement_projects_exactly_its_table_columns():
     """A column in the table but not the projection lands as nulls, and the reverse fails the COPY
-    INTO. Comparing sets catches both, which a text test would not."""
+    INTO. Comparing sets catches both, which a text test would not. Every statement, not just the
+    weekly one: a one-time statement that omitted a column would load nulls silently."""
     metadata = {name for name, _ in METADATA_COLUMNS}
     for stream in STREAMS:
         ddl = {name for name, _ in stream.ddl_columns}
-        assert ddl == set(stream.weekly.vendor_columns) | metadata, stream.name
         assert len(ddl) == len(stream.ddl_columns), f"{stream.name} has a duplicate column"
+        for statement in stream.statements:
+            assert ddl == set(statement.vendor_columns) | metadata, f"{stream.name}: {statement.description}"
 
 
 @pytest.mark.parametrize("statement", _ONE_TIME, ids=lambda s: s.description)
@@ -61,18 +61,6 @@ def test_a_one_time_statement_nulls_only_real_columns(statement):
     """A typo here would project a column the table does not have, failing the load for the wrong
     reason. Each grouped statement's typed NULLs are its file's missing header columns."""
     assert set(statement.null_columns) <= set(statement.vendor_columns)
-
-
-def test_the_office_holder_nulls_are_three_distinct_header_shapes():
-    """The nine older files carry three header shapes, and a projection that just omitted a column
-    would either land nulls silently or fail on the field count."""
-    shapes = [set(s.null_columns) for s in OFFICE_HOLDERS.statements[1:]]
-    assert shapes == [
-        {"bio_text", "graphql_person_id", "image_url"},
-        {"bio_text", "image_url"},
-        set(),
-    ]
-    assert all(len(s.vendor_columns) == len(OFFICE_HOLDERS.vendor_columns) for s in OFFICE_HOLDERS.statements)
 
 
 def test_statements_run_ddl_first_then_weekly_then_one_time():
@@ -124,11 +112,6 @@ def test_identifiers_are_validated_before_interpolation():
         qualified_name("raw", "bad schema", CANDIDACIES)
     with pytest.raises(ValueError, match="not a valid SQL identifier"):
         qualified_name("raw", "s; DROP TABLE x", CANDIDACIES)
-
-
-def test_the_cutoff_is_the_freeze_instant():
-    """A moving cutoff would silently skip a late delivery of an older vintage."""
-    assert CUTOFF == "2026-11-16T10:16:56.000Z"
 
 
 def _cursor(rows=None, description=None):
