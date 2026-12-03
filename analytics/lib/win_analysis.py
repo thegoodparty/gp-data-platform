@@ -34,7 +34,7 @@ USERS_WIN_CANDIDACY = "goodparty_data_catalog.mart_analytics.users_win_candidacy
 EVENT_TAXONOMY = "goodparty_data_catalog.dbt.int__amplitude_event_catalog"
 
 # Default drift cutoff: keep all 2025 product families in scope and exclude the
-# 2026 drift families (win_briefings, 'Dashboard - Campaign Plan Viewed', etc.).
+# 2026 drift events ('Dashboard - Campaign Plan Viewed', etc.).
 # Tighten per analysis (e.g. relative to a cohort's window) for stricter coverage
 # comparability.
 DEFAULT_DRIFT_CUTOFF = "2026-01-01"

@@ -32,8 +32,8 @@ An event counts as broad Serve engagement when **all** of these hold:
    Serve event landscape.
 4. The event is on a Serve surface, meaning any of:
    - taxonomy `family = 'serve'` — covers both the 2025 generation (Serve Onboarding,
-     Polls, Payment) and the 2026 generation (Briefing Assistant, Org Switcher, Community
-     Issues), which the taxonomy classifies as of DATA-2119; see
+     Polls, Payment) and the 2026 generation (Briefings, Briefing Assistant, Org Switcher,
+     Community Issues, Contacts - Civic Panel), which the taxonomy classifies as of DATA-2119; see
      [sources.md](sources.md) § The Serve event landscape;
    - a `Viewed` on a Serve-surface path: `/dashboard/polls%`, `/dashboard/briefings%`,
      `/dashboard/contacts%`, `/dashboard/chief-of-staff%`, `/dashboard/outreach%`,
@@ -47,7 +47,7 @@ An event counts as broad Serve engagement when **all** of these hold:
 The committed predicate is `serve_engagement_predicate()` /
 `build_serve_working_set()` in `analytics/lib/serve_analysis.py` — use the lib, don't
 re-derive the filter by hand. Shared-surface interaction events fired by EOs under Win names
-(`Briefings -`, `Contacts -`, `Dashboard -` …) are deliberately excluded — event names can't
+(`Contacts -` outside Civic Panel, `Dashboard -` …) are deliberately excluded — event names can't
 separate serving from campaigning on shared surfaces, so the definition trades some recall for
 attribution safety. Broadening to "any post-activation product event" is the standard
 sensitivity check.

@@ -66,6 +66,7 @@ as `family = 'serve'` (verified 2026-07-15):
 | Generation | Event families | Taxonomy classification |
 |---|---|---|
 | 2025 original | `Serve Onboarding -%`, `Poll -%` / `Polls -%` / `Polls:%`, `Payment -%` | `family = 'serve'` in `dbt.int__amplitude_event_catalog` |
+| 2026 Serve features under Win-style names | `Briefings -%` (2026-04-10 to 2026-05-15, succeeded by Briefing Assistant), `Contacts - Civic Panel%` (2026-10-26) | `family = 'serve'` by name rule; other `Contacts -` events stay `win_contacts` |
 | 2026-05/06 new | `Briefing Assistant -%` (2026-05-28), `Org Switcher -%` (2026-06-15), `Community Issues -%` (2026-06-19, not yet flowing to the warehouse) | `family = 'serve'` (added in DATA-2119; `Community Issues -%` classifies automatically once its events land) |
 
 **Not Serve:** the 2026-06 `Onboarding V2 -%` events read like a "new Serve onboarding wave" but are
