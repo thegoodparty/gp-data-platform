@@ -40,63 +40,62 @@
         ).split(),
     }[stream] %}
 
-    with
-        frozen as (
-            select
-                {% for c in cols %} {{ c }}, {% endfor %}
-                cast(
-                    try_to_timestamp(
-                        regexp_extract(
-                            _ab_source_file_url, '([0-9]{4}_[0-9]{2}_[0-9]{2})', 1
-                        ),
-                        'yyyy_MM_dd'
-                    ) as date
-                ) as _source_filename_date,
-                cast(_ab_source_file_last_modified as timestamp) as _sort_ts,
-                'frozen' as _source_layer,
-                _ab_source_file_url,
-                _ab_source_file_last_modified,
-                _airbyte_extracted_at,
-                _airbyte_raw_id,
-                _airbyte_meta,
-                _airbyte_generation_id
-            from {{ source("airbyte_source", "ballotready_s3_" ~ stream) }}
-        ),
-        landed as (
-            select
-                {% for c in cols %} {{ c }}, {% endfor %}
-                _source_filename_date,
-                cast(_source_file_modified_at as timestamp) as _sort_ts,
-                'landed' as _source_layer,
-                regexp_extract(_source_file_path, '([^/]+)$', 1) as _ab_source_file_url,
-                date_format(
-                    _source_file_modified_at, "yyyy-MM-dd'T'HH:mm:ss.SSSSSS'Z'"
-                ) as _ab_source_file_last_modified,
-                _airbyte_extracted_at,
-                cast(null as string) as _airbyte_raw_id,
-                '{"sync_id":null,"changes":[]}' as _airbyte_meta,
-                0 as _airbyte_generation_id
-            from {{ source("ballotready", stream) }}
-        ),
-        unified as (
-            select *
-            from frozen
-            union all
-            select *
-            from landed
-        ),
-        deduped as (
-            select *
-            from unified
-            qualify
-                row_number() over (
-                    partition by id
-                    order by
-                        _source_filename_date desc,
-                        _sort_ts desc,
-                        _source_layer asc,
-                        _airbyte_extracted_at desc
-                )
-                = 1
-        ),
+    frozen as (
+        select
+            {% for c in cols %} {{ c }}, {% endfor %}
+            cast(
+                try_to_timestamp(
+                    regexp_extract(
+                        _ab_source_file_url, '([0-9]{4}_[0-9]{2}_[0-9]{2})', 1
+                    ),
+                    'yyyy_MM_dd'
+                ) as date
+            ) as _source_filename_date,
+            cast(_ab_source_file_last_modified as timestamp) as _sort_ts,
+            'frozen' as _source_layer,
+            _ab_source_file_url,
+            _ab_source_file_last_modified,
+            _airbyte_extracted_at,
+            _airbyte_raw_id,
+            _airbyte_meta,
+            _airbyte_generation_id
+        from {{ source("airbyte_source", "ballotready_s3_" ~ stream) }}
+    ),
+    landed as (
+        select
+            {% for c in cols %} {{ c }}, {% endfor %}
+            _source_filename_date,
+            cast(_source_file_modified_at as timestamp) as _sort_ts,
+            'landed' as _source_layer,
+            regexp_extract(_source_file_path, '([^/]+)$', 1) as _ab_source_file_url,
+            date_format(
+                _source_file_modified_at, "yyyy-MM-dd'T'HH:mm:ss.SSSSSS'Z'"
+            ) as _ab_source_file_last_modified,
+            _airbyte_extracted_at,
+            cast(null as string) as _airbyte_raw_id,
+            '{"sync_id":null,"changes":[]}' as _airbyte_meta,
+            0 as _airbyte_generation_id
+        from {{ source("ballotready", stream) }}
+    ),
+    unified as (
+        select *
+        from frozen
+        union all
+        select *
+        from landed
+    ),
+    deduped as (
+        select *
+        from unified
+        qualify
+            row_number() over (
+                partition by id
+                order by
+                    _source_filename_date desc,
+                    _sort_ts desc,
+                    _source_layer asc,
+                    _airbyte_extracted_at desc
+            )
+            = 1
+    ),
 {%- endmacro %}  {#- The trailing comma above is for the caller, which appends its own CTE. -#}
