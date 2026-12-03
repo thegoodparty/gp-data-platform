@@ -67,9 +67,6 @@ with
                 try_to_date(`Voters_CalculatedRegDate`, 'yyyy-MM-dd'),
                 try_to_date(`Voters_CalculatedRegDate`, 'MM/dd/yyyy')
             ) as `CalculatedRegDate`,
-            `CountyEthnic_Description`,
-            `CountyEthnic_LALEthnicCode`,
-            `Voters_CountyVoterID` as `CountyVoterID`,
             `ConsumerData_Education_Of_Person` as `Education_Of_Person`,
             `ConsumerData_Estimated_Income_Amount` as `Estimated_Income_Amount`,
             cast(
@@ -84,7 +81,6 @@ with
             `Mailing_Addresses_AddressLine`,
             `Mailing_Addresses_ApartmentNum`,
             `Mailing_Addresses_ApartmentType`,
-            `Mailing_Addresses_CassErrStatCode`,
             try_cast(
                 `Mailing_Addresses_CheckDigit` as int
             ) as `Mailing_Addresses_CheckDigit`,
@@ -103,20 +99,7 @@ with
             `Mailing_Families_FamilyID`,
             -- `Mailing_HHGender_Description`,
             `ConsumerData_Marital_Status` as `Marital_Status`,
-            coalesce(
-                try_to_date(`Voters_MovedFrom_Date`, 'yyyy-MM-dd'),
-                try_to_date(`Voters_MovedFrom_Date`, 'MM/dd/yyyy')
-            ) as `MovedFrom_Date`,
-            `Voters_MovedFrom_Party_Description` as `MovedFrom_Party_Description`,
-            `Voters_MovedFrom_State` as `MovedFrom_State`,
             `Voters_NameSuffix` as `NameSuffix`,
-            -- Same date handling as CalculatedRegDate/MovedFrom_Date: raw L2 is a
-            -- string, so parse ISO and MM/dd/yyyy and keep whichever succeeds,
-            -- otherwise the leading-zero source fix leaves this as a raw string.
-            coalesce(
-                try_to_date(`Voters_OfficialRegDate`, 'yyyy-MM-dd'),
-                try_to_date(`Voters_OfficialRegDate`, 'MM/dd/yyyy')
-            ) as `OfficialRegDate`,
             `Parties_Description`,
             `Voters_PlaceOfBirth` as `PlaceOfBirth`,
             `ConsumerData_Presence_Of_Children_in_HH` as `Presence_Of_Children`,
@@ -252,7 +235,6 @@ with
             -- + (case when {{ '`OtherElection_' ~ modules.datetime.datetime.now().strftime('%Y') ~ '`'}} is true then 1 else 0 end)
             -- + (case when {{ '`AnyElection_' ~ modules.datetime.datetime.now().strftime('%Y') ~ '`'}} is true then 1 else 0 end)
             -- ) as `Voter_Status`,
-            current_timestamp() as `Voter_Status_UpdatedAt`,
             cast(
                 `VoterTelephones_CellConfidenceCode` as int
             ) as `VoterTelephones_CellConfidenceCode`,
@@ -262,29 +244,17 @@ with
             ) as `VoterTelephones_LandlineConfidenceCode`,
             `VoterTelephones_LandlineFormatted`,
 
-            -- Voter Turnout
-            `AnyElection_2017`,
-            `AnyElection_2019`,
+            -- Keep the CSV export's election history here; the full L2 series
+            -- remains upstream for the agent marts.
             `AnyElection_2021`,
             `AnyElection_2023`,
             `AnyElection_2025`,
-            `General_2016`,
-            `General_2018`,
             `General_2020`,
             `General_2022`,
             `General_2024`,
             `General_2026`,
-            `OtherElection_2016`,
-            `OtherElection_2018`,
-            `OtherElection_2020`,
-            `OtherElection_2022`,
-            `OtherElection_2024`,
-            `OtherElection_2026`,
-            `PresidentialPrimary_2016`,
             `PresidentialPrimary_2020`,
             `PresidentialPrimary_2024`,
-            `Primary_2016`,
-            `Primary_2018`,
             `Primary_2020`,
             `Primary_2022`,
             `Primary_2024`,
@@ -310,15 +280,7 @@ with
 
             -- Districts
             {{ get_l2_district_columns() }},
-            -- District-adjacent columns outside get_l2_district_columns,
-            -- kept for the gp-api voter contract.
-            `AddressDistricts_Change_Changed_CD`,
-            `AddressDistricts_Change_Changed_County`,
-            `AddressDistricts_Change_Changed_HD`,
-            `AddressDistricts_Change_Changed_LD`,
-            `AddressDistricts_Change_Changed_SD`,
-            `Democratic_Convention_Member`,
-            `Democratic_Zone`,
+            -- District-adjacent columns outside get_l2_district_columns.
             `Voters_FIPS` as `FIPS`,
             `Precinct`,
             -- L2 stores the 15-digit block geocode as a number, dropping leading zeros.
@@ -332,8 +294,6 @@ with
             `Proposed_Elementary_School_District`,
             `Proposed_Fire_District`,
             `Proposed_Unified_School_District`,
-            `Republican_Area`,
-            `Republican_Convention_Member`,
             `Vote_By_Mail_Area`,
             `hf_ideology_general`,
             `hf_most_important_policy_item`,
@@ -395,9 +355,6 @@ with
             -- Demographics
             tbl_updated.`Business_Owner`,
             tbl_updated.`CalculatedRegDate`,
-            tbl_updated.`CountyEthnic_Description`,
-            tbl_updated.`CountyEthnic_LALEthnicCode`,
-            tbl_updated.`CountyVoterID`,
             tbl_updated.`Education_Of_Person`,
             tbl_updated.`Estimated_Income_Amount`,
             tbl_updated.`Estimated_Income_Amount_Int`,
@@ -408,7 +365,6 @@ with
             tbl_updated.`Mailing_Addresses_AddressLine`,
             tbl_updated.`Mailing_Addresses_ApartmentNum`,
             tbl_updated.`Mailing_Addresses_ApartmentType`,
-            tbl_updated.`Mailing_Addresses_CassErrStatCode`,
             tbl_updated.`Mailing_Addresses_CheckDigit`,
             tbl_updated.`Mailing_Addresses_City`,
             tbl_updated.`Mailing_Addresses_Designator`,
@@ -424,11 +380,7 @@ with
             tbl_updated.`Mailing_Families_FamilyID`,
             -- tbl_updated.`Mailing_HHGender_Description`,
             tbl_updated.`Marital_Status`,
-            tbl_updated.`MovedFrom_Date`,
-            tbl_updated.`MovedFrom_Party_Description`,
-            tbl_updated.`MovedFrom_State`,
             tbl_updated.`NameSuffix`,
-            tbl_updated.`OfficialRegDate`,
             tbl_updated.`Parties_Description`,
             tbl_updated.`PlaceOfBirth`,
             tbl_updated.`Presence_Of_Children`,
@@ -509,35 +461,21 @@ with
             end as `Voter_Status`,
             tbl_propensity.`prob_vote` as `Voter_Turnout_Probability`,
             tbl_updated.`Early_Vote_Status`,
-            tbl_updated.`Voter_Status_UpdatedAt`,
             tbl_updated.`VoterTelephones_CellConfidenceCode`,
             tbl_updated.`VoterTelephones_CellPhoneFormatted`,
             tbl_updated.`VoterTelephones_LandlineConfidenceCode`,
             tbl_updated.`VoterTelephones_LandlineFormatted`,
 
             -- Voter Turnout
-            tbl_updated.`AnyElection_2017`,
-            tbl_updated.`AnyElection_2019`,
             tbl_updated.`AnyElection_2021`,
             tbl_updated.`AnyElection_2023`,
             tbl_updated.`AnyElection_2025`,
-            tbl_updated.`General_2016`,
-            tbl_updated.`General_2018`,
             tbl_updated.`General_2020`,
             tbl_updated.`General_2022`,
             tbl_updated.`General_2024`,
             tbl_updated.`General_2026`,
-            tbl_updated.`OtherElection_2016`,
-            tbl_updated.`OtherElection_2018`,
-            tbl_updated.`OtherElection_2020`,
-            tbl_updated.`OtherElection_2022`,
-            tbl_updated.`OtherElection_2024`,
-            tbl_updated.`OtherElection_2026`,
-            tbl_updated.`PresidentialPrimary_2016`,
             tbl_updated.`PresidentialPrimary_2020`,
             tbl_updated.`PresidentialPrimary_2024`,
-            tbl_updated.`Primary_2016`,
-            tbl_updated.`Primary_2018`,
             tbl_updated.`Primary_2020`,
             tbl_updated.`Primary_2022`,
             tbl_updated.`Primary_2024`,
@@ -549,15 +487,7 @@ with
 
             -- Districts
             {{ get_l2_district_columns(table_alias="tbl_updated") }},
-            -- District-adjacent columns outside get_l2_district_columns,
-            -- kept for the gp-api voter contract.
-            tbl_updated.`AddressDistricts_Change_Changed_CD`,
-            tbl_updated.`AddressDistricts_Change_Changed_County`,
-            tbl_updated.`AddressDistricts_Change_Changed_HD`,
-            tbl_updated.`AddressDistricts_Change_Changed_LD`,
-            tbl_updated.`AddressDistricts_Change_Changed_SD`,
-            tbl_updated.`Democratic_Convention_Member`,
-            tbl_updated.`Democratic_Zone`,
+            -- District-adjacent columns outside get_l2_district_columns.
             tbl_updated.`FIPS`,
             tbl_updated.`Precinct`,
             -- Keyed like gp_api_block_group_census_demographics, so Connecticut's
@@ -572,8 +502,6 @@ with
             tbl_updated.`Proposed_Elementary_School_District`,
             tbl_updated.`Proposed_Fire_District`,
             tbl_updated.`Proposed_Unified_School_District`,
-            tbl_updated.`Republican_Area`,
-            tbl_updated.`Republican_Convention_Member`,
             tbl_updated.`Vote_By_Mail_Area`,
             tbl_updated.`hf_ideology_general`,
             tbl_updated.`hf_most_important_policy_item`,
