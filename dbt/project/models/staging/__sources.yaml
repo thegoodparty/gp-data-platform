@@ -1922,10 +1922,6 @@ sources:
               meta:
                 sensitive: identifier
 
-  # One source for both companion loader DAGs' tables, because they land in the same
-  # schema beside Lakeflow's and every table is prefixed `companion_` so it cannot collide
-  # with a Lakeflow one: a full refresh writes by table name, so a shared name would let one
-  # producer overwrite the other's table.
   # Landed by the load_ballotready_s3 DAG, one table per stream, append-only: every weekly
   # export is a full universe, so rows accumulate per vintage and the staging models dedupe.
   - name: ballotready
@@ -1995,6 +1991,10 @@ sources:
           One row per race per weekly export. Carries no personal contact columns: its only
           address and phone fields are the filing office's, which are public office details.
 
+  # One source for both companion loader DAGs' tables, because they land in the same
+  # schema beside Lakeflow's and every table is prefixed `companion_` so it cannot collide
+  # with a Lakeflow one: a full refresh writes by table name, so a shared name would let one
+  # producer overwrite the other's table.
   - name: hubspot_companion
     # One `catalog.schema` var, split here, so the loader and dbt cannot be pointed at
     # different locations by setting one and not the other. The default is the production
