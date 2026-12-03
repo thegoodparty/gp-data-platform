@@ -626,8 +626,8 @@ models:
         databricks_tags:
           sensitive: identifier
       # Mirrors the gp_api_voters tags; the source tag hook does not reach the
-      # commercial schema. StateVoterID and both ExtraAddressLine columns are
-      # always null here and are tagged to keep the contract uniform.
+      # commercial schema. CountyVoterID, StateVoterID and both ExtraAddressLine
+      # columns are always null here and are tagged to keep the contract uniform.
       - name: FirstName
         databricks_tags:
           sensitive: confidential
@@ -637,6 +637,9 @@ models:
       - name: LastName
         databricks_tags:
           sensitive: confidential
+      - name: CountyVoterID
+        databricks_tags:
+          sensitive: identifier
       - name: StateVoterID
         databricks_tags:
           sensitive: identifier
