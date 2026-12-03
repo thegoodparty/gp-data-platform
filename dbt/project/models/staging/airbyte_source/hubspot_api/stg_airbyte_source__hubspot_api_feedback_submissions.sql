@@ -1,12 +1,9 @@
--- Feedback submissions from the companion loader only. Name, columns and types stay:
--- two marts
--- read this model.
+-- Feedback submissions from the companion loader only.
+-- Name, columns and types stay: two marts read this model.
 --
--- One row per submission, kept by submission id. The veto drops a submission when any
--- current
--- identifier is suppressed or any completed run saw one: `dsar_not_suppressed` lets a
--- null
--- identifier pass, so a per-row filter would leak through it.
+-- The veto drops a submission when any current identifier is suppressed, or when any
+-- completed run saw one. `dsar_not_suppressed` lets a null identifier pass, so a
+-- per-row filter would leak through it.
 {% set columns = hubspot_feedback_submission_columns() %}
 
 with

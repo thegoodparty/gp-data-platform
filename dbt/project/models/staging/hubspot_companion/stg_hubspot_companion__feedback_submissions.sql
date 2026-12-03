@@ -24,7 +24,7 @@
     {%- if companion_landing_must_exist() -%}
         {{
             exceptions.raise_compiler_error(
-                shipped_landing_missing(this.name, landing, runs)
+                companion_landing_missing_message(this.name, landing, runs)
             )
         }}
     {%- else -%}

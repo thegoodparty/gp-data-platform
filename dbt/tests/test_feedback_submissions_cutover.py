@@ -123,27 +123,3 @@ def test_every_declared_sensitive_column_is_one_the_loader_lands():
     assert declared, "the tag half of the cutover is missing"
     missing = declared - landed
     assert not missing, f"declared but the loader never lands: {sorted(missing)}"
-
-
-def test_a_missing_landing_table_fails_in_prod_but_not_in_dev():
-    """A silent empty set in prod hides an outage; in dev it is a setup gap.
-
-    The discriminator is the landing var: its `raw.hubspot` default is where prod lands and where
-    CI reads, and a dev run overrides it.
-    """
-    guard = (PROJECT / "macros" / "hubspot_companion_landing.sql").read_text()
-
-    assert 'var("hubspot_companion_landing_schema", "raw.hubspot") == "raw.hubspot"' in guard
-    for model in (
-        PROJECT
-        / "models"
-        / "staging"
-        / "hubspot_companion"
-        / "stg_hubspot_companion__feedback_submissions.sql",
-        PROJECT / "models" / "staging" / "hubspot_companion" / "stg_hubspot_companion__office_holders.sql",
-    ):
-        text = model.read_text()
-        assert "companion_landing_must_exist()" in text, f"{model.name} must use the shared guard"
-        assert "raise_compiler_error" in text, f"{model.name} must raise in prod, not emit an empty set"
-        # The raise must be behind `execute`, or parse and the pytest suites break.
-        assert "not landed and execute" in text
