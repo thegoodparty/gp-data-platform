@@ -36,6 +36,15 @@ models:
           - accepted_values:
               arguments:
                 values: [true, false]
+      - name: is_cas_supported
+        description: >
+          HubSpot company property "CaS Onboarded" (internal name
+          `pa_onboarded`). A workflow sets it once a candidate assigned to
+          the CaS team completes a meeting or books a voter campaign
+          after contact. HubSpot's current value, so it can be reversed by hand.
+          False when the property is unset.
+        data_tests:
+          - not_null
   - name: stg_airbyte_source__hubspot_api_contacts
     description: >
       Contacts data loaded from the HubSpot API. Most columns are native HubSpot

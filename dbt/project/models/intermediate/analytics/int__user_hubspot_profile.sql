@@ -49,6 +49,16 @@ with
         inner join contacts as c on c.contact_email = lower(trim(u.email))
     ),
 
+    -- One company per contact. Read through the contact rather than the anchor
+    -- campaign, because that is how the CaS team counts its own list.
+    contact_support as (
+        select cw.contact_id, co.is_cas_supported
+        from {{ ref("int__hubspot_contacts_w_companies") }} as cw
+        inner join
+            {{ ref("stg_airbyte_source__hubspot_api_companies") }} as co
+            on co.id = cw.company_id
+    ),
+
     own_ids as (
         select
             cast(id as bigint) as user_id,
@@ -131,6 +141,7 @@ select
     c.contact_created_at as hs_contact_created_at,
     c.hs_analytics_first_timestamp as hs_first_analytics_at,
     c.last_contacted_at as hs_last_contacted_at,
+    cs.is_cas_supported,
 
     -- Earliest moment we know of, from either side. least() skips nulls, so a
     -- user with no contact falls back to their own signup.
@@ -206,3 +217,4 @@ left join own_ids as o using (user_id)
 left join email_reachable as er on er.user_email = o.user_email
 left join contacts as c on c.contact_id = k.hubspot_contact_id
 left join touch_rollup as t on t.user_id = k.user_id
+left join contact_support as cs on cs.contact_id = k.hubspot_contact_id

@@ -45,6 +45,7 @@ with
             general_votes_received,
             total_general_votes_cast,
             viability_2_0,
+            pa_onboarded,
             cast(createdate as timestamp) as created_at,
             cast(hs_lastmodifieddate as timestamp) as updated_at
         from {{ source("lakeflow_source", "companies") }}
@@ -129,6 +130,16 @@ select
 
     -- assessments
     try_cast(nullif(trim(viability_2_0), '') as decimal(38, 10)) as viability_score,
+
+    -- support
+    -- Labelled "CaS Onboarded" in HubSpot; the internal name predates the team's
+    -- rename. Unset means never flagged, so it reads false; an unrecognised value
+    -- stays null for the not_null test to catch.
+    case
+        when nullif(trim(pa_onboarded), '') is null
+        then false
+        else {{ cast_to_boolean("pa_onboarded") }}
+    end as is_cas_supported,
 
     -- metadata
     created_at,

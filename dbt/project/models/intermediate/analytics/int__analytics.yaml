@@ -384,6 +384,13 @@ models:
         description: First web session HubSpot attributes to the contact.
       - name: hs_last_contacted_at
         description: HubSpot's own last-contacted stamp, across channels.
+      - name: is_cas_supported
+        description: >
+          The CaS team supports this user: the HubSpot company on their contact
+          is flagged "CaS Onboarded" (`pa_onboarded`). Not the same as having a
+          CaS owner, which every Pro gets. Null when the user has no contact or
+          the contact has no synced company. The flag lives on the company, so
+          two accounts on one company share it.
       - name: first_touch_at
         description: >
           Earliest moment of contact we know of, from HubSpot contact creation,
