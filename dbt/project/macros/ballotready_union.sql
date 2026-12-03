@@ -7,6 +7,20 @@
     list and a positional union is then safe.
 -#}
 {% macro ballotready_deduped(stream) %}
+    {#- Airbyte wrote an empty CSV field as '', while COPY INTO reads it as NULL. These are the
+        columns the frozen tables hold with no NULLs at all, measured per column, so the landed
+        side coalesces them to '' and the union does not change what downstream sees. -#}
+    {% set empty_as_blank = {
+        "candidacies_v3": (
+            "candidacy_created_at candidacy_id candidacy_updated_at candidate_id election_day election_id election_name election_result email first_name geo_id geofence_id geofence_is_not_exact id image_url is_judicial is_primary is_retention is_runoff is_unexpired last_name level middle_name mtfcc nickname normalized_position_id normalized_position_name number_of_seats parties phone position_id position_name race_id state sub_area_name sub_area_name_secondary sub_area_value sub_area_value_secondary suffix tier urls "
+        ).split(),
+        "office_holders_v3": (
+            "appointed candidacy_id candidate_id contacts end_at first_name geo_id geofence_id id is_judicial is_off_cycle is_vacant last_name level middle_name mtfcc nickname normalized_position_id normalized_position_name number_of_seats office_holder_created_at office_holder_id office_holder_mailing_address_line_1 office_holder_mailing_address_line_2 office_holder_mailing_city office_holder_mailing_state office_holder_mailing_zip office_holder_updated_at office_title party_names position_id position_name start_at state sub_area_name sub_area_name_secondary sub_area_value sub_area_value_secondary suffix term_date_specificity tier urls "
+        ).split(),
+        "recruitment_v1": (
+            "election_day election_id election_name eligibility_requirements employment_type filing_office_address filing_periods filing_phone_number filing_requirements frequency geo_id geofence_id has_blanket_primary has_majority_vote_primary id is_judicial is_primary is_retention is_runoff is_unexpired level mtfcc normalized_position_id normalized_position_name number_of_seats paperwork_instructions partisan_type position_description position_id position_name race_created_at race_id race_updated_at reference_year salary state sub_area_name sub_area_name_secondary sub_area_value sub_area_value_secondary tier "
+        ).split(),
+    }[stream] %}
     {% set cols = {
         "candidacies_v3": (
             "id tier urls email level mtfcc phone state geo_id suffix parties race_id nickname "
@@ -63,7 +77,11 @@
     ),
     landed as (
         select
-            {% for c in cols %} {{ c }}, {% endfor %}
+            {% for c in cols %}
+                {% if c in empty_as_blank %} coalesce({{ c }}, '') as {{ c }},
+                {% else %} {{ c }},
+                {% endif %}
+            {% endfor %}
             _source_filename_date,
             cast(_source_file_modified_at as timestamp) as _sort_ts,
             'landed' as _source_layer,
