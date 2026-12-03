@@ -4,11 +4,8 @@
 -- One row per submission, from the newest complete run only.
 -- A run that died partway leaves the previous snapshot in force.
 --
--- `suppressed_in_any_run` is the DSAR veto's evidence: it is computed over every
--- completed run,
--- not just the newest, so an identifier that disappears from a later snapshot cannot
--- revive a
--- submission it had suppressed. Published rows still come from the newest run.
+-- `suppressed_in_any_run` is computed over every completed run, so an identifier that
+-- a later snapshot drops cannot revive a submission it suppressed.
 --
 -- Ephemeral: it projects both copies before the veto, so a view would expose them.
 {%- set landing = source("hubspot_companion", "companion_feedback_submissions") -%}

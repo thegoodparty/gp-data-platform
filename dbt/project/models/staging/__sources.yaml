@@ -2031,13 +2031,11 @@ sources:
             description: When the respondent submitted, as HubSpot records it.
           - name: hs_response_group
             description: HubSpot's response grouping for the submission.
-          # 134 of the 754 frozen rows carry a query string and none is a plain
-          # app.hubspot.com link, which is consistent with a per-response token. Tagged
-          # because that is a bearer-capable link, not because it is a URL.
+          # Tagged because it can carry a per-response token, not because it is a URL.
           - name: hs_submission_url
             description: >
-              A link to the submission in HubSpot. Most rows carry a query string, which is
-              consistent with a per-response token.
+              A link to the submission in HubSpot. It can carry a per-response token in its
+              query string.
             config:
               meta:
                 sensitive: confidential

@@ -1741,7 +1741,8 @@ models:
           sensitive: confidential
       - name: submission_url
         description: >
-          Link to the submission in HubSpot. Bearer-capable: most rows carry a query string.
+          Link to the submission in HubSpot. It can carry a per-response token in its query
+          string, so it is classified as confidential.
         databricks_tags:
           sensitive: confidential
       - name: hs_contact_id
