@@ -83,11 +83,11 @@ select
         ) as null_one_side_{{ name }},
     {%- endfor %}
     count_if(
-        a_unused_createdate is distinct from c_unused_createdate
-        and not (a_unused_createdate is null and c_unused_createdate is null)
+        a_hs_createdate_property is distinct from c_hs_createdate_property
+        and not (a_hs_createdate_property is null and c_hs_createdate_property is null)
     ) as mismatch_hs_createdate,
     count_if(
-        (a_unused_createdate is null) != (c_unused_createdate is null)
+        (a_hs_createdate_property is null) != (c_hs_createdate_property is null)
     ) as null_one_side_hs_createdate,
     count_if(
         a_pmf_score is distinct from c_pmf_score
