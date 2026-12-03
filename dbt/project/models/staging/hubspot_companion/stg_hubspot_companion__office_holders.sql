@@ -26,14 +26,21 @@
     is not none
 ) -%}
 {%- if not landed and execute -%}
-    {{
-        log(
-            "hubspot_companion landings are absent; "
-            ~ this.name
-            ~ " emits an empty Office Holder set",
-            info=True,
-        )
-    }}
+    {%- if companion_landing_must_exist() -%}
+        {{
+            exceptions.raise_compiler_error(
+                shipped_landing_missing(this.name, landing, runs)
+            )
+        }}
+    {%- else -%}
+        {{
+            log(
+                this.name
+                ~ " emits an empty Office Holder set: the landing tables are absent",
+                info=True,
+            )
+        }}
+    {%- endif -%}
 {%- endif -%}
 {% if landed %}
     with
