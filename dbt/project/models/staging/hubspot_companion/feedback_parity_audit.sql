@@ -50,10 +50,9 @@ with
             a.submission_id as airbyte_id,
             c.submission_id as companion_id,
             {%- for name, _t in audit_columns() %}
-                a.{{ name }} as a_{{ name }}, c.{{ name }} as c_{{ name }},
+                a.{{ name }} as a_{{ name }},
+                c.{{ name }} as c_{{ name }}{{ "," if not loop.last }}
             {%- endfor %}
-            a.pmf_score as a_pmf_score,
-            c.pmf_score as c_pmf_score
         from frozen_airbyte a
         full outer join companion c on a.submission_id = c.submission_id
     )
