@@ -376,6 +376,10 @@ models:
         description: >
           The drill-down under that source: the landing page for a web source,
           IMPORT or INTEGRATION for an offline one.
+        # A landing-page URL that can carry an arbitrary query string, the same
+        # reason the UTM columns on user_journey are masked.
+        databricks_tags:
+          sensitive: confidential
       - name: hs_conversion_source
         description: Source of the session in which the contact converted.
       - name: hs_contact_created_at
