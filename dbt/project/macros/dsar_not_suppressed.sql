@@ -81,7 +81,7 @@
         from
             (
                 select try_cast(office_holder_id as int) as suppressed_office_holder_id
-                from {{ source("airbyte_source", "ballotready_s3_office_holders_v3") }}
+                from {{ ballotready_office_holders_both_layers() }}
                 where not ({{ dsar_br_not_suppressed("candidate_id", "candidacy_id") }})
             ) as suppressed
         where
@@ -105,7 +105,7 @@
                     lower(
                         {{ clean_techspeed_last_name("last_name") }}
                     ) as suppressed_last_name
-                from {{ source("airbyte_source", "ballotready_s3_candidacies_v3") }}
+                from {{ ballotready_candidacies_both_layers() }}
                 where
                     race_id is not null
                     and first_name is not null
@@ -168,5 +168,32 @@
                     )
             ) as suppressed
         where suppressed.suppressed_contact_id = {{ contact_id_column }}
+    )
+{% endmacro %}
+
+
+{#-
+    A DSAR sweep has to reach every row we hold, so these two relations name both layers: the
+    frozen Airbyte tables and the loader's append-only landing. Only the columns the suppression
+    predicates read are projected, so this stays cheap against a table that holds every vintage.
+-#}
+{% macro ballotready_candidacies_both_layers() %}
+    (
+        select candidate_id, candidacy_id, race_id, first_name, last_name
+        from {{ source("airbyte_source", "ballotready_s3_candidacies_v3") }}
+        union all
+        select candidate_id, candidacy_id, race_id, first_name, last_name
+        from {{ source("ballotready", "candidacies_v3") }}
+    )
+{% endmacro %}
+
+
+{% macro ballotready_office_holders_both_layers() %}
+    (
+        select candidate_id, candidacy_id, office_holder_id
+        from {{ source("airbyte_source", "ballotready_s3_office_holders_v3") }}
+        union all
+        select candidate_id, candidacy_id, office_holder_id
+        from {{ source("ballotready", "office_holders_v3") }}
     )
 {% endmacro %}

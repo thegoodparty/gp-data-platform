@@ -1,7 +1,9 @@
+{{ config(materialized="table") }}
+
 with
-    source as (
-        select * from {{ source("airbyte_source", "ballotready_s3_office_holders_v3") }}
-    ),
+
+    {{ ballotready_deduped("office_holders_v3") }}
+
     renamed as (
         select
             cast(
@@ -81,7 +83,7 @@ with
                 regexp_replace({{ adapter.quote("urls") }}, '=>', ':'),
                 'ARRAY<STRUCT<url: STRING, type: STRING>>'
             ) as urls
-        from source
+        from deduped
     ),
     flattened_contacts_and_urls as (
         select

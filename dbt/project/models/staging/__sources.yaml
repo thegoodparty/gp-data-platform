@@ -110,8 +110,14 @@ sources:
         description: raw data load from s3 data dump sent from ballotready
       - name: ballotready_s3_uscities_v1_77
         description: raw data load from s3 data dump sent from ballotready
+        config:
+          # Frozen: this file stopped updating in 2025-03 and nothing loads it any more.
+          freshness: null
       - name: ballotready_s3_uscounties_v1_73
         description: raw data load from s3 data dump sent from ballotready
+        config:
+          # Frozen: this file stopped updating in 2025-03 and nothing loads it any more.
+          freshness: null
       - name: ddhq_gdrive_election_results
         description: raw data load from ddhq google drive for election results
         columns:
@@ -1908,6 +1914,53 @@ sources:
   # schema beside Lakeflow's and every table is prefixed `companion_` so it cannot collide
   # with a Lakeflow one: a full refresh writes by table name, so a shared name would let one
   # producer overwrite the other's table.
+  # Landed by the load_ballotready_s3 DAG, one table per stream, append-only: every weekly
+  # export is a full universe, so rows accumulate per vintage and the staging models dedupe.
+  - name: ballotready
+    database: "{{ var('ballotready_landing_schema', 'raw.ballotready').split('.')[0] }}"
+    schema: "{{ var('ballotready_landing_schema', 'raw.ballotready').split('.')[1] }}"
+    description: >
+      BallotReady's weekly S3 CSV exports, landed by the loader DAG as `sp_ballotready_loader`.
+      `raw.ballotready` in production. No freshness: a table gains rows only when the loader
+      runs, and the loader's own task is the signal.
+    config:
+      freshness: null
+
+    tables:
+      - name: candidacies_v3
+        description: One row per candidacy per weekly export.
+        columns:
+          # The rule #1453 states for these feeds: email and phone identify a person, a home
+          # street address is confidential, and names and public office details are public record.
+          - name: email
+            config:
+              meta:
+                sensitive: identifier
+          - name: phone
+            config:
+              meta:
+                sensitive: identifier
+      - name: office_holders_v3
+        description: One row per office-holder term per weekly export.
+        columns:
+          - name: contacts
+            description: Contacts array, which staging explodes into email and phone numbers.
+            config:
+              meta:
+                sensitive: identifier
+          - name: office_holder_mailing_address_line_1
+            config:
+              meta:
+                sensitive: confidential
+          - name: office_holder_mailing_address_line_2
+            config:
+              meta:
+                sensitive: confidential
+      - name: recruitment_v1
+        description: >
+          One row per race per weekly export. Carries no personal contact columns: its only
+          address and phone fields are the filing office's, which are public office details.
+
   - name: hubspot_companion
     # One `catalog.schema` var, split here, so the loader and dbt cannot be pointed at
     # different locations by setting one and not the other. The default is the production
