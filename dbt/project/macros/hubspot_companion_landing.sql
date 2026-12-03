@@ -15,12 +15,12 @@
 
 {#- The message for a missing landing relation, naming which one is absent. -#}
 {% macro companion_landing_missing_message(model_name, landing, runs) %}
-    {%- set found = [] -%}
+    {%- set missing = [] -%}
     {%- for relation in [landing, runs] -%}
         {%- if adapter.get_relation(
             relation.database, relation.schema, relation.identifier
         ) is none -%}
-            {%- do found.append(
+            {%- do missing.append(
                 relation.database
                 ~ "."
                 ~ relation.schema
@@ -33,7 +33,7 @@
         return(
             model_name
             ~ ": a companion landing table is missing from the default landing schema: "
-            ~ (found | join(", "))
+            ~ (missing | join(", "))
             ~ ". The loader writes it; a missing table means the loader has not run or cannot see the schema."
         )
     }}

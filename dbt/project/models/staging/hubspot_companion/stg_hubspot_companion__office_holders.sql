@@ -11,8 +11,9 @@
 -- in its survivor's `hs_merged_object_ids`. The second check is the guard, since
 -- a sweep that began before a merge can still return the absorbed record.
 --
--- The loader may not have run yet. A missing source relation compiles to an
--- empty, typed projection rather than failing the build.
+-- A missing landing table fails the build in prod and CI; only a dev run that
+-- overrides the
+-- landing var gets the typed empty set.
 {%- set landing = source("hubspot_companion", "companion_office_holders") -%}
 {%- set runs = source("hubspot_companion", "companion_office_holders_runs") -%}
 {%- set columns = hubspot_office_holder_columns() -%}
