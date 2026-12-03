@@ -4,7 +4,7 @@ Part of the **win-analytics-knowledge** skill. Slicing the Win population.
 
 ## Quick reference
 
-- **Business context:** the dimensions you cut Win analyses by — office level, type, state, party, Pro, ICP, viability.
+- **Business context:** the dimensions you cut Win analyses by — office level, type, state, party, Pro, ICP, viability, CaS support.
 - **Entity grain:** `users_win_candidacy` (one row per `campaign_version_id`); most dimensions are available there with no join.
 - **Standard hygiene filter:** `is_latest_version AND NOT is_demo`. ICP is a **slicing dimension, not a filter** (DATA-1935).
 
@@ -108,6 +108,30 @@ excluded by construction; they hold no activated users (see [engagement.md](enga
 that exclusion in the brief. This is the open-ended definition (any live/upcoming election,
 including future cycles); a "current-cycle only" cut would instead cap the upper bound at the
 cycle end.
+
+## CaS support (`user_journey.is_cas_supported`)
+
+"CaS-supported" means the HubSpot **company** property "CaS Onboarded" (`pa_onboarded`), agreed
+with the CaS lead 2026-12-01. It is **not** "the HubSpot owner is on the CaS team": every Pro gets
+a CaS owner, so the owner rule is much broader. Use `mart_analytics.user_journey.is_cas_supported`
+(user grain, through the contact's company); do not rebuild it from owners or from the raw blob.
+
+- **Values:** true / false where the user's HubSpot company is visible, null where it is not
+  (no contact, or the contact has no synced company). Count nulls separately, not as false.
+- **Size (prod, 2026-12-03):** 501 of 1,276 Win Pros flagged (39%); 1,039 of 60,469 non-Pro Win
+  users. Exclude staff (`not is_internal`) as always.
+- **Partly circular with activation.** The HubSpot workflow sets the flag on a CaS meeting **or** a
+  booked voter campaign, and 57% of flagged, activated Pros flipped within a day of their first
+  outreach (measured 2026-10-23). "Activation rate by CaS support" therefore overstates the CaS effect; say so, and
+  prefer outcomes measured after the flag (retention, win rate) for a CaS comparison.
+- **Current value, no date.** It can be reversed by hand, and there is no flip date in the
+  warehouse (the company snapshot stopped at 2026-11-17 with the Airbyte extract).
+- **Grain:** the flag lives on the company, so two accounts on one company share it. Count
+  distinct companies when reconciling against a CaS export.
+- **Monitoring, not uplift.** Everyone is invited to CaS; those who take the meeting are likely
+  more motivated, so a gap between groups is not the effect of CaS.
+- The journey dashboard's older "Campaign Success support" split (Win results, User lookup) still
+  uses the owner rule; it is a different, broader population.
 
 ## ICP as dimension, not filter
 
