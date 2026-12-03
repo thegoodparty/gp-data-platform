@@ -1,15 +1,8 @@
--- One row per feedback submission: the frozen Airbyte history unioned with the
--- companion snapshot,
--- companion winning on overlap. The name, columns and types stay, because two marts
--- read this model.
+-- Frozen Airbyte history unioned with the companion snapshot, companion winning.
+-- Name, columns and types stay: two marts read this model.
 --
--- The veto is per submission id across both copies, before the ranking:
--- `dsar_not_suppressed` lets a
--- null identifier pass, so a per-row filter can republish a suppressed person through
--- the copy that
--- is merely missing the identifier. It is a left anti join, since `not in` returns no
--- rows at all on
--- a single null id.
+-- The veto is per submission id across both copies. `dsar_not_suppressed` lets a null
+-- identifier pass, so a per-row filter leaks through the copy missing the identifier.
 {% set columns = hubspot_feedback_submission_columns() %}
 
 with

@@ -103,14 +103,3 @@
     } -%}
     {{ return(expressions[name]) }}
 {% endmacro %}
-
-{#- The columns the parity audit compares: the published list, plus the two the frozen table
-    carries and no model reads. -#}
-{% macro audit_columns() %}
-    {{
-        return(
-            hubspot_feedback_submission_columns()
-            + [("pmf_score", "string"), ("hs_createdate_property", "string")]
-        )
-    }}
-{% endmacro %}
