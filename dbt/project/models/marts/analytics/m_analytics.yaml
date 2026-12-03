@@ -3902,6 +3902,17 @@ models:
         description: An exact email edge would reach a live contact, from int__user_hubspot_profile.
         databricks_tags:
           open: "true"
+      - name: is_cas_supported
+        description: >
+          The CaS team supports this user, by HubSpot's "CaS Onboarded" company
+          flag. True or false where we can see the user's HubSpot company, null
+          where we cannot. It largely tracks activation, because the workflow
+          sets it on a CaS meeting or a booked voter campaign, so activation
+          rate split by it is partly circular. From int__user_hubspot_profile.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [true, false]
       - name: record_refreshed_at
         description: When this row was rebuilt.
         data_tests:
