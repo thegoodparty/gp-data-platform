@@ -155,6 +155,9 @@ Copies upstream of the filter that still hold the rows:
 - `raw.amplitude.*`, the Lakeflow Connect Amplitude export that replaced the
   Airbyte stream. Amplitude's privacy deletion API reaches it only if the connector
   re-exports the affected days.
+- `raw.ballotready.*`, the loader DAG's append-only landing that replaced Airbyte's
+  BallotReady S3 tables. Vendor civic records, filtered at staging rather than deleted, so
+  the staging filter is the control and a replay re-applies the register after it.
 - `stg_airflow_source__ballotready_person_raw` and `stg_airflow_source__ballotready_candidacy_raw`,
   incremental merges. Their filters stop new rows and the downstream `int__` views
   re-filter, but a row already merged stays until a `--full-refresh` of that model.
@@ -182,11 +185,19 @@ Entity resolution sits in the middle of the chain: matcha reads the `int__er_pre
 models and writes `er_source.*`, which the person and candidacy marts read back. Rebuild
 the marts before matcha has rerun and they carry the person from the previous clustering.
 
-1. `dbt build` the `int__er_prematch_*` models.
-2. Rerun matcha, so `er_source.*` regenerates without the person.
-3. `dbt build --full-refresh` on the affected selectors downstream, which clears
+1. Rebuild the two BallotReady S3 staging models if they have not been built since the
+   register insert. They are tables now, so their suppression filter applies when they are
+   built, not when they are read, and every `int__er_prematch_*` reads them:
+
+   ```bash
+   dbt build --select stg_airbyte_source__ballotready_s3_candidacies_v3 stg_airbyte_source__ballotready_s3_office_holders_v3
+   ```
+
+2. `dbt build` the `int__er_prematch_*` models.
+3. Rerun matcha, so `er_source.*` regenerates without the person.
+4. `dbt build --full-refresh` on the affected selectors downstream, which clears
    `mart_civics` and `mart_analytics`.
-4. Rebuild every election-api mart and confirm each one was built after the register
+5. Rebuild every election-api mart and confirm each one was built after the register
    insert. The sync copies whatever these tables hold when it runs, and
    `m_election_api__candidacy` is not always rebuilt alongside
    `m_election_api__person`; a candidacy that survives keeps the candidate page live
@@ -205,7 +216,7 @@ the marts before matcha has rerun and they carry the person from the previous cl
 
    Every `last_altered` must be later than the request's `created_at` in the register.
    Do not rely on the nightly sync until this holds.
-5. Run the `sync_election_api` DAG. It rebuilds all 13 tables and swaps set-wise, so
+6. Run the `sync_election_api` DAG. It rebuilds all 13 tables and swaps set-wise, so
    once step 4 holds, the person is removed from the serving database.
 
 ## Step 6: verify
