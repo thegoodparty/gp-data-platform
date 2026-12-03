@@ -1,30 +1,10 @@
-"""Extraction helpers for the extract_hubspot_feedback_submissions DAG.
+"""Reads HubSpot feedback survey submissions and lands one complete snapshot per run.
 
-Reads HubSpot feedback survey submissions (CRM object type `0-19`) and lands one complete snapshot per
-run in `raw.hubspot.companion_feedback_submissions`, append-only, with a completion marker in
-`companion_feedback_submissions_runs` written last.
+A full sweep every run, not a cursor: the object is small, and only a full read sees a submission
+removed in HubSpot or a response whose text changed without moving the modified date.
 
-Three decisions shape the module.
-
-**A full sweep every run, not a modified-since cursor.** `hs_lastmodifieddate` exists on this object,
-so an incremental read is possible, and it is not used: the object is small (754 submissions in the
-frozen history, a few more a day) and a full read is about 8 list pages twice a day. A full read also
-sees two things a cursor cannot, a submission removed in HubSpot and a response whose free text changed
-without moving the modified date. The Office Holder loader made the same call for related reasons.
-
-**A partial run must never shrink the live set.** Rows are append-only under one run id, and the
-completion marker is written only after every record has landed. Staging reads the newest run that has
-a marker, so a run that dies halfway leaves the previous complete snapshot in force. A marker is needed
-because the landing spans a page loop, so there is no single atomic statement to rely on.
-
-**All 24 properties land, including the ones dbt does not read yet.** A property omitted from the
-request comes back null rather than raising, so the request names every one of them and the landing has
-a fixed column per property. `pmf_score` is not read by any model today and it lands anyway: it is in
-the frozen table, and adding a column later costs a backfill.
-
-The HTTP plumbing is intentionally a copy of the office-holder loader's shape rather than a shared
-client. Factoring a shared HubSpot client out is worth doing when a third entity lands; doing it inside
-this change would make the diff about two things.
+The completion marker is written last, so a run that dies partway leaves the previous snapshot in
+force. An empty read raises rather than marking, because that is the shape a broken token takes.
 """
 
 import logging
@@ -42,17 +22,13 @@ logger = logging.getLogger("airflow.task")
 
 HUBSPOT_API_BASE = "https://api.hubapi.com"
 
-# HubSpot's object-type table: "Feedback submissions" is `0-19`. A wrong id here reads as an empty or
-# 404 response rather than a type error, which is why a test pins it.
-OBJECT_TYPE = "0-19"
+OBJECT_TYPE = "0-19"  # HubSpot's "Feedback submissions"
 
 PAGE_LIMIT = 100
 REQUEST_TIMEOUT_SECONDS = 60
 MAX_RETRIES = 5
 MAX_BACKOFF_SECONDS = 30.0
-# A full read is about 8 pages today. The cap turns a paging loop that stops advancing into a failed
-# run rather than a task that spins until its timeout.
-MAX_PAGES = 500
+MAX_PAGES = 500  # a read is ~8 pages; this fails a stuck loop instead of spinning to timeout
 
 LANDING_TABLE = "companion_feedback_submissions"
 RUNS_TABLE = "companion_feedback_submissions_runs"
@@ -101,7 +77,7 @@ LANDING_COLUMNS: tuple[tuple[str, str], ...] = (
     ("loaded_at", "TIMESTAMP"),
 )
 
-# Set server-side rather than bound, so no row value backs them.
+# Server-set, so no row value backs them.
 _SERVER_SET_COLUMNS = {"loaded_at": "current_timestamp()", "completed_at": "current_timestamp()"}
 _TIMESTAMP_COLUMNS = frozenset({"extracted_at", "started_at"})
 
@@ -112,9 +88,8 @@ RUNS_COLUMNS: tuple[tuple[str, str], ...] = (
     ("record_count", "INT"),
 )
 
-# The bound columns are the ones the server does not set. Two lists rather than one because a bound
-# parameter that the SQL never references is at best dead weight and at worst a rejected INSERT, and
-# the sibling loader keeps them apart for the same reason.
+# The bound columns are the server's own excluded: a bound parameter the SQL never names fails the
+# INSERT.
 INSERT_COLUMNS: tuple[str, ...] = tuple(
     name for name, _ in LANDING_COLUMNS if name not in _SERVER_SET_COLUMNS
 )
@@ -122,8 +97,7 @@ RUNS_INSERT_COLUMNS: tuple[str, ...] = tuple(
     name for name, _ in RUNS_COLUMNS if name not in _SERVER_SET_COLUMNS
 )
 
-# Bound-parameter ceiling, the same reason the sibling loaders chunk: it is a property of the server,
-# not of the row count.
+# The server caps combined parameter characters, not row count.
 MAX_INSERT_PARAM_CHARS = 800_000
 INSERT_BATCH_ROWS = 200
 
@@ -150,12 +124,11 @@ def _redact(message: str, secret: str | None) -> str:
 
 
 def is_retryable_status(status: int) -> bool:
-    """429 and 5xx are worth another try; a 4xx that is not 429 is not."""
     return status == 429 or 500 <= status < 600
 
 
 def retry_wait_seconds(headers: Mapping[str, str], attempt: int) -> float:
-    """Honour `Retry-After` when the server sends one, else back off exponentially."""
+    """`Retry-After` when the server sends one, else exponential backoff."""
     raw = (headers or {}).get("Retry-After")
     if raw:
         try:
@@ -174,10 +147,10 @@ def request_json(
     query: Mapping[str, Any] | None = None,
     sleep=time.sleep,
 ) -> dict[str, Any]:
-    """One HubSpot call, retrying 429 and 5xx, returning the decoded body.
+    """One HubSpot call, retrying 429, 5xx and transport errors.
 
-    `token` is stripped so a trailing newline from an Airflow Variable cannot reach the header, and it
-    is redacted out of any exception text, because task logs persist.
+    The token is stripped (a Variable can carry a trailing newline) and redacted from errors, since
+    requests embeds header values in some of its messages and task logs persist.
     """
     token = token.strip()
     if not token:
@@ -236,14 +209,8 @@ def list_submissions(
     max_pages: int = MAX_PAGES,
     sleep=time.sleep,
 ) -> Iterator[dict[str, Any]]:
-    """Every feedback submission, one page at a time, following the `after` cursor.
-
-    Yields records, so the caller never holds the whole object. A cursor that fails to advance raises
-    instead of repeating the same page: a server that keeps returning the same token would otherwise
-    spin until the task timed out, which reads as a slow run rather than a broken one.
-    """
+    """Every feedback submission, following the `after` cursor."""
     after: str | None = None
-    seen_tokens: set[str] = set()
 
     for _ in range(max_pages):
         query: dict[str, Any] = {"limit": page_limit, "properties": ",".join(PROPERTIES)}
@@ -255,22 +222,12 @@ def list_submissions(
         after = ((body.get("paging") or {}).get("next") or {}).get("after")
         if not after:
             return
-        if after in seen_tokens:
-            raise HubSpotError(f"the page cursor did not advance: it returned {after!r} twice")
-        seen_tokens.add(after)
 
     raise HubSpotError(f"the list endpoint was still paging after {max_pages} pages")
 
 
-def submission_row_values(record: Mapping[str, Any], *, run_id: str, loaded_at: str | None = None) -> tuple:
-    """One row, in `LANDING_COLUMNS` order.
-
-    A property the record omits lands as None rather than being skipped: the landing has a fixed column
-    list, so a missing key must produce a null in its column, never a narrower row.
-
-    A record with no `id` raises rather than landing the string `"None"`: HubSpot's contract always
-    sends one, and a fabricated key would be worse than a failed run.
-    """
+def submission_row_values(record: Mapping[str, Any], *, run_id: str) -> tuple:
+    """One row in bound-column order; an omitted property lands null, not a narrower row."""
     properties = record.get("properties") or {}
     values: list[Any] = [str(record["id"]), run_id]
     values.extend(properties.get(name) for name in PROPERTIES)
@@ -336,13 +293,11 @@ def landing_relation(catalog: str, schema: str, table: str) -> str:
 
 
 def ensure_landing_tables(connection, catalog: str, schema: str) -> None:
-    """Create both tables if absent, creating the schema only when it is missing.
+    """Create both tables if absent, and the schema only when it is missing.
 
-    The schema check is a query rather than `CREATE SCHEMA IF NOT EXISTS` because the loader's
-    principal holds `CREATE_SCHEMA` on no catalog it writes: `raw.hubspot` belongs to
-    `hubspot_ingestor` and exists before the loader ever runs. Unity Catalog needs `CREATE_SCHEMA` on
-    the catalog for the statement even when the schema exists, so issuing it would fail the run rather
-    than no-op. A dev deployment still creates its own schema this way, and then owns it.
+    A query rather than `CREATE SCHEMA IF NOT EXISTS`: the loader holds `CREATE_SCHEMA` on no catalog,
+    and Unity Catalog needs it even when the schema exists, so the statement would fail rather than
+    no-op.
     """
     with closing(connection.cursor()) as cursor:
         execute_with_retry(
@@ -363,7 +318,7 @@ def ensure_landing_tables(connection, catalog: str, schema: str) -> None:
 
 
 def insert_landing_rows(connection, catalog: str, schema: str, rows: Sequence[tuple]) -> None:
-    """Append one run's snapshot. Always an INSERT: staging reads the newest complete run."""
+    """Append one run's snapshot."""
     _insert(
         connection,
         landing_relation(catalog, schema, LANDING_TABLE),
@@ -377,11 +332,8 @@ def insert_landing_rows(connection, catalog: str, schema: str, rows: Sequence[tu
 def write_completion_marker(
     connection, catalog: str, schema: str, run_id: str, started_at: str, record_count: int
 ) -> None:
-    """Write the run's completion marker. Must be the run's last write.
-
-    Staging reads only runs that have one, so a run that dies before this leaves the previous complete
-    snapshot in force and a partial sweep can never shrink the live set.
-    """
+    """The run's completion marker. Must be the run's last write, or a partial sweep shrinks the
+    live set."""
     _insert(
         connection,
         landing_relation(catalog, schema, RUNS_TABLE),
@@ -401,11 +353,7 @@ def extract_feedback_submissions(
 ) -> dict[str, Any]:
     """Sweep the object and land one complete snapshot, marker last.
 
-    `records` is injectable so a test can drive the landing without a session; production always reads
-    through `list_submissions`.
-
-    A sweep that returns nothing raises rather than writing a marker: a marker over zero records would
-    publish an empty live set, and an empty read is the shape a broken token or a missing scope takes.
+    `records` is injectable so a test can drive the landing without a session.
     """
     started_at = datetime.now(UTC).isoformat()
 

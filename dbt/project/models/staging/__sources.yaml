@@ -2032,7 +2032,9 @@ sources:
           - name: hs_response_group
             description: HubSpot's response grouping for the submission.
           - name: hs_submission_url
-            description: A link to the submission in HubSpot.
+            description: >
+              A link to the submission in HubSpot. Most rows carry a query string, which is
+              consistent with a per-response token.
           - name: hs_contact_id
             description: >
               The associated HubSpot contact id. Empty rather than null when a web survey

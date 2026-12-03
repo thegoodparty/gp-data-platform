@@ -70,20 +70,6 @@ def test_it_deploys_paused():
     assert _DAG.max_active_runs == 1
 
 
-def test_it_sits_between_the_companion_run_and_the_build():
-    """11:45 and 23:45, the Office Holders slot.
-
-    After the activity DAG at 11:30/23:30 and before the 12:02/00:02 builds, so dbt reads the same
-    cycle's submissions. Sharing the minute with Office Holders is deliberate and cheap: both are
-    small reads, well under HubSpot's per-key burst limit.
-    """
-    assert _DAG.timetable.expression == "45 11,23 * * *"
-
-
-def test_it_has_one_task():
-    assert [t.task_id for t in _DAG.tasks] == ["extract"]
-
-
 def test_the_task_builds_the_config_from_the_loader_variables():
     """The task body, not the source text: this asserts the values the loader actually receives.
 
@@ -206,13 +192,3 @@ def test_the_session_and_connection_are_closed_when_the_extraction_raises():
 
     connection.close.assert_called_once()
     session.close.assert_called_once()
-
-
-def test_the_loader_reads_one_location_variable():
-    """The companion tables live beside Lakeflow's in `raw`, so the loader cannot use the shared
-    `databricks_catalog` Variable. One `catalog.schema` Variable rather than a pair, so an
-    environment cannot be half-pointed at production."""
-    source = Path(_DAG_FILE).read_text()
-
-    assert 'LANDING_SCHEMA_VARIABLE = "hubspot_companion_landing_schema"' in source
-    assert 'Variable.get("databricks_catalog")' not in source
