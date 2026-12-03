@@ -83,7 +83,7 @@ def in_scope(database: str, schema: str) -> bool:
         sensitive_tag_scope=scope,
         sensitive_tag_scope_catalogs=whole_catalogs,
     )
-    assert answer in (True, False), f"is_sensitive_tag_in_scope returned {answer!r}"
+    assert isinstance(answer, bool), f"is_sensitive_tag_in_scope returned {answer!r}"
     return answer
 
 
