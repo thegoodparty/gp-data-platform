@@ -295,6 +295,21 @@ models:
               arguments:
                 min_value: "'1900-01-01'"
                 max_value: "'2025-12-31'"
+
+      # What the matcher wrote about the candidates it weighed. The archive is
+      # the only producer of these two columns, so the tags go here rather than
+      # on the mart that also carries the 2026+ null-filled copies.
+      - name: match_reasoning
+        description: >
+          LLM free text explaining why the DDHQ match was or was not made.
+        databricks_tags:
+          sensitive: confidential
+
+      - name: match_top_candidates
+        description: Candidate names the LLM matcher weighed before deciding.
+        databricks_tags:
+          sensitive: confidential
+
       - name: created_at
         description: Timestamp when the record was created
         data_tests:
@@ -439,6 +454,10 @@ models:
         description: Deterministic linkage key (first_name__last_name__state__office_type__city)
         data_tests:
           - not_null
+        # Holds the candidate's name and city in a slug. Masked to match the
+        # TechSpeed code on candidacy_stage and people, which already carry it.
+        databricks_tags:
+          sensitive: confidential
 
       - name: candidate_id_source
         description: Source system identifier
@@ -1127,6 +1146,13 @@ models:
           - not_null
           - is_state_abbreviation
 
+      # The model null-fills this column, but the DDHQ candidate grain is where
+      # a birth date would first appear, so declare it here before it does.
+      - name: birth_date
+        description: Date of birth, null-filled on this source today.
+        databricks_tags:
+          sensitive: confidential
+
       - name: created_at
         data_tests:
           - not_null
@@ -1629,6 +1655,18 @@ models:
 
       - name: central_phone
         description: Phone number from a BallotReady contact with type = central
+
+      # The official's own mailing street lines, not an office address. Masked
+      # for the same reason elected_official_terms declares line 1 by hand.
+      - name: mailing_address_line_1
+        description: Mailing address line 1 (BallotReady)
+        databricks_tags:
+          sensitive: confidential
+
+      - name: mailing_address_line_2
+        description: Mailing address line 2 (BallotReady)
+        databricks_tags:
+          sensitive: confidential
 
       - name: candidate_id_source
         description: Source system identifier
@@ -2935,6 +2973,18 @@ models:
               arguments:
                 values: "{{ get_us_states_list(include_DC=true, include_US=true, include_territories=true) }}"
 
+      # Both null-filled by the model today; declared at the grain where a
+      # value would first arrive from the product, so the mart inherits it.
+      - name: birth_date
+        description: Date of birth, null-filled on this source today.
+        databricks_tags:
+          sensitive: confidential
+
+      - name: street_address
+        description: Street address line, null-filled on this source today.
+        databricks_tags:
+          sensitive: confidential
+
       - name: created_at
         data_tests:
           - not_null
@@ -3489,6 +3539,15 @@ models:
         description: >
           BR-anchored canonical for election grain. NULL for non-BR cluster
           rows — same rationale as canonical_gp_election_stage_id above.
+
+      # Carries the TechSpeed name slug, so it is masked like the code it is
+      # stripped from. The crosswalk is the only producer of this column.
+      - name: ts_source_candidate_id
+        description: >
+          TechSpeed's source candidate id with the stage suffix stripped; the
+          crosswalk's TechSpeed key.
+        databricks_tags:
+          sensitive: confidential
 
     tests:
       - dbt_utils.unique_combination_of_columns:

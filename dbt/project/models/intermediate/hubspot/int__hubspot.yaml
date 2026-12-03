@@ -64,6 +64,15 @@ models:
                   - null_disposition
               config:
                 severity: warn
+
+      # Call titles hold what a rep typed about the call: names, phone numbers
+      # and outcomes. Declared on the model that produces the column; the
+      # mart over it is a select star.
+      - name: hs_call_title
+        description: Call title/subject, typed by the rep who logged the call.
+        databricks_tags:
+          sensitive: confidential
+
     data_tests:
       - dbt_utils.expression_is_true:
           arguments:
