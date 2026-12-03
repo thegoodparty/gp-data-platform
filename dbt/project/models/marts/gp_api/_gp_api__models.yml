@@ -15,17 +15,22 @@ models:
       percentiles, higher meaning more aligned with the stance the name
       describes, null where the model did not score the voter. gp-api reads them
       as aggregates only (a district's average, or the share of voters above a
-      threshold), never as a per-person fact about a constituent. Holds the full
-      L2 record, including PII, so read access is limited to mart_gp_api_readers.
+      threshold), never as a per-person fact about a constituent. Includes PII;
+      read access is limited to mart_gp_api_readers.
+
+      The serving projection supports CRM contacts and filters, exports, and
+      district aggregates. The separate Serve and Win agent marts retain the
+      broader L2 history under their own column policies. See
+      seeds/l2_column_classification.csv for the vendor field definitions.
     columns:
       - name: id
-        description: Unique identifier for a voter
+        description: GoodParty voter ID derived from a salted hash of LALVOTERID.
         data_type: uuid
         tests:
           - not_null
           - unique
       - name: LALVOTERID
-        description: Unique identifier for a voter
+        description: L2 voter ID used for score joins and the consumer-only anti-join.
         data_type: varchar
         tests:
           - not_null
@@ -38,6 +43,182 @@ models:
           - accepted_values:
               arguments:
                 values: "{{ get_us_states_list(include_DC=true, include_US=true) }}"
+      - name: AbsenteeTypes_Description
+        description: >-
+          L2 absentee-voter classification (such as Military or Permanent U.S.), not
+          evidence that a ballot was cast.
+      - name: Active
+        description: >-
+          L2 registration status as text: 'A' for active or 'I' for inactive.
+          Active-voter aggregates filter on 'A'.
+      - name: Age
+        description: L2 age (current year minus birth year), stored as text.
+      - name: Age_Int
+        description: L2 age cast to an integer for filters and averages; null if it cannot be cast.
+      - name: FirstName
+        description: Voter first name as reported by the state.
+      - name: MiddleName
+        description: Voter middle name or initial as reported by the state.
+      - name: LastName
+        description: Voter last name as reported by the state.
+      - name: NameSuffix
+        description: Name suffix as reported by the state, such as Jr. or Sr.
+      - name: Residence_Addresses_AddressLine
+        description: >-
+          L2 standardized residence street line, including directions; used to key
+          door-knocking households.
+      - name: Residence_Addresses_City
+        description: City of the L2 residence address.
+      - name: Residence_Addresses_State
+        description: Two-letter postal code of the L2 residence address; also used to scope agent aggregates.
+      - name: Residence_Addresses_Zip
+        description: Five-digit residence ZIP code as text.
+      - name: Residence_Addresses_ZipPlus4
+        description: Four-digit residence ZIP+4 extension as text.
+      - name: Residence_Addresses_ApartmentNum
+        description: Residence unit number; distinguishes doors that share a street address.
+      - name: Residence_Addresses_ApartmentType
+        description: Residence unit designation, such as Apt or Unit.
+      - name: Residence_Addresses_StreetName
+        description: Residence street name without house number, directions, or street suffix.
+      - name: Residence_Addresses_Designator
+        description: Residence street suffix, such as ST or AVE.
+      - name: Residence_Addresses_HouseNumber
+        description: Residence house number.
+      - name: Residence_Addresses_PrefixDirection
+        description: Direction before the residence street name, such as N or SW.
+      - name: Residence_Addresses_SuffixDirection
+        description: Direction after the residence street name, such as N or SW.
+      - name: Residence_Addresses_ExtraAddressLine
+        description: Additional residence address line from L2.
+      - name: Residence_Addresses_Latitude
+        description: L2 latitude of the residence; cast to a number for H3 density and tract centroids.
+      - name: Residence_Addresses_Longitude
+        description: L2 longitude of the residence; cast to a number for H3 density and tract centroids.
+      - name: Residence_Addresses_LatLongAccuracy
+        description: >-
+          Geocoding accuracy code for the residence coordinates; see L2's
+          LatLongAccuracy Codes dictionary.
+      - name: Mailing_Addresses_AddressLine
+        description: L2 standardized mailing street line.
+      - name: Mailing_Addresses_City
+        description: City of the L2 mailing address.
+      - name: Mailing_Addresses_State
+        description: Two-letter postal code of the L2 mailing address.
+      - name: Mailing_Addresses_Zip
+        description: Five-digit mailing ZIP code as text.
+      - name: Mailing_Addresses_ZipPlus4
+        description: Four-digit mailing ZIP+4 extension as text.
+      - name: Mailing_Addresses_HouseNumber
+        description: Mailing house number.
+      - name: Mailing_Addresses_StreetName
+        description: Mailing street name without house number, directions, or street suffix.
+      - name: Mailing_Addresses_Designator
+        description: Mailing street suffix, such as ST or AVE.
+      - name: Mailing_Addresses_PrefixDirection
+        description: Direction before the mailing street name, such as N or SW.
+      - name: Mailing_Addresses_SuffixDirection
+        description: Direction after the mailing street name, such as N or SW.
+      - name: Mailing_Addresses_ApartmentNum
+        description: Mailing unit number.
+      - name: Mailing_Addresses_ApartmentType
+        description: Mailing unit designation, such as Apt or Unit.
+      - name: Mailing_Addresses_ExtraAddressLine
+        description: Additional mailing address line from L2.
+      - name: Mailing_Addresses_DPBC
+        description: Two-digit delivery point within the mailing ZIP+4; exported as Mailing Bar Code.
+      - name: Mailing_Addresses_CheckDigit
+        description: Delivery point check digit for the mailing ZIP+4 and DPBC; exported as Mailing Verifier.
+      - name: Mailing_Families_FamilyID
+        description: >-
+          L2 identifier shared by members of the same mailing household, not the
+          door-knocking household key.
+      - name: VoterTelephones_CellPhoneFormatted
+        description: L2 formatted cell phone number, null when unavailable.
+      - name: VoterTelephones_CellConfidenceCode
+        description: L2 confidence code for the cell phone number; 1 is highest confidence.
+      - name: VoterTelephones_LandlineFormatted
+        description: L2 formatted landline number, null when unavailable.
+      - name: VoterTelephones_LandlineConfidenceCode
+        description: L2 confidence code for the landline number; 1 is highest confidence.
+      - name: Gender
+        description: L2 gender label, 'M' or 'F' where reported; blanks are normalized to null.
+      - name: Parties_Description
+        description: >-
+          L2 party label from registration or, where unavailable, primary-ballot
+          evidence or modeling. See gp-api peopleDb/partySource.ts for state-specific
+          sources.
+      - name: Residence_HHParties_Description
+        description: >-
+          L2 household party label based on voters at the same residence, not the
+          individual voter’s party.
+      - name: VoterParties_Change_Changed_Party
+        description: >-
+          L2 recency bucket for a recorded change between Democratic and Republican
+          affiliation; not populated where party is modeled.
+      - name: StateVoterID
+        description: Voter registration identifier assigned by the state.
+      - name: CalculatedRegDate
+        description: >-
+          L2 calculated registration date; normally the official date, or 30 days
+          before the earliest recorded vote where that field is used for record
+          updates.
+      - name: PlaceOfBirth
+        description: Unstandardized birthplace text as reported by some states.
+      - name: Business_Owner
+        description: >-
+          L2 consumer indication that someone in the household self-reported as a
+          business owner; missing is unknown, not No.
+      - name: Education_Of_Person
+        description: L2 modeled education-level label, such as Completed College Likely.
+      - name: Estimated_Income_Amount
+        description: L2 estimated household income label, not reported individual earnings.
+      - name: Estimated_Income_Amount_Int
+        description: >-
+          Numeric value parsed from the L2 household income label for filters, packs,
+          and district averages.
+      - name: EthnicGroups_EthnicGroup1Desc
+        description: L2 broad ethnicity grouping; the district composition query maps it to census categories.
+      - name: Ethnic_Description
+        description: >-
+          L2 detailed ethnicity label, distinct from the broader
+          EthnicGroups_EthnicGroup1Desc grouping.
+      - name: Homeowner_Probability_Model
+        description: >-
+          L2 homeowner classification based on property records and modeling, such as
+          Home Owner, Probable Home Owner, or Renter.
+      - name: Language_Code
+        description: >-
+          Language name estimated by L2 from the voter’s name and geography, not a
+          code or self-report.
+      - name: Marital_Status
+        description: L2 marital-status label; may be inferred rather than reported.
+      - name: Presence_Of_Children
+        description: L2 indication of children under 18 in the household, 'Y' or 'N' when available.
+      - name: Veteran_Status
+        description: L2 veteran indicator, Yes when present; missing is unknown, not No.
+      - name: County
+        description: >-
+          L2 residence county label; together with Precinct identifies the voting
+          precinct for door-knocking.
+      - name: Precinct
+        description: L2 voting precinct label within the residence county.
+      - name: FIPS
+        description: Federal county code supplied by L2 for the residence county.
+      - name: SequenceOddEven
+        description: L2 precinct street sequence by house number, odd side then even side; not a walking route.
+      - name: SequenceZigZag
+        description: >-
+          L2 precinct street sequence by ascending house number across both sides;
+          not a walking route.
+      - name: US_Congressional_District
+        description: L2 US congressional district for the residence, scoped by State.
+      - name: State_House_District
+        description: L2 state house district for the residence, scoped by State.
+      - name: State_Senate_District
+        description: L2 state senate district for the residence, scoped by State.
+      - name: State_Legislative_District
+        description: L2 state legislative district for the residence, scoped by State.
       - name: Voter_Status
         description: >
           Turnout-propensity bucket for the 2026 General, derived from the
@@ -66,6 +247,46 @@ models:
                 max_value: 1
               config:
                 where: "Voter_Turnout_Probability is not null"
+      - name: AnyElection_2021
+        description: True when L2 records participation in any election in 2021.
+      - name: AnyElection_2023
+        description: True when L2 records participation in any election in 2023.
+      - name: AnyElection_2025
+        description: True when L2 records participation in any election in 2025.
+      - name: General_2020
+        description: True when L2 records participation in the general election in 2020.
+      - name: General_2022
+        description: True when L2 records participation in the general election in 2022.
+      - name: General_2024
+        description: True when L2 records participation in the general election in 2024.
+      - name: General_2026
+        description: True when L2 records participation in the general election in 2026.
+      - name: Primary_2020
+        description: True when L2 records participation in the primary election in 2020.
+      - name: Primary_2022
+        description: True when L2 records participation in the primary election in 2022.
+      - name: Primary_2024
+        description: True when L2 records participation in the primary election in 2024.
+      - name: Primary_2026
+        description: True when L2 records participation in the primary election in 2026.
+      - name: PresidentialPrimary_2020
+        description: True when L2 records participation in the presidential primary in 2020.
+      - name: PresidentialPrimary_2024
+        description: True when L2 records participation in the presidential primary in 2024.
+      - name: VotingPerformanceEvenYearGeneral
+        description: >-
+          L2 percentage of even-year general elections voted in, stored as integer
+          text on a 0–100 scale.
+      - name: VotingPerformanceEvenYearGeneralAndPrimary
+        description: >-
+          L2 percentage of even-year general and primary elections voted in, stored
+          as integer text on a 0–100 scale.
+      - name: VotingPerformanceEvenYearPrimary
+        description: >-
+          L2 percentage of even-year primary elections voted in, stored as integer
+          text on a 0–100 scale.
+      - name: VotingPerformanceMinorElection
+        description: L2 percentage of minor elections voted in, stored as integer text on a 0–100 scale.
       - name: Early_Vote_Status
         description: >
           Likelihood of voting before Election Day, early in person or by
@@ -237,6 +458,13 @@ models:
                   - Conservative
                   - Liberal
                   - Moderate
+
+      - name: hf_most_important_policy_item
+        description: Haystaq’s modeled most important policy issue label, not a self-reported issue.
+      - name: created_at
+        description: Timestamp of the L2 voter-file load; not first seen.
+      - name: updated_at
+        description: Timestamp of the L2 voter-file load; equal to created_at.
 
   - name: gp_api_commercial_people
     description: >
@@ -472,6 +700,32 @@ models:
       rows: they come from the voter file and the commercial file carries none. A
       score of 0 is a scored voter at the bottom of the state, not a missing one.
     columns:
+      - name: FirstName
+        description: First name from the voter or commercial record.
+      - name: LastName
+        description: Last name from the voter or commercial record.
+      - name: Age
+        description: Age in years stored as text; inferred for commercial-only rows and null when unknown.
+      - name: Gender
+        description: Gender label reported by the source, such as M or F; null when unavailable.
+      - name: Residence_Addresses_AddressLine
+        description: Residence street address including house number and street name.
+      - name: Residence_Addresses_City
+        description: City of the residence address.
+      - name: Residence_Addresses_State
+        description: Two-letter postal code of the residence address.
+      - name: Residence_Addresses_Zip
+        description: Five-digit residence ZIP code stored as text to preserve leading zeros.
+      - name: VoterTelephones_CellPhoneFormatted
+        description: Formatted mobile phone number; null when unavailable.
+      - name: VoterTelephones_LandlineFormatted
+        description: Formatted landline phone number; null when unavailable.
+      - name: Education_Of_Person
+        description: L2's modeled education label, not a verified credential.
+      - name: Language_Code
+        description: L2's inferred language label; null when unavailable.
+      - name: Veteran_Status
+        description: Source indication of veteran status. A missing value does not mean the person is not a veteran.
       - name: Registered_Voter
         description: True when the row comes from the voter file.
       - name: District_Source
