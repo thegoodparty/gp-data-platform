@@ -51,38 +51,9 @@
         )
 
     select
-        -- The companion expression for each shared (name, type) pair: the landing's
-        -- flat columns,
-        -- renamed to the published names the two marts already read.
-        {%- for name, column_type in columns %}
-            {%- set companion_expressions = {
-                "submission_id": "record_id",
-                "hs_survey_id": "hs_survey_id",
-                "survey_name": "hs_survey_name",
-                "survey_type": "hs_survey_type",
-                "survey_channel": "hs_survey_channel",
-                "submitted_at": "try_cast(hs_submission_timestamp as timestamp)",
-                "response_group": "hs_response_group",
-                "response_content": "hs_content",
-                "submission_url": "hs_submission_url",
-                "hs_contact_id": "hs_contact_id",
-                "contact_email": "hs_contact_email_rollup",
-                "contact_first_name": "hs_contact_firstname",
-                "contact_last_name": "hs_contact_lastname",
-                "pmf_response": "pmf_survey_4_options",
-                "pmf_additional_feedback": "pmf_additional_feedback",
-                "satisfaction_rating": "user_satisfaction_rating",
-                "satisfaction_stars": "try_cast(user_satisfaction_stars as int)",
-                "survey_additional_notes": "survey_additional_notes",
-                "user_research_opt_in": "user_research_opt_in",
-                "win_user_research_opt_in": "win_user_research_opt_in",
-                "feature_request": "feature_request",
-                "created_at": "try_cast(hs_created_at as timestamp)",
-                "updated_at": "try_cast(hs_updated_at as timestamp)",
-                "_airbyte_extracted_at": "extracted_at",
-            } -%}
-            {{ companion_expressions[name] }} as {{ name }}{{ "," if not loop.last }}
-        {%- endfor %}
+        {% for name, _t in columns %}
+            {{ _companion_expression(name) }} as {{ name }}{{ "," if not loop.last }}
+        {% endfor %}
     from snapshot
 {% else %}
     select

@@ -29,48 +29,19 @@ with
     -- The frozen window: everything created before Airbyte stopped, 2026-11-17.
     frozen_airbyte as (
         select
-            id as submission_id,
-            properties:hs_survey_id::string as hs_survey_id,
-            properties:hs_survey_name::string as survey_name,
-            properties:hs_survey_type::string as survey_type,
-            properties:hs_survey_channel::string as survey_channel,
-            properties:hs_response_group::string as response_group,
-            properties:hs_content::string as response_content,
-            properties:hs_submission_url::string as submission_url,
-            properties:hs_contact_id::string as hs_contact_id,
-            properties:hs_contact_email_rollup::string as contact_email,
-            properties:hs_contact_firstname::string as contact_first_name,
-            properties:hs_contact_lastname::string as contact_last_name,
-            properties:pmf_survey_4_options::string as pmf_response,
-            properties:user_satisfaction_stars::string as satisfaction_stars,
-            properties:hs_createdate::string as unused_createdate,
-            properties:pmf_score::string as pmf_score,
-            cast(createdat as timestamp) as created_at,
-            cast(updatedat as timestamp) as updated_at
+            {%- for name, _t in audit_columns() %}
+                {{ _airbyte_expression(name) }} as {{ name }}{{ "," if not loop.last }}
+            {%- endfor %}
         from {{ source("airbyte_source", "hubspot_api_feedback_submissions") }}
         where cast(createdat as timestamp) < timestamp '2026-11-17'
     ),
 
     companion as (
         select
-            record_id as submission_id,
-            hs_survey_id,
-            hs_survey_name as survey_name,
-            hs_survey_type as survey_type,
-            hs_survey_channel as survey_channel,
-            hs_response_group as response_group,
-            hs_content as response_content,
-            hs_submission_url as submission_url,
-            hs_contact_id,
-            hs_contact_email_rollup as contact_email,
-            hs_contact_firstname as contact_first_name,
-            hs_contact_lastname as contact_last_name,
-            pmf_survey_4_options as pmf_response,
-            user_satisfaction_stars as satisfaction_stars,
-            hs_createdate as unused_createdate,
-            pmf_score,
-            try_cast(hs_created_at as timestamp) as created_at,
-            try_cast(hs_updated_at as timestamp) as updated_at
+            {%- for name, _t in audit_columns() %}
+                {{ _companion_expression(name) }}
+                as {{ name }}{{ "," if not loop.last }}
+            {%- endfor %}
         from companion_all
     ),
 
@@ -78,11 +49,9 @@ with
         select
             a.submission_id as airbyte_id,
             c.submission_id as companion_id,
-            {%- for name, _t in columns if name != "submission_id" %}
+            {%- for name, _t in audit_columns() %}
                 a.{{ name }} as a_{{ name }}, c.{{ name }} as c_{{ name }},
             {%- endfor %}
-            a.unused_createdate as a_unused_createdate,
-            c.unused_createdate as c_unused_createdate,
             a.pmf_score as a_pmf_score,
             c.pmf_score as c_pmf_score
         from frozen_airbyte a
