@@ -1,0 +1,19 @@
+version: 2
+
+models:
+  - name: int__election_api_position_current
+    description: >
+      The positions BallotReady publishes today, in the election-api Position
+      shape. m_election_api__position adds retired positions that gp-api still
+      references; the office picker reads only this set.
+    columns:
+      - name: id
+        description: "UUID of the position"
+        tests:
+          - not_null
+          - unique
+      - name: br_database_id
+        description: "Database ID of the `position` from BallotReady"
+        tests:
+          - not_null
+          - unique

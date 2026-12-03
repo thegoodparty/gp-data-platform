@@ -1,0 +1,6 @@
+snapshots:
+  - name: snapshot__int__election_api_position_current
+    description: >
+      Per-run history of the published positions. A row closed by a hard
+      delete is a position BallotReady retired; m_election_api__position keeps
+      serving its last version while a gp-api organization references it.

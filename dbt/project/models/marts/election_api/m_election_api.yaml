@@ -216,7 +216,11 @@ models:
           - unique
 
   - name: m_election_api__position
-    description: "Mart model that serves the Election API"
+    description: >
+      Mart model that serves the Election API. The positions BallotReady
+      publishes today, plus the last published row of each retired position
+      that a gp-api organization still references, so the nightly swap does
+      not delete a row gp-api points at.
     columns:
       - name: id
         description: "UUID of the position"
