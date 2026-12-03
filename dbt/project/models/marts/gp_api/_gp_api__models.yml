@@ -700,6 +700,32 @@ models:
       rows: they come from the voter file and the commercial file carries none. A
       score of 0 is a scored voter at the bottom of the state, not a missing one.
     columns:
+      - name: FirstName
+        description: First name from the voter or commercial record.
+      - name: LastName
+        description: Last name from the voter or commercial record.
+      - name: Age
+        description: Age in years stored as text; inferred for commercial-only rows and null when unknown.
+      - name: Gender
+        description: Gender label reported by the source, such as M or F; null when unavailable.
+      - name: Residence_Addresses_AddressLine
+        description: Residence street address including house number and street name.
+      - name: Residence_Addresses_City
+        description: City of the residence address.
+      - name: Residence_Addresses_State
+        description: Two-letter postal code of the residence address.
+      - name: Residence_Addresses_Zip
+        description: Five-digit residence ZIP code stored as text to preserve leading zeros.
+      - name: VoterTelephones_CellPhoneFormatted
+        description: Formatted mobile phone number; null when unavailable.
+      - name: VoterTelephones_LandlineFormatted
+        description: Formatted landline phone number; null when unavailable.
+      - name: Education_Of_Person
+        description: L2's modeled education label, not a verified credential.
+      - name: Language_Code
+        description: L2's inferred language label; null when unavailable.
+      - name: Veteran_Status
+        description: Source indication of veteran status. A missing value does not mean the person is not a veteran.
       - name: Registered_Voter
         description: True when the row comes from the voter file.
       - name: District_Source
