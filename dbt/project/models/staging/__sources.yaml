@@ -2010,10 +2010,9 @@ sources:
           happens in one place. `hs_created_at` and `hs_updated_at` carry the object's
           top-level `createdAt`/`updatedAt`, which are not properties.
 
-          Declarations here are deliberately absent on this first pass: the tag hook
-          raises on a declared column missing from prod and applies nothing, so the
-          sensitive columns are declared in a follow-up once a run has created the
-          table.
+          The sensitive columns are declared here because the loader's first production
+          run created the table; the hook raises on a declared column missing from prod,
+          so the declarations cannot precede a run.
         columns:
           - name: record_id
             description: The HubSpot submission id.
