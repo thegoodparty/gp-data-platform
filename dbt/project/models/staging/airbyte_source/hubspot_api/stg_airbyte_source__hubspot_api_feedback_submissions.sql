@@ -1,34 +1,15 @@
--- One row per HubSpot feedback survey submission: the frozen Airbyte history unioned
--- with the
--- companion loader's snapshot, companion winning on overlap.
+-- One row per feedback submission: the frozen Airbyte history unioned with the
+-- companion snapshot,
+-- companion winning on overlap. The name, columns and types stay, because two marts
+-- read this model.
 --
--- The model keeps its name, its columns and its types, because `pmf_survey_responses`
--- and
--- `win_user_satisfaction_responses` read it by name and nothing else reads those two.
--- Renaming it
--- would ripple into both marts and the DSAR macros for no gain.
---
--- **The DSAR veto is per submission id, across both copies, before the ranking.**
--- `dsar_not_suppressed`
--- lets a null identifier pass, which is correct for one table and wrong here: a
--- submission whose
--- companion copy has a blank email while its Airbyte copy matches the register would
--- be republished,
--- and filtering each branch separately has the same hole from the other side. So the
--- macros are
--- applied per id over the union, which changes the question from "is this row
--- suppressed" to "is any
--- copy of this submission suppressed".
---
--- The veto is a left anti join, never `not in`: a `not in` subquery that yields one
--- null returns no
--- rows at all, which would empty the model silently.
---
--- A submission deleted in HubSpot disappears from the companion snapshot but survives
--- here for as
--- long as the frozen table does. A post-Airbyte submission that HubSpot later stops
--- returning has no
--- frozen copy and disappears; that is a recorded behaviour change, not an oversight.
+-- The veto is per submission id across both copies, before the ranking:
+-- `dsar_not_suppressed` lets a
+-- null identifier pass, so a per-row filter can republish a suppressed person through
+-- the copy that
+-- is merely missing the identifier. It is a left anti join, since `not in` returns no
+-- rows at all on
+-- a single null id.
 {%- set columns = hubspot_feedback_submission_columns() -%}
 
 with
@@ -80,7 +61,7 @@ with
         from airbyte_history
     ),
 
-    -- Per id, not per row: one suppressed copy suppresses the submission.
+    -- One suppressed copy suppresses the submission.
     vetoed as (
         select submission_id
         from unioned
@@ -104,7 +85,7 @@ with
             = 1
     )
 
--- The published columns explicitly, so `_rank` never escapes.
+-- Named explicitly so `_rank` never escapes.
 select
     {%- for name, _column_type in columns %}
         {{ name }}{{ "," if not loop.last }}

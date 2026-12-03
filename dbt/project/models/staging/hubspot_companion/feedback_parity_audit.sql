@@ -1,29 +1,15 @@
 {{ config(materialized="table", tags=["temporary-parity-audit"]) }}
 
--- TEMPORARY. Aggregates only, and it is dropped before PR 2 is marked ready.
+-- TEMPORARY, and dropped before the cutover PR is marked ready. Aggregates only: no
+-- id, no response
+-- text, no email reaches it, which is why it can sit in a CI schema for the length of
+-- a PR.
 --
--- The parity check has nowhere else to run. The companion projection is ephemeral, so
--- it is not a
--- relation anyone can query, and the two raw inputs are readable only by the dbt
--- build. So this model
--- computes every number the cutover check needs as an aggregate and nothing else: no
--- submission id,
--- no response text, no email reaches it. That is what makes it safe to leave in a CI
--- schema for the
--- length of a PR.
---
--- `completed_runs` is the precondition. Zero means the loader has not landed a
--- snapshot, and every
--- other number here is meaningless; the reviewer reads that column first rather than
--- trusting that a
--- green build means the comparison happened.
---
--- Stage 1 compares the two **pre-union** inputs, not the merged output: comparing the
--- merged result
--- against Airbyte would count a missing companion row as agreement whenever Airbyte
--- supplies it,
--- which is the difference between "the union is consistent" and "the loader fetched
--- everything".
+-- `completed_runs` is the precondition, read first: zero means the loader has landed
+-- nothing and every
+-- other number here is meaningless. The comparison is the two pre-union inputs,
+-- because comparing the
+-- merged output against Airbyte would count a missing companion row as agreement.
 {%- set landing = source("hubspot_companion", "companion_feedback_submissions") -%}
 {%- set runs = source("hubspot_companion", "companion_feedback_submissions_runs") -%}
 {%- set columns = hubspot_feedback_submission_columns() -%}

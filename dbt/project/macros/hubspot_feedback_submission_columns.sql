@@ -1,15 +1,9 @@
 {#-
-    The published column list of the feedback submissions compatibility model, as (name, type)
-    pairs.
+    The published (name, type) pairs of the compatibility model.
 
-    Name and type only, deliberately. The two inputs do not have the same shape: the frozen Airbyte
-    table carries one `properties` JSON column, and the companion landing carries flat columns named
-    by HubSpot's own property keys. So a single (name, type, expression) list cannot drive both, and
-    an earlier draft of this cutover pretended it could. Each branch supplies its own expression
-    against this shared list, which is what keeps the published names and types identical while
-    letting the two branches read their own sources honestly.
-
-    The list drives the model's final projection and its typed-empty branch, so the two cannot drift.
+    Name and type only: the two inputs do not share a shape (Airbyte carries one `properties` JSON
+    column, the landing carries flat columns), so each branch supplies its own expression. One
+    (name, type, expression) list cannot drive both.
 -#}
 {% macro hubspot_feedback_submission_columns() %}
     {%- set columns = [

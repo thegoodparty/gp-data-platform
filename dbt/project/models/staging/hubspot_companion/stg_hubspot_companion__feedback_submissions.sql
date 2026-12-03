@@ -1,27 +1,12 @@
 {{ config(materialized="ephemeral") }}
 
--- One row per HubSpot feedback submission in the newest complete loader run.
---
--- **Ephemeral on purpose.** This projects both copies of a submission before the
--- per-id veto is
--- applied, because the veto has to see both to decide. Materialized as a view it
--- would be a
--- queryable relation holding rows the veto exists to hide, so it is compiled into the
--- compatibility
--- model instead and never exists on its own.
---
--- Reads only the newest run carrying a completion marker, so a run that died partway
+-- One row per submission from the newest complete run, so a run that died partway
 -- leaves the
--- previous complete snapshot in force. The run id is per task attempt, so a retry is
--- its own run;
--- the row_number covers the remaining case, an INSERT the server applied before
--- answering a 5xx.
+-- previous snapshot in force.
 --
--- A missing landing relation compiles to an empty, typed projection rather than
--- failing the build,
--- so the model is mergeable before the loader has ever run. PR 2's parity check is
--- what turns that
--- into a number a reader has to look at.
+-- Ephemeral on purpose: this projects both copies of a submission before the per-id
+-- veto, so a view
+-- of it would expose the rows the veto hides.
 {%- set landing = source("hubspot_companion", "companion_feedback_submissions") -%}
 {%- set runs = source("hubspot_companion", "companion_feedback_submissions_runs") -%}
 {%- set columns = hubspot_feedback_submission_columns() -%}
