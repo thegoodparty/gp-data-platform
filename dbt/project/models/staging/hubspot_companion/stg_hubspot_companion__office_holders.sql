@@ -12,8 +12,7 @@
 -- a sweep that began before a merge can still return the absorbed record.
 --
 -- A missing landing table fails the build in prod and CI; only a dev run that
--- overrides the
--- landing var gets the typed empty set.
+-- overrides the landing var gets the typed empty set.
 {%- set landing = source("hubspot_companion", "companion_office_holders") -%}
 {%- set runs = source("hubspot_companion", "companion_office_holders_runs") -%}
 {%- set columns = hubspot_office_holder_columns() -%}
