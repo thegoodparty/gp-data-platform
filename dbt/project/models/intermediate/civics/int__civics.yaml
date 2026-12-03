@@ -295,6 +295,20 @@ models:
               arguments:
                 min_value: "'1900-01-01'"
                 max_value: "'2025-12-31'"
+
+      # What the matcher wrote about the candidates it weighed. This archive is
+      # the only producer of the two columns.
+      - name: match_reasoning
+        description: >
+          LLM free text explaining why the DDHQ match was or was not made.
+        databricks_tags:
+          sensitive: confidential
+
+      - name: match_top_candidates
+        description: Candidate names the LLM matcher weighed before deciding.
+        databricks_tags:
+          sensitive: confidential
+
       - name: created_at
         description: Timestamp when the record was created
         data_tests:
@@ -439,6 +453,10 @@ models:
         description: Deterministic linkage key (first_name__last_name__state__office_type__city)
         data_tests:
           - not_null
+        # Holds the candidate's name and city in a slug; masked to match the
+        # same slug on candidacy_stage and people.
+        databricks_tags:
+          sensitive: confidential
 
       - name: candidate_id_source
         description: Source system identifier
@@ -836,6 +854,11 @@ models:
           two TS rows with different source_candidate_ids into the same
           cluster, the mart's dedup keeps one and drops the other's natural
           keys. Investigate when count grows.
+        # The same name slug as candidate_code, one grain down. Propagation
+        # cannot reach it: the slug is built from source columns the pipeline
+        # leaves untagged as public record.
+        databricks_tags:
+          sensitive: confidential
         data_tests:
           # Threshold rationale tracked with the ER cluster-quality work
           # (tightening these thresholds back to default is expected once
@@ -1126,6 +1149,13 @@ models:
         data_tests:
           - not_null
           - is_state_abbreviation
+
+      # Null-filled by the model today; declared where a birth date would
+      # first arrive from DDHQ.
+      - name: birth_date
+        description: Date of birth, null-filled on this source today.
+        databricks_tags:
+          sensitive: confidential
 
       - name: created_at
         data_tests:
@@ -1629,6 +1659,17 @@ models:
 
       - name: central_phone
         description: Phone number from a BallotReady contact with type = central
+
+      # The official's own mailing street lines, not an office address.
+      - name: mailing_address_line_1
+        description: Mailing address line 1 (BallotReady)
+        databricks_tags:
+          sensitive: confidential
+
+      - name: mailing_address_line_2
+        description: Mailing address line 2 (BallotReady)
+        databricks_tags:
+          sensitive: confidential
 
       - name: candidate_id_source
         description: Source system identifier
@@ -2935,6 +2976,18 @@ models:
               arguments:
                 values: "{{ get_us_states_list(include_DC=true, include_US=true, include_territories=true) }}"
 
+      # Both null-filled by the model today; declared where a value would
+      # first arrive from the product.
+      - name: birth_date
+        description: Date of birth, null-filled on this source today.
+        databricks_tags:
+          sensitive: confidential
+
+      - name: street_address
+        description: Street address line, null-filled on this source today.
+        databricks_tags:
+          sensitive: confidential
+
       - name: created_at
         data_tests:
           - not_null
@@ -3489,6 +3542,15 @@ models:
         description: >
           BR-anchored canonical for election grain. NULL for non-BR cluster
           rows — same rationale as canonical_gp_election_stage_id above.
+
+      # Carries the TechSpeed name slug, so it is masked like the code it is
+      # stripped from.
+      - name: ts_source_candidate_id
+        description: >
+          TechSpeed's source candidate id with the stage suffix stripped; the
+          crosswalk's TechSpeed key.
+        databricks_tags:
+          sensitive: confidential
 
     tests:
       - dbt_utils.unique_combination_of_columns:

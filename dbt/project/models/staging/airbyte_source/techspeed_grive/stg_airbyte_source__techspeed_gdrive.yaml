@@ -86,15 +86,46 @@ models:
       first_name, last_name, or state, or a state that, after the clean_states
       mapping, is not a postal code the candidate mart's state test accepts.
     columns:
+      # Rejected rows: a row lands here when its columns shifted at parse, so
+      # any column can hold any field. Every STRING column is masked on that
+      # reasoning, not because of the name it carries.
       - name: _airbyte_raw_id
         data_tests:
           - not_null
+        databricks_tags:
+          sensitive: confidential
       - name: invalid_reason
         data_tests:
           - not_null
           - accepted_values:
               arguments:
                 values: ["null_name_or_state", "unrecognized_state"]
+        databricks_tags:
+          sensitive: confidential
+      - name: _ab_source_file_url
+        databricks_tags:
+          sensitive: confidential
+      - name: br_race_id
+        databricks_tags:
+          sensitive: confidential
+      - name: candidate_office
+        databricks_tags:
+          sensitive: confidential
+      - name: first_name
+        databricks_tags:
+          sensitive: confidential
+      - name: last_name
+        databricks_tags:
+          sensitive: confidential
+      - name: office_type
+        databricks_tags:
+          sensitive: confidential
+      - name: official_office_name
+        databricks_tags:
+          sensitive: confidential
+      - name: state
+        databricks_tags:
+          sensitive: confidential
 
   - name: stg_airbyte_source__techspeed_gdrive_officeholders
     description: Officeholders data load from TechSpeed Google Drive
