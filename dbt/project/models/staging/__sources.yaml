@@ -715,6 +715,10 @@ sources:
             config:
               meta:
                 sensitive: confidential
+          - name: properties_hs_call_title
+            config:
+              meta:
+                sensitive: confidential
           - name: properties_hs_call_to_number
             config:
               meta:
