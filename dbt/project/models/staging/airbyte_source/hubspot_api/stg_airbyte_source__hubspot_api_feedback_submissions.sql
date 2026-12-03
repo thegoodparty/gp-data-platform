@@ -37,12 +37,16 @@ with
             cast(createdat as timestamp) as created_at,
             cast(updatedat as timestamp) as updated_at,
             _airbyte_extracted_at,
+            false as suppressed_in_any_run,
             1 as _rank
         from {{ source("airbyte_source", "hubspot_api_feedback_submissions") }}
     ),
 
     companion as (
-        select {{ columns | map(attribute="0") | join(", ") }}, 0 as _rank
+        select
+            {{ columns | map(attribute="0") | join(", ") }},
+            suppressed_in_any_run,
+            0 as _rank
         from {{ ref("stg_hubspot_companion__feedback_submissions") }}
     ),
 
@@ -64,6 +68,7 @@ with
                 and {{ dsar_not_suppressed("hs_contact_id", "hs_contact_id") }}
                 and {{ hubspot_contact_not_suppressed("hs_contact_id") }}
             )
+            or suppressed_in_any_run
         group by submission_id
     ),
 

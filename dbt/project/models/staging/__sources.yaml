@@ -2043,8 +2043,8 @@ sources:
                 sensitive: confidential
           - name: hs_contact_id
             description: >
-              The associated HubSpot contact id. Empty rather than null when a web survey
-              was submitted anonymously, which staging normalises.
+              The associated HubSpot contact id. Empty rather than null for an anonymous
+              web response, and passed through as HubSpot sends it.
             config:
               meta:
                 sensitive: identifier
