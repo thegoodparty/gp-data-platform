@@ -1997,6 +1997,110 @@ sources:
           - name: dag_run_id
             description: The Airflow run that landed the row.
 
+      - name: companion_feedback_submissions
+        description: >
+          One row per HubSpot feedback survey submission per run, the full sweep the
+          loader makes every time. Append-only and keyed on the run id, so a run that
+          dies partway leaves the previous complete snapshot in force;
+          `stg_hubspot_companion__feedback_submissions` reads the newest run that has a
+          completion marker in companion_feedback_submissions_runs.
+
+          Columns are HubSpot's own property names rather than the staging model's
+          published names, so the raw layer keeps the source's vocabulary and the rename
+          happens in one place. `hs_created_at` and `hs_updated_at` carry the object's
+          top-level `createdAt`/`updatedAt`, which are not properties.
+
+          Declarations here are deliberately absent on this first pass: the tag hook
+          raises on a declared column missing from prod and applies nothing, so the
+          sensitive columns are declared in a follow-up once a run has created the
+          table.
+        columns:
+          - name: record_id
+            description: The HubSpot submission id.
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the submission.
+          - name: hs_survey_id
+            description: The survey's id, which the satisfaction mart filters on.
+          - name: hs_survey_name
+            description: The survey's name; the PMF mart filters on a name prefix.
+          - name: hs_survey_type
+            description: HubSpot's survey type label.
+          - name: hs_survey_channel
+            description: The channel the response came through.
+          - name: hs_submission_timestamp
+            description: When the respondent submitted, as HubSpot records it.
+          - name: hs_response_group
+            description: HubSpot's response grouping for the submission.
+          - name: hs_submission_url
+            description: >
+              A link to the submission in HubSpot. Most rows carry a query string, which is
+              consistent with a per-response token.
+          - name: hs_contact_id
+            description: >
+              The associated HubSpot contact id. Empty rather than null when a web survey
+              was submitted anonymously, which staging normalises.
+          - name: hs_contact_email_rollup
+            description: The contact's email as HubSpot rolled it up onto the submission.
+          - name: hs_contact_firstname
+            description: The contact's first name as HubSpot copied it onto the submission.
+          - name: hs_contact_lastname
+            description: The contact's last name as HubSpot copied it onto the submission.
+          - name: hs_content
+            description: The raw response content HubSpot stores.
+          - name: pmf_survey_4_options
+            description: >
+              The PMF answer, as HubSpot's internal option label. The mart decodes it, so
+              a relabelled option moves the PMF score without moving a count.
+          - name: pmf_additional_feedback
+            description: Free text the respondent added to the PMF survey.
+          - name: pmf_score
+            description: >
+              HubSpot's own PMF score for the submission. Landed for parity with the
+              frozen Airbyte table; no dbt model reads it today.
+          - name: user_satisfaction_rating
+            description: The satisfaction survey's rating label.
+          - name: user_satisfaction_stars
+            description: The satisfaction survey's 1 to 5 stars, as text; staging casts it.
+          - name: survey_additional_notes
+            description: Free text the respondent added to any survey.
+          - name: user_research_opt_in
+            description: Whether the respondent opted into user research.
+          - name: win_user_research_opt_in
+            description: The Win-specific research opt-in answer.
+          - name: feature_request
+            description: Free text feature request, where the survey asked for one.
+          - name: hs_createdate
+            description: HubSpot's property-level create date.
+          - name: hs_lastmodifieddate
+            description: >
+              HubSpot's last-modified timestamp. Landed although the read is a full sweep,
+              so an incremental read is available if the volume grows.
+          - name: hs_object_id
+            description: The HubSpot object id, which equals the record id for this object.
+          - name: hs_created_at
+            description: The object's top-level `createdAt`, which is not a property.
+          - name: hs_updated_at
+            description: The object's top-level `updatedAt`, which is not a property.
+          - name: extracted_at
+            description: When the loader read this submission from HubSpot.
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+
+      - name: companion_feedback_submissions_runs
+        description: >
+          One row per completed feedback submissions sweep, written after the run's last
+          record row. Its presence is what makes a run's snapshot readable, so a run that
+          dies halfway leaves the previous complete snapshot in force.
+        columns:
+          - name: run_id
+            description: The Airflow attempt id the marker completes.
+          - name: started_at
+            description: When the sweep began.
+          - name: completed_at
+            description: When the marker was written, and what orders two complete runs.
+          - name: record_count
+            description: How many submissions the run landed.
+
   - name: model_predictions
     schema: model_predictions
     description: Raw data loaded from model predictions
