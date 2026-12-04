@@ -77,8 +77,7 @@ models:
           - accepted_values:
               arguments:
                 values: [true, false]
-      # A label column, but a shifted row puts a phone number in it and still
-      # passes the reject filter.
+      # A label column that a shifted row fills with a phone number.
       - name: phone_source
         databricks_tags:
           sensitive: confidential
