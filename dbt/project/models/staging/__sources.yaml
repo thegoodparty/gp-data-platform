@@ -1933,8 +1933,9 @@ sources:
       stopped receiving rows on 2026-11-16, so the freshness backstop moved here.
     config:
       # The export's own vintage, not the load time: a backfill of old files must not read as a
-      # fresh delivery. Warns when a Monday is missed, errors at a month.
-      loaded_at_field: _source_filename_date
+      # fresh delivery. Warns when a Monday is missed, errors at a month. The cast is required:
+      # the column is a DATE, and dbt's freshness query needs a timestamp back.
+      loaded_at_field: "cast(_source_filename_date as timestamp)"
       freshness:
         warn_after: { count: 10, period: day }
         error_after: { count: 31, period: day }
