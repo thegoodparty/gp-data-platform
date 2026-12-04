@@ -115,7 +115,9 @@ models:
       # into the Terraform-owned governance schema. Other targets route to
       # target.schema like everything else, which is deliberate: a CI or dev
       # copy of a function is a different object in a personal schema, and the
-      # prod body is the only one a policy may name.
+      # prod body is the only one a policy may name. The raw/ and dev/ copies
+      # pin their own database and build in prod only, because a policy must
+      # name a function in the catalog it is attached to.
       +schema: governance
     # Applies to all files under models/marts/
     marts:
