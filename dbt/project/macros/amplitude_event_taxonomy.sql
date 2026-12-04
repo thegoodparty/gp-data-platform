@@ -97,8 +97,13 @@
             {{ event_type_col }} like 'AI Assistant%'
             or {{ event_type_col }} = 'question_complete'
         then 'win_ai_assistant'
-        when {{ event_type_col }} like 'Briefings -%'
-        then 'win_briefings'
+        -- Serve features under prefixes the Win rules claim, so they must come
+        -- before 'Contacts -%'. Govern tags them product:serve; the name rules
+        -- predate Serve owning them. Other 'Contacts -' events stay Win.
+        when
+            {{ event_type_col }} like 'Briefings -%'
+            or {{ event_type_col }} like 'Contacts - Civic Panel%'
+        then 'serve'
         when {{ event_type_col }} like 'Contacts -%'
         then 'win_contacts'
         when {{ event_type_col }} like 'Resources -%'

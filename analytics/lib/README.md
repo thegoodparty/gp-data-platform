@@ -79,7 +79,7 @@ df = wa.build_win_working_set(run_query, cohorts)
   pass `dropna=False` when you want NULL as a category.
 - Drift control is the `drift_cutoff` date (default `2026-01-01`), applied as
   `first_seen_date <= drift_cutoff` against the taxonomy. The default keeps all 2025
-  product families and excludes the 2026 drift families (`win_briefings`,
+  product families and excludes 2026 drift events (e.g.
   `Dashboard - Campaign Plan Viewed`). Pass a tighter `drift_cutoff` (e.g. relative to
   your cohort window) for a stricter coverage-comparability check. The former
   core/partial split is retired — a sensitivity check is just a second run with a

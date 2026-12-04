@@ -714,7 +714,6 @@ models:
                   - win_candidacy_self_report
                   - win_compliance_or_planning
                   - win_ai_assistant
-                  - win_briefings
                   - win_contacts
                   - win_resources
                   - win_declared
@@ -1016,6 +1015,43 @@ unit_tests:
         - {event_type: "Dup - Tagged", family: "other", product_area: null, is_win: false, is_serve: false, is_shared: false, product_label_conflict: true}
         - {event_type: "Case - Tagged", family: "win_declared", product_area: "Case", is_win: true, is_serve: false, is_shared: false, product_label_conflict: false}
         - {event_type: "Heartbeat", family: "win_declared", product_area: "unspecified", is_win: true, is_serve: false, is_shared: false, product_label_conflict: false}
+
+  # Briefings and Civic Panel are Serve features named under Win prefixes. The
+  # name rules must place them as serve, so the Govern serve tag agrees rather
+  # than conflicts, while the rest of Contacts stays Win.
+  - name: event_catalog_serve_features_under_win_prefixes
+    model: int__amplitude_event_catalog
+    overrides:
+      macros:
+        amplitude_event_is_recurrent: "false"
+    given:
+      - input: ref('stg_amplitude__events')
+        rows:
+          - {event_type: "Briefings - Briefing Viewed", event_time: "2026-10-01 10:00:00"}
+          - {event_type: "Contacts - Civic Panel Viewed", event_time: "2026-10-01 10:00:00"}
+          - {event_type: "Contacts - Download", event_time: "2026-10-01 10:00:00"}
+      - input: ref('stg_airbyte_source__amplitude_taxonomy_event_type')
+        format: sql
+        rows: |
+          select
+            'Briefings - Briefing Viewed' as event_type,
+            array('product:serve') as tags,
+            cast(null as string) as category_name,
+            cast(null as string) as description,
+            cast(null as string) as display_name,
+            cast(null as boolean) as is_active,
+            cast(null as boolean) as is_hidden_from_dropdowns,
+            cast(null as boolean) as is_hidden_from_persona_results,
+            cast(null as boolean) as is_hidden_from_pathfinder,
+            cast(null as boolean) as is_hidden_from_timeline,
+            cast(null as string) as owner
+          union all select 'Contacts - Civic Panel Viewed', array('product:serve'), null, null, null, null, null, null, null, null, null
+          union all select 'Contacts - Download', array('product:win'), null, null, null, null, null, null, null, null, null
+    expect:
+      rows:
+        - {event_type: "Briefings - Briefing Viewed", name_rule_family: "serve", family: "serve", product_area: "Briefings", is_win: false, is_serve: true, product_label_conflict: false}
+        - {event_type: "Contacts - Civic Panel Viewed", name_rule_family: "serve", family: "serve", product_area: "Contacts", is_win: false, is_serve: true, product_label_conflict: false}
+        - {event_type: "Contacts - Download", name_rule_family: "win_contacts", family: "win_contacts", product_area: "win_contacts", is_win: true, is_serve: false, product_label_conflict: false}
 
   # A product label outside win/serve/shared is a typo, so it places nothing.
   - name: event_catalog_out_of_set_product_tag_is_ignored

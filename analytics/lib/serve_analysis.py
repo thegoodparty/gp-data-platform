@@ -8,10 +8,10 @@ in ``int__amplitude_event_catalog``, or a ``Viewed`` on a Serve-surface path),
 under the standard hygiene filter (non-internal email, impersonation-tainted
 sessions excluded).
 
-The 2026 Serve generation (Briefing Assistant, Org Switcher, Community Issues)
-is classified as ``family = 'serve'`` by the catalog, so ``family = 'serve'``
-alone covers both the 2025 and 2026 generations; no event-name prefix list is
-needed here.
+The 2026 Serve generation (Briefings, Briefing Assistant, Civic Panel, Org
+Switcher, Community Issues) is classified as ``family = 'serve'`` by the
+catalog, so ``family = 'serve'`` alone covers both the 2025 and 2026
+generations; no event-name prefix list is needed here.
 
 One Serve-specific mechanic differs from ``win_analysis``: several Serve events
 are server-emitted dispatches (100% ``session_id = -1``), and staff impersonation
