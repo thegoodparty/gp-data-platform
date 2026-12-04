@@ -77,6 +77,10 @@ models:
           - accepted_values:
               arguments:
                 values: [true, false]
+      # A label column that a shifted row fills with a phone number.
+      - name: phone_source
+        databricks_tags:
+          sensitive: confidential
     tests:
       - techspeed_both_dates_under_5pct
 

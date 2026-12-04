@@ -856,6 +856,11 @@ sources:
             config:
               meta:
                 sensitive: confidential
+          # A label column, but a shifted row puts a phone number in it.
+          - name: phone_source
+            config:
+              meta:
+                sensitive: confidential
         description: raw data load from Techspeed Google Drive
       - name: techspeed_gdrive_officeholders
         description: raw data load from Techspeed Google Drive
