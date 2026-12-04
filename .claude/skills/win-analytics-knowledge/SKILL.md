@@ -27,7 +27,7 @@ the analyst workflow and patterns, see the **analytics-process** skill.
 | Win/loss outcome, vote share, self-reported outcome, PMF / satisfaction | [`references/outcomes.md`](references/outcomes.md) | use `candidacy_result` for binary win/loss |
 | Engagement / activation metrics, the Amplitude event landscape, onboarding flow versions, UTM | [`references/engagement.md`](references/engagement.md) | use `is_onboarded` / `has_completed_onboarding_flow` across the 2026-05-07 cutover; read "activation" as the outreach OKR without checking whether the question means the broader **Product Output** concept; count anyone "active" in a month without excluding `is_machine_emitted` events |
 | Viability Score 2.0 — definition, bands, coverage, calibration | [`references/viability.md`](references/viability.md) | bucket into deciles (band mass is uneven; see viability.md) |
-| Slicing dimensions (office, level, state, party, Pro, ICP) | [`references/segmentation.md`](references/segmentation.md) | **filter** on `icp_office_win` (slice instead) |
+| Slicing dimensions (office, level, state, party, Pro, ICP, CaS support) | [`references/segmentation.md`](references/segmentation.md) | **filter** on `icp_office_win` (slice instead); read "CaS-supported" as having a CaS owner |
 | Win's analysis defaults (resolved scoping, default cohorts, the working-set builder + its column caveats, reviewer doc pointers) | [`references/methodology_defaults.md`](references/methodology_defaults.md) | use the builder's `onboarded` column as the canonical Onboarded cohort |
 | A symptom you're seeing / a recurring trap | [`references/gotchas.md`](references/gotchas.md) | restate a fact the symptom table points elsewhere for |
 
