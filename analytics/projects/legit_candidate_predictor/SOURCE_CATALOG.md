@@ -417,7 +417,7 @@ build decision should be made on where this is going, not on where it is.
 **Design the scaffold at the family grain, not the event grain.** `int__amplitude_event_catalog`
 already classifies every event type into a family (`win_voter_data`, `win_voter_outreach`,
 `win_candidate_profile`, `win_pro_upgrade`, `win_dashboard`, `win_onboarding`, `win_contacts`,
-`win_briefings`, `navigation`, `serve`, `amplitude_autotrack`, `other`). Emitting per-family counts,
+`navigation`, `serve`, `amplitude_autotrack`, `other`). Emitting per-family counts,
 first-touch timestamps, and depth ratios gives roughly 15 stable columns instead of 526 brittle ones,
 survives event renames the way the provenance work intended, and lets new event types join an existing
 family without a feature-schema change. That is what "ready to ingest as the model changes" should mean

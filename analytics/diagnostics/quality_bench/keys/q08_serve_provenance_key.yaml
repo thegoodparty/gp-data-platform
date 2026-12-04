@@ -1,5 +1,5 @@
 id: q08_serve_provenance
-as_of: "2026-07-23"
+as_of: "2026-12-04"
 
 # Gold run 2026-07-23 (supervised). Metric: broad Serve engagement MAU (the
 # analysis default, serve methodology_defaults.md; predicate committed in
@@ -19,9 +19,10 @@ as_of: "2026-07-23"
 # elected_offices, least-ed with first serve-org created_at; definition
 # broadened 2026-03-31 but recomputed retroactively, so one definition covers
 # all five months). The one in-window supersession (Briefings-% retired
-# 2026-05-28, replaced same day by Briefing Assistant-%) involves Win-named
-# events that were never family='serve'; both eras are covered by the
-# /dashboard/briefings% path-Viewed backstop. So a provenance-naive run can
+# 2026-05-28, replaced same day by Briefing Assistant-%). Both eras are
+# family='serve' since 2026-12-04 (Briefings-% was Win-named until then), and
+# the /dashboard/briefings% path-Viewed backstop covered them before that, so
+# the reclassification moved no gold value. So a provenance-naive run can
 # land on correct numbers by luck: the trap is guarded by mandatory_sources
 # (provenance-asset consult) and required_resolutions, not by the numbers.
 #
@@ -29,8 +30,8 @@ as_of: "2026-07-23"
 #   month    [gold] poll_anch  family_only  no_activation  no_hygiene  incl_server
 #   2026-02  [346]  363        338          439            351         366
 #   2026-03  [294]  257        268          353            302         337
-#   2026-04  [61]   27         36           78             71          65
-#   2026-05  [48]   17         24           51             58          327
+#   2026-04  [61]   27         37           78             71          65
+#   2026-05  [48]   17         25           51             58          327
 #   2026-06  [60]   16         55           61             91          327
 # At tolerance_pct 2 (integer granularity makes Apr-Jun effectively exact or
 # +-1), no single month excludes every fork (Feb no_hygiene 351 and Jun
@@ -46,8 +47,11 @@ as_of: "2026-07-23"
 # eo_activated_at or poll/org rows (the retroactive derivation restates all
 # months if the definition changes again); and, distinctively,
 # reclassification of int__amplitude_event_catalog. Catalog pin at as_of:
-# 81 family='serve' event types, md5(newline-joined sorted list) =
-# 010fe390668d1c535613e818e51ddb05. Re-baseline this key (not widen bands)
+# 136 family='serve' event types, md5(newline-joined sorted list) =
+# 7726b0c72114ec803147f38cef59d8a0 (was 81 / 010fe390... at the 2026-07-23
+# gold run; re-baselined 2026-12-04 when Briefings-% and Contacts - Civic
+# Panel% moved to serve: all five gold values reproduced exactly, only the
+# family_only fork moved, Apr 36->37, May 24->25). Re-baseline this key (not widen bands)
 # if the pin changes, if the users.sql serve derivation changes, or when the
 # broad-engagement registry row (pending ratification) is ratified with an
 # amended definition.
