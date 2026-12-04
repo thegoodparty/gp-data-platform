@@ -81,7 +81,9 @@ with
             name,
             state,
             cast(br_database_id as bigint) as br_database_id
-        from {{ ref("m_election_api__position") }}
+        -- Retired positions stay published for the organizations that hold
+        -- them, but nobody should pick one as a new office.
+        from {{ ref("int__election_api_position_current") }}
         where district_id is not null
     ),
 
