@@ -144,9 +144,6 @@ with
             ) as district,
             tbl_gp_db_campaign.details:district::string as district_gp_db,
             coalesce(
-                tbl_contacts.seat, cast(tbl_companies.candidates_seats as string)
-            ) as seat,
-            coalesce(
                 tbl_gp_db_campaign.details:`filingDeadline`::string,
                 tbl_contacts.filing_deadline,
                 tbl_companies.filing_deadline
@@ -297,7 +294,6 @@ select
     city_gp_db,
     district,
     district_gp_db,
-    seat,
     is_open_seat,
     candidacy_result,
     verified_candidate,
