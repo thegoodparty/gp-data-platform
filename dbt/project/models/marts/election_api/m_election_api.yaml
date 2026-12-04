@@ -60,13 +60,16 @@ models:
           when the BR candidate is absent from the person universe. Civics
           fills take candidacy_stage.gp_person_id.
         tests:
-          # Fill-rate guard: a record_key format drift upstream would silently
-          # null this column. A couple of person-universe-absent BR candidates
-          # are tolerated (2 known).
+          # Fill-rate guard. A record_key format drift upstream would silently null
+          # nearly every row, so the threshold is set well below that. It also has to
+          # absorb BallotReady candidacies whose candidate id changed after the
+          # GraphQL copy last refreshed: those resolve through the GraphQL id and land
+          # here null until DATA-2850 catches the copy up. Expect the count to move
+          # with each new weekly file, visible as a warning.
           - not_null:
               config:
                 warn_if: ">10"
-                error_if: ">1000"
+                error_if: ">2000"
       - name: person_id
         description: >
           Person UUID for the election-api Candidacy.person_id FK. Equal to
