@@ -43,6 +43,17 @@ The DAG stays paused until every step before it is done.
 
 1. **Mint the SP's OAuth secret** in the account console. It is created by hand, never by
    Terraform: the provider's service-principal-secret resource records the value in state.
+
+   The secret must carry **the same scope families the `databricks_scopes` Variable lists**, each
+   at its full option: where that Variable asks for `sql`, grant all three (Read, Restricted
+   query, Write). The console defaults the non-sql families to read-only, so a secret minted
+   through the UI without changing them is refused at login with `Scopes ... are not assigned to
+   the client` on every task. The Variable is the source of truth for which families are needed;
+   do not work from a copy of it here.
+
+   The dry run builds statements and never connects, so **the first real run is the first check
+   that the secret works**. Expect the run to fail at login, not at a statement, if it does not.
+
 2. **Create the Astro connection** `databricks_ballotready_loader` in astro-prod.
 3. **Set the two Variables** above in astro-prod.
 4. **Unpause** `load_ballotready_s3`.

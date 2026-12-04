@@ -101,9 +101,9 @@ cluster that used to carry them is retired.
   minted without the scopes requested here is refused at the token endpoint.
 - `election_api_source_schema` (optional) — Databricks schema holding the
   marts. Defaults to `dbt`, the canonical production-quality build, in both
-  dev and prod (deliberately not `databricks_dbt_schema`, which points at
-  `dbt_staging` for in-flight artifacts). Override on a dev deployment to
-  test unmerged mart changes end to end from a development schema.
+  dev and prod. Separate from `databricks_dbt_schema` so a dev deployment can
+  point the sync at a development schema and test unmerged mart changes end to
+  end.
 
 ### Worker queue:
 `load_staging` runs on the `election-api-sync` queue, declared per environment

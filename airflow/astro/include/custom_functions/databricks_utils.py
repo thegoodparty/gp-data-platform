@@ -5,6 +5,7 @@ from collections.abc import Generator
 from typing import TypedDict
 
 from airflow.sdk import BaseHook, Variable
+from airflow.sdk.exceptions import AirflowFailException
 from databricks import sql as databricks_sql
 from databricks.sdk.core import Config, oauth_service_principal
 from databricks.sql.client import Connection
@@ -30,6 +31,22 @@ def _is_non_retryable_auth_error(exc: Exception) -> bool:
     """True if the exception is a permanent OAuth credential failure."""
     message = str(exc).lower()
     return any(marker in message for marker in _NON_RETRYABLE_AUTH_MARKERS)
+
+
+def _auth_failure_hint(exc: Exception) -> str:
+    """What to change, given which permanent auth failure this is."""
+    message = str(exc).lower()
+    if "are not assigned to the client" in message:
+        return (
+            "The OAuth secret does not carry the scopes requested. Mint it with the same "
+            "scope families as the `databricks_scopes` Variable, each at its full option, "
+            "then re-run."
+        )
+    return (
+        "The service-principal client_id/secret for this Databricks connection is invalid "
+        "or expired. Rotate the OAuth secret in Databricks and update the Airflow "
+        "connection, then re-run."
+    )
 
 
 def get_databricks_connection(
@@ -74,15 +91,10 @@ def get_databricks_connection(
             return connection
         except Exception as e:
             if _is_non_retryable_auth_error(e):
-                logger.error(
-                    "Databricks OAuth authentication failed (non-retryable): %s. "
-                    "The service-principal client_id/secret for this Databricks "
-                    "connection is invalid or expired. Rotate the service "
-                    "principal's OAuth secret in Databricks and update the Airflow "
-                    "connection, then re-run. Not retrying.",
-                    e,
-                )
-                raise
+                logger.error("Databricks OAuth authentication failed (non-retryable): %s", e)
+                # AirflowFailException rather than a plain raise: these are permanent, and a
+                # task's own retries would spend themselves on a login that cannot succeed.
+                raise AirflowFailException(_auth_failure_hint(e)) from e
             if attempt == max_retries - 1:
                 logger.error(f"Databricks connection failed after {max_retries} attempts: {e}")
                 raise
@@ -124,11 +136,13 @@ def conn_kwargs(databricks_conn_id_var: str = "databricks_conn_id") -> _ConnKwar
     # principal's OAuth secret carries. Unset means all-apis.
     scopes = [s for s in re.split(r"[,\s]+", Variable.get("databricks_scopes", default="")) if s]
 
+    # Stripped: a space pasted alongside the client id in the Astro form is invisible in the
+    # UI and fails the token request as though the credential were wrong.
     return {
         "host": db_conn.host,
         "http_path": http_path,
-        "client_id": db_conn.login,
-        "client_secret": db_conn.password,
+        "client_id": db_conn.login.strip(),
+        "client_secret": db_conn.password.strip(),
         "scopes": scopes or None,
     }
 

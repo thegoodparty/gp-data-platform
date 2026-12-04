@@ -3,6 +3,7 @@
 from unittest.mock import MagicMock, patch
 
 import pytest
+from airflow.sdk.exceptions import AirflowFailException
 from include.custom_functions import databricks_utils
 from include.custom_functions.databricks_utils import (
     _is_non_retryable_auth_error,
@@ -89,18 +90,34 @@ class TestGetDatabricksConnection:
         base.update(overrides)
         return base
 
-    def test_fails_fast_on_auth_error_without_retrying(self):
-        """An invalid_client error raises immediately with no retry sleeps."""
+    def test_an_auth_error_fails_the_task_instead_of_retrying(self):
+        """AirflowFailException, not a plain raise: a permanent login must not spend the
+        task's own retries, and Airflow records it as a failure rather than a retry."""
         auth_error = Exception("invalid_client: Client authentication failed")
         with (
             patch.object(databricks_utils.databricks_sql, "connect", side_effect=auth_error) as mock_connect,
             patch.object(databricks_utils.time, "sleep") as mock_sleep,
-            pytest.raises(Exception, match="invalid_client"),
+            pytest.raises(AirflowFailException) as raised,
         ):
             get_databricks_connection(**self._kwargs(max_retries=20))
 
         assert mock_connect.call_count == 1
         mock_sleep.assert_not_called()
+        # chained, so the original message survives for whoever reads the log
+        assert raised.value.__cause__ is auth_error
+
+    def test_a_scopes_failure_names_the_scopes_rather_than_an_invalid_secret(self):
+        """A secret minted without the requested scopes is a different fix from a wrong
+        secret, so the message has to say which one it is."""
+        with (
+            patch.object(
+                databricks_utils.databricks_sql,
+                "connect",
+                side_effect=Exception("access_denied: Scopes 'sql' are not assigned to the client"),
+            ),
+            pytest.raises(AirflowFailException, match="scopes"),
+        ):
+            get_databricks_connection(**self._kwargs(max_retries=3))
 
     def test_retries_transient_errors_then_succeeds(self):
         """A transient error is retried and the eventual connection returned."""
@@ -350,6 +367,26 @@ class TestConnectionScopes:
         a, b = self._patched(declared)
         with a, b:
             assert databricks_utils.conn_kwargs()["scopes"] == expected
+
+
+class TestPaddedCredentials:
+    """A space pasted into the Astro connection form is invisible there and fails the token
+    request as though the credential were wrong, which cost a failed activation run."""
+
+    def test_surrounding_whitespace_is_trimmed_from_the_login_and_secret(self):
+        conn = TestReadDatabricksTable()._db_conn(login=" cid\n", password=" secret ")
+
+        def variable_get(key, default=None):
+            return {"databricks_conn_id": "conn-id"}.get(key, default)
+
+        with (
+            patch.object(databricks_utils.Variable, "get", side_effect=variable_get),
+            patch.object(databricks_utils.BaseHook, "get_connection", return_value=conn),
+        ):
+            kwargs = databricks_utils.conn_kwargs()
+
+        assert kwargs["client_id"] == "cid"
+        assert kwargs["client_secret"] == "secret"
 
 
 class TestConnectionVariableIsRequired:
