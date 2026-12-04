@@ -1,0 +1,37 @@
+{
+  "_comment": "Recorded fixture for POST /crm/associations/2026-09/contacts/companies/batch/read with inputs [{\"id\": \"101\"}, {\"id\": \"102\"}]. Contact 101 links two companies, each carrying associationTypes that must not be read: only toObjectId lands. Contact 102 has no companies and HubSpot omits it from results entirely, which is the shape that must still land an explicit empty array.",
+  "results": [
+    {
+      "from": {
+        "id": "101"
+      },
+      "to": [
+        {
+          "toObjectId": "8002",
+          "associationTypes": [
+            {
+              "category": "HUBSPOT_DEFINED",
+              "typeId": 1,
+              "label": null
+            }
+          ]
+        },
+        {
+          "toObjectId": "8001",
+          "associationTypes": [
+            {
+              "category": "HUBSPOT_DEFINED",
+              "typeId": 5,
+              "label": "Primary"
+            },
+            {
+              "category": "USER_DEFINED",
+              "typeId": 76,
+              "label": "Candidate"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

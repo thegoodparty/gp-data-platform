@@ -99,7 +99,8 @@ Which type each source is filtered on:
 
 - `gp_api_user_id`: gp-api users and campaigns, Amplitude events. Segment is not filtered
   in the warehouse; its control is suppression at Segment (Step 3).
-- `hs_contact_id`: HubSpot contacts, the contacts archive, feedback submissions.
+- `hs_contact_id`: HubSpot contacts, the contacts archive, feedback submissions, and the
+  companion loader's contact-to-company landing.
 - `email`, `phone`: gp-api users and the HubSpot contacts, calls, feedback submissions
   and contacts archive models. HubSpot companies match on the candidate email only,
   because a company phone can be a shared campaign line. First-party only.
@@ -158,6 +159,10 @@ Copies upstream of the filter that still hold the rows:
 - `raw.ballotready.*`, the loader DAG's append-only landing that replaced Airbyte's
   BallotReady S3 tables. Vendor civic records, filtered at staging rather than deleted, so
   the staging filter is the control and a replay re-applies the register after it.
+- `raw.hubspot.companion_contact_company_associations`, the companion loader's contact id to
+  company ids landing. It holds `contact_id` and no name, email or phone, so the sweep
+  reaches it through the contact ids the HubSpot copies resolve. Append-only, so an id a
+  later snapshot drops is still there.
 - `stg_airflow_source__ballotready_person_raw` and `stg_airflow_source__ballotready_candidacy_raw`,
   incremental merges. Their filters stop new rows and the downstream `int__` views
   re-filter, but a row already merged stays until a `--full-refresh` of that model.

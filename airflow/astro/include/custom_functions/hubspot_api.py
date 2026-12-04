@@ -46,7 +46,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from itertools import batched
-from typing import Any, NamedTuple
+from typing import Any, NamedTuple, TypeVar
 
 import requests
 from include.custom_functions.databricks_utils import execute_with_retry
@@ -314,15 +314,21 @@ def _is_no_associations_error(error: Mapping[str, Any]) -> bool:
     return any(isinstance(value, str) and value in NO_ASSOCIATIONS_SUBCATEGORIES for value in candidates)
 
 
-def parse_association_batch(body: Mapping[str, Any], requested_ids: Sequence[str]) -> dict[str, list[str]]:
-    """Map every requested activity id to its distinct contact ids, `[]` when it has none.
+def parse_association_batch(
+    body: Mapping[str, Any], requested_ids: Sequence[str], *, label: str = "activity"
+) -> dict[str, list[str]]:
+    """Map every requested object id to its distinct target ids, `[]` when it has none.
+
+    `label` names the object in the messages and nothing else, so the contact-company loader can
+    reuse this parser: a wrong-object error that says `activity` on a contacts run sends whoever
+    reads the log looking in the wrong place.
 
     HubSpot omits an object with no associations from `results` (and some responses carry
     an entry with an empty `to`), so a missing entry and an empty one must both produce an
     explicit empty array rather than no row. `results` is keyed by `from.id` rather than by
     position, because the v4 batch endpoint does not promise to answer in request order.
 
-    A `207` carries `results` and `errors[]` together, and an activity with no links can
+    A `207` carries `results` and `errors[]` together, and an object with no links can
     appear in either. So a no-associations error is tolerated (its id keeps the empty array
     the map already holds) and any other error raises: an errored id landed as "no links"
     would be indistinguishable downstream from a real removal.
@@ -332,16 +338,16 @@ def parse_association_batch(body: Mapping[str, Any], requested_ids: Sequence[str
             continue
         raise RuntimeError(f"HubSpot association batch reported errors: {error}"[:500])
 
-    by_id: dict[str, set[str]] = {activity_id: set() for activity_id in requested_ids}
+    by_id: dict[str, set[str]] = {object_id: set() for object_id in requested_ids}
     for result in body.get("results") or []:
         from_id = str((result.get("from") or {}).get("id") or "").strip()
         if not from_id:
             raise RuntimeError(f"HubSpot association result has no from.id: {result!r}"[:300])
         if from_id not in by_id:
             # Merging it would attribute links to an id this batch never asked about, and a
-            # shifted response would land every later row on the wrong activity.
+            # shifted response would land every later row on the wrong object.
             raise RuntimeError(
-                f"HubSpot association result is for activity {from_id}, which this batch did not request"
+                f"HubSpot association result is for {label} {from_id}, which this batch did not request"
             )
         for link in result.get("to") or []:
             to_object_id = str(link.get("toObjectId") or "").strip()
@@ -349,7 +355,7 @@ def parse_association_batch(body: Mapping[str, Any], requested_ids: Sequence[str
                 # Every toObjectId whatever its association type: filtering on typeId would
                 # drop a link carrying only the unlabeled type.
                 by_id[from_id].add(to_object_id)
-    return {activity_id: sorted(contact_ids) for activity_id, contact_ids in by_id.items()}
+    return {object_id: sorted(target_ids) for object_id, target_ids in by_id.items()}
 
 
 def _paged_ids(body: Mapping[str, Any]) -> dict[str, str]:
@@ -477,20 +483,26 @@ def _row_param_chars(row: tuple[Any, ...]) -> int:
     return sum(len(str(value)) for value in row if value is not None)
 
 
+_Row = TypeVar("_Row", bound=tuple)
+
+
 def chunk_rows_for_insert(
-    rows: Sequence[LandedAssociation],
+    rows: Sequence[_Row],
     max_chars: int = MAX_INSERT_PARAM_CHARS,
     max_rows: int = INSERT_BATCH_SIZE,
-) -> list[list[LandedAssociation]]:
+) -> list[list[_Row]]:
     """Split rows into statement-sized batches, bounded by parameter characters then rows.
 
     Same parameter-marker ceiling as the BallotReady loader: it is a property of the
     server, and a wide contact-ids array can exhaust it well before the row count does.
     A single row larger than the budget is sent alone, which fails loudly at the server
     rather than silently dropping the row.
+
+    Generic over the row type, because the contact-company loader splits its own NamedTuple
+    through this and the budget is a property of the values, not of the activity row.
     """
-    chunks: list[list[LandedAssociation]] = []
-    chunk: list[LandedAssociation] = []
+    chunks: list[list[_Row]] = []
+    chunk: list[_Row] = []
     chunk_chars = 0
     for row in rows:
         row_chars = _row_param_chars(row)
