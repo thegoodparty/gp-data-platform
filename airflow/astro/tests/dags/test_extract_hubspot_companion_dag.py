@@ -55,13 +55,60 @@ def test_the_dag_deploys_paused_and_runs_one_at_a_time():
     assert _DAG.catchup is False
 
 
-def test_one_task_per_activity_type():
+def test_one_task_per_activity_type_plus_the_contacts_read():
+    """The four activity types, and the contacts task, which is deliberately the only
+    non-activity task in this DAG: it reads every live contact each run, so it needs no sweep DAG
+    of its own, and it is independent of the four."""
     assert {task.task_id for task in _DAG.tasks} == {
         "extract_calls",
         "extract_meetings",
         "extract_notes",
         "extract_tasks",
+        "extract_contact_company_links",
     }
+
+
+def test_the_contacts_task_is_independent_of_the_four_activity_tasks():
+    """A slow or failed contacts run must not delay the activity tasks that feed the 12:02 and
+    00:02 builds, so nothing may depend on it and it may depend on nothing."""
+    contacts = _DAG.get_task("extract_contact_company_links")
+
+    assert contacts.upstream_list == []
+    assert contacts.downstream_list == []
+    for task in _DAG.tasks:
+        if task.task_id != "extract_contact_company_links":
+            assert contacts not in task.upstream_list
+
+
+def test_every_task_has_its_own_concurrency_slot():
+    """A cap equal to the task count means no task ever queues another.
+
+    Four slots for five tasks would let a 30-minute first contacts load hold the slot an activity
+    task is waiting for, which is the delay the contacts task must not cause.
+    """
+    assert _DAG.max_active_tasks == len(_DAG.tasks)
+
+
+def test_the_contacts_task_timeout_covers_a_first_load_and_bounds_a_stuck_one():
+    """The first load is about 25 to 30 minutes for 333,000 contacts and every later run is 10
+    to 12, so the timeout is that with a wide margin rather than a tight fit."""
+    contacts = _DAG.get_task("extract_contact_company_links")
+    timeout = contacts.execution_timeout
+
+    assert timeout is not None
+    assert timeout.total_seconds() >= 60 * 30
+    # The activity tasks keep their default, so this budget is the only one widened.
+    for task in _DAG.tasks:
+        if task.task_id != "extract_contact_company_links":
+            assert task.execution_timeout is None
+
+
+def test_the_dag_has_no_run_timeout_that_would_kill_a_healthy_first_load():
+    """What has to finish before 12:02 is each task's success, not the DAG run, so a run-level
+    timeout would kill a healthy first contacts load to protect a deadline nothing waits on.
+    `max_active_runs=1` already keeps a second run from overlapping."""
+    assert _DAG.dagrun_timeout is None
+    assert _DAG.max_active_runs == 1
 
 
 def test_the_tasks_are_independent_so_one_slow_type_cannot_hold_the_rest():
@@ -73,7 +120,7 @@ def test_the_names_are_variables_so_the_cutover_is_configuration():
     """Every location and the connection come from Variables, so production can point them at
     `raw.hubspot` without a code change."""
     params = {name: param.value for name, param in _DAG.params.items()}
-    assert params == {"activities": [], "full_sweep": False}
+    assert params == {"activities": [], "full_sweep": False, "contacts": True}
     globals_ = _globals()
     assert globals_["LANDING_SCHEMA_VARIABLE"] == "hubspot_companion_landing_schema"
     assert globals_["ACTIVITY_SOURCE_VARIABLE"] == "hubspot_companion_activity_source"
@@ -238,3 +285,105 @@ def test_a_full_sweep_param_reaches_the_config():
     _, captured, _ = _run_extract(params={"activities": [], "full_sweep": True})
 
     assert captured["config"].full_sweep is True
+
+
+# --- the contacts task -------------------------------------------------------
+
+
+def _run_contacts(params=None, variables=None, try_number=1):
+    """Run the contacts task's callable with Variables, the connection and the read stubbed."""
+    variables = VARIABLES if variables is None else variables
+    captured = {}
+
+    def get(name, default=None):
+        if name in variables:
+            return variables[name]
+        if default is not None:
+            return default
+        raise KeyError(name)
+
+    def fake_extract(connection, config, session=None):
+        captured["config"] = config
+        return {"contacts_read": 0}
+
+    connection = FakeConnection()
+    globals_ = _globals("extract_contact_company_links")
+    context = {
+        "params": params or {"activities": [], "full_sweep": False, "contacts": True},
+        "dag_run": type("Run", (), {"run_id": "scheduled__run"})(),
+        "ti": type("Ti", (), {"try_number": try_number})(),
+    }
+    with patch.dict(
+        globals_,
+        {
+            "Variable": MagicMock(get=Mock(side_effect=get)),
+            "connect_from_conn_id": Mock(return_value=connection),
+            "extract_contact_company_links": MagicMock(side_effect=fake_extract),
+            "get_current_context": Mock(return_value=context),
+        },
+    ):
+        result = _DAG.get_task("extract_contact_company_links").python_callable()
+    return result, captured, connection
+
+
+def test_the_contacts_task_builds_its_config_from_the_variables_at_run_time():
+    _, captured, connection = _run_contacts()
+
+    config = captured["config"]
+    assert config.catalog == "dev"
+    assert config.schema == "hubspot"
+    # The contacts worklist is Lakeflow's contacts table in the same schema the activity worklist
+    # reads, so one Variable points at both.
+    assert config.source_prefix == "raw.hubspot"
+    assert config.api_token == "pat-test-token"
+    assert connection.closed is True
+
+
+def test_the_contacts_task_is_attempt_scoped_so_a_retry_cannot_publish_a_failed_attempt():
+    """A retry runs under the same dag run id, so the attempt id is the run plus the try number.
+
+    Landing under the bare run id would let a retry write the marker that publishes the failed
+    attempt's rows, including contacts the retry has not reached yet.
+    """
+    _, first, _ = _run_contacts(try_number=1)
+    _, retried, _ = _run_contacts(try_number=2)
+
+    assert first["config"].run_id == "scheduled__run.1"
+    assert retried["config"].run_id == "scheduled__run.2"
+    assert first["config"].run_id != retried["config"].run_id
+
+
+def test_the_contacts_param_skips_the_contacts_task_and_no_connection():
+    result, captured, connection = _run_contacts(
+        params={"activities": [], "full_sweep": False, "contacts": False}
+    )
+
+    assert result["skipped"] is True
+    assert captured == {}
+    assert connection.closed is False
+
+
+def test_the_activities_param_does_not_touch_the_contacts_task():
+    """Narrowing a manual run to one activity type must not silently skip the contacts read."""
+    result, captured, _ = _run_contacts(
+        params={"activities": ["calls"], "full_sweep": False, "contacts": True}
+    )
+
+    assert "skipped" not in result
+    assert "config" in captured
+
+
+def test_the_contacts_token_is_stripped_so_a_pasted_newline_cannot_reach_the_header():
+    _, captured, _ = _run_contacts(
+        variables={**VARIABLES, "hubspot_companion_loader_token": "  pat-test-token\n"}
+    )
+
+    assert captured["config"].api_token == "pat-test-token"
+
+
+def test_the_contacts_task_reads_its_source_from_a_variable_named_for_the_companion_schema():
+    """The module's own source Variable name is pinned in its own tests; this pins that the DAG
+    passes the one Variable rather than a second, so the two worklists cannot be pointed apart."""
+    globals_ = _globals("extract_contact_company_links")
+
+    assert globals_["ACTIVITY_SOURCE_VARIABLE"] == "hubspot_companion_activity_source"

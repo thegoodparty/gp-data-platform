@@ -1,8 +1,10 @@
-"""## HubSpot companion loader: activity-to-contact associations
+"""## HubSpot companion loader: activity-to-contact links, and contact-to-company links
 
 Lands each HubSpot activity's linked contact ids into
 `<landing schema>.companion_activity_contact_associations`, one complete snapshot per
-activity, with an explicit empty array where it has none.
+activity, with an explicit empty array where it has none. Lands each live contact's linked
+company ids into `<landing schema>.companion_contact_company_associations`, one complete
+snapshot per contact, newest wins, with an explicit empty array where it has none.
 
 This exists because Lakeflow Connect's activity tables carry no association of any kind.
 The single-id fallbacks reach a few percent of rows and `int__user_hubspot_touches`
@@ -42,9 +44,40 @@ rather than borrowing the shared connection.
 
 ### Params
 
-`activities` narrows a manual run to a subset of the four types. `full_sweep` ignores the
-derived cursor and re-reads every activity, which is what a backfill after a landing
-rebuild needs.
+`activities` narrows a manual run to a subset of the four types; it does not touch the
+contacts task. `full_sweep` ignores the derived cursor and re-reads every activity, which
+is what a backfill after a landing rebuild needs. `contacts` skips the contacts task, so a
+manual activity-only run does not start it.
+
+### The contacts task is independent of the four activity tasks
+
+Anyone reading this DAG to decide what a slow run can delay needs the numbers, so they are
+here rather than only in the PR.
+
+- **No task depends on it and it depends on none.** The four activity tasks have no
+  upstream and the dbt builds read their landing tables directly, so a contacts run that
+  is slow or fails delays no activity task and no build.
+- **`max_active_tasks` is five, one slot per task.** A cap of four would let a
+  30-minute first contacts load hold the slot an activity task is waiting for, which is
+  precisely the delay this task must not cause. The cap is this DAG's own concurrency, not
+  the worker's, so raising it does not add a process to a host that is already at
+  `worker_concurrency`.
+- **`dagrun_timeout` is unset, deliberately.** What has to finish before 12:02 is each
+  task's success, not the DAG run, so a DAG-level timeout would kill a healthy first
+  contacts load to protect a deadline nothing here waits on. `max_active_runs=1` already
+  keeps a second run from overlapping this one, and the two slots are 12 hours apart, so a
+  three-hour task cannot delay the next run either.
+- **`execution_timeout` on the contacts task is 3 hours.** The first load is about 25 to
+  30 minutes for 333,000 contacts, anchored on the measured 2026-12-03 sweep (13:10 to
+  14:09 for roughly 713,000 activities across four types, inserts included), and every
+  later run is 10 to 12 minutes. Three hours is that first load with a wide margin, and it
+  exists so a stuck paging loop fails the task rather than holding the run slot. The
+  activity tasks keep their default; this is the only budget widened.
+- **The one coupling left, stated rather than hidden:** `max_consecutive_failed_dag_runs`
+  is 5, and it counts a failed contacts task like any other. Five consecutive DAG-wide
+  failures would pause the DAG, which stops the activity tasks too. That takes 5 runs of 4
+  attempts each, and a loader that broken should stop and be looked at rather than run
+  quietly, so it is accepted rather than worked around.
 
 ### Cadence
 
@@ -78,6 +111,14 @@ from include.custom_functions.hubspot_api import (
     extract_activity_associations,
     split_qualified_name,
 )
+from include.custom_functions.hubspot_contact_company_links import (
+    ContactCompanyLinksConfig,
+    extract_contact_company_links,
+)
+
+# Shared plumbing the office-holder loader owns. Its attempt run id is the companion DAGs' one
+# convention, so a retry here is scoped exactly as it is there.
+from include.custom_functions.hubspot_office_holders import attempt_run_id
 from pendulum import datetime, duration
 
 t_log = logging.getLogger("airflow.task")
@@ -92,6 +133,12 @@ CONNECTION_VARIABLE = "hubspot_companion_databricks_conn_id"
 
 # Before the 12:02 and 00:02 builds, after the 11:00 and 23:00 pipeline runs.
 SCHEDULE = "30 11,23 * * *"
+
+# A first contacts load is about 25 to 30 minutes; a stuck paging loop should fail the task
+# rather than hold the DAG's only active-run slot. See the module docstring for the reasoning.
+CONTACTS_EXECUTION_TIMEOUT = duration(hours=3)
+
+CONTACTS_TASK_ID = "extract_contact_company_links"
 
 _ACTIVITY_NAMES = tuple(activity_object for activity_object, _ in ACTIVITY_OBJECTS)
 
@@ -117,9 +164,12 @@ def should_extract(activity_object: str, requested: list[str]) -> bool:
     # One writer per landing table, and a concurrent run would double the read load against
     # HubSpot for no gain.
     max_active_runs=1,
-    # Bounds concurrent HubSpot readers. Each task issues one request per 1,000 activities,
-    # so four at once stays far inside the per-portal rate limit.
-    max_active_tasks=len(ACTIVITY_OBJECTS),
+    # One slot per task, so no task ever queues another. The four activity tasks were the whole
+    # DAG when this was the activity count; the contacts task is a fifth independent reader, and
+    # leaving the cap at four would let a 30-minute first contacts load take the slot an activity
+    # task is waiting for, which delays the 12:02 and 00:02 builds. The cap bounds this DAG's
+    # concurrency, not the worker's: the worker's own `worker_concurrency` is the host bound.
+    max_active_tasks=len(ACTIVITY_OBJECTS) + 1,
     max_consecutive_failed_dag_runs=5,
     doc_md=__doc__,
     # Backoff rather than a flat delay: a retry is usually a rate limit or a transient
@@ -142,6 +192,11 @@ def should_extract(activity_object: str, requested: list[str]) -> bool:
             False,
             type="boolean",
             description="Ignore the derived cursor and re-read every activity.",
+        ),
+        "contacts": Param(
+            True,
+            type="boolean",
+            description="Also read every live contact's company links. Off skips only that task.",
         ),
     },
 )
@@ -183,6 +238,33 @@ def extract_hubspot_companion():
                 connection.close()
 
         _extract()
+
+    @task(task_id=CONTACTS_TASK_ID, execution_timeout=CONTACTS_EXECUTION_TIMEOUT)
+    def _extract_contact_company_links() -> dict:
+        context = get_current_context()
+        if not context["params"]["contacts"]:
+            t_log.info("contacts not requested; skipping the contact company links read")
+            return {"skipped": True}
+
+        catalog, schema = split_qualified_name(Variable.get(LANDING_SCHEMA_VARIABLE), LANDING_SCHEMA_VARIABLE)
+        config = ContactCompanyLinksConfig(
+            catalog=catalog,
+            schema=schema,
+            source_prefix=Variable.get(ACTIVITY_SOURCE_VARIABLE),
+            api_token=Variable.get(TOKEN_VARIABLE).strip(),
+            # Attempt-scoped, not the bare dag run id: a retry under the same run would otherwise
+            # publish rows the failed attempt left, then write the marker that publishes them.
+            run_id=attempt_run_id(context),
+            extracted_at=dt.now(UTC).isoformat(),
+        )
+
+        connection = connect_from_conn_id(CONNECTION_VARIABLE)
+        try:
+            return extract_contact_company_links(connection, config)
+        finally:
+            connection.close()
+
+    _extract_contact_company_links()
 
 
 extract_hubspot_companion()

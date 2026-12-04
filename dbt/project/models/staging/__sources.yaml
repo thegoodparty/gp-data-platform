@@ -2098,6 +2098,62 @@ sources:
           - name: dag_run_id
             description: The Airflow run that landed the row.
 
+      - name: companion_contact_company_associations
+        description: >
+          One row per contact per read: the complete set of company ids linked to
+          a HubSpot contact, as a JSON array. An explicit `[]` means the contact
+          has no linked company, which is different from no row at all and is the
+          reason the grain is a snapshot rather than a link per row. Append-only,
+          so a reader keeps the newest row per contact.
+
+          Newest snapshot wins, with no union across runs. A merge moves every
+          association of both records onto the survivor rather than dropping
+          them, so nothing needs preserving across runs; a reader picks the
+          newest row per `contact_id` among runs that carry a marker in
+          `companion_contact_company_associations_runs`.
+
+          The loader reads every live contact on every run and lands only the
+          contacts whose company set changed, a removal included, so the table
+          grows by the changed set rather than by the contact count after the
+          first run.
+
+          Only `toObjectId` lands: nothing reads an association label, and the
+          primary company already reaches the warehouse as Lakeflow's
+          `associatedcompanyid`.
+        columns:
+          - name: contact_id
+            description: The HubSpot contact's `hs_object_id`, as a string.
+          - name: company_ids_json
+            description: >
+              JSON array of linked HubSpot company ids. `[]` when the contact
+              has none.
+          - name: source_changed_at
+            description: >
+              The contact's own Lakeflow `lastmodifieddate` at the time of the
+              read. Not a cursor: the loader re-reads every contact each run,
+              because a link change may not move it.
+          - name: extracted_at
+            description: When the loader read this contact from HubSpot.
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+          - name: run_id
+            description: >
+              The Airflow attempt that landed the row: the dag run id plus the
+              try number, so a retry is its own run.
+
+      - name: companion_contact_company_associations_runs
+        description: >
+          One row per completed contact company links read, written after the
+          attempt's last snapshot row. Its presence is what makes an attempt's
+          rows readable, so a read that dies partway publishes nothing and leaves
+          the previous snapshots in force. Scoped to the attempt rather than the
+          dag run, so a retry cannot publish a failed attempt's rows.
+        columns:
+          - name: run_id
+            description: The Airflow attempt id the marker completes.
+          - name: completed_at
+            description: When the marker was written, and what orders two complete reads.
+
       - name: companion_feedback_submissions
         description: >
           One row per HubSpot feedback survey submission per run, the full sweep the

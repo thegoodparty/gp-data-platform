@@ -45,6 +45,10 @@ ANCHOR_TABLES = [
     ("gp_api_db_user", f"{CATALOG}.airbyte_source.gp_api_db_user", "last_name"),
     ("mart_civics.people", f"{CATALOG}.mart_civics.people", "last_name"),
     ("hubspot_contacts", f"{CATALOG}.airbyte_source.hubspot_api_contacts", "properties_lastname"),
+    # The contact columns have the same names, and this is the only copy of a contact that
+    # first appears after the freeze. Without it the anchor and every HubSpot id it resolves
+    # miss the people this landing table exists for.
+    ("hubspot_contacts_lakeflow", "raw.hubspot.contacts", "lastname"),
     ("br_candidacies", f"{CATALOG}.airbyte_source.ballotready_s3_candidacies_v3", "last_name"),
     ("br_office_holders", f"{CATALOG}.airbyte_source.ballotready_s3_office_holders_v3", "last_name"),
     # The loader's landing tables replaced Airbyte's, so a person who first appears in a
@@ -169,6 +173,33 @@ def build_probes(
                    or lower(coalesce(properties_lastname,'')) like {last_like}
                    or {sql_phone_digits("properties_phone")} like {phone_like}
                    or {blob("properties")}""",
+        ),
+        (
+            "A product",
+            "raw.hubspot.companion_contact_company_associations",
+            # The companion loader's contact-to-company landing, one row per contact per read.
+            # It carries no name, email or phone, only the contact id and the company ids, so
+            # the contact id is what this probe finds and it is resolved from both contact
+            # copies: the frozen Airbyte table holds pre-freeze contacts, Lakeflow the current
+            # ones, and a person who first appears after the freeze is only in the second.
+            # Read whole rather than at its newest row, because an id a later snapshot drops
+            # must still be reachable.
+            f"""select contact_id, company_ids_json, max(loaded_at) as newest_load
+                from raw.hubspot.companion_contact_company_associations
+                where contact_id in (
+                    select id
+                    from {CATALOG}.airbyte_source.hubspot_api_contacts
+                    where lower(coalesce(properties_email,'')) = {e}
+                       or lower(coalesce(properties_lastname,'')) like {last_like}
+                       or {sql_phone_digits("properties_phone")} like {phone_like}
+                    union
+                    select cast(hs_object_id as string)
+                    from raw.hubspot.contacts
+                    where lower(coalesce(email,'')) = {e}
+                       or lower(coalesce(lastname,'')) like {last_like}
+                       or {sql_phone_digits("phone")} like {phone_like}
+                )
+                group by contact_id, company_ids_json""",
         ),
         (
             "A product",
