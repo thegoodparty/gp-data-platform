@@ -47,6 +47,10 @@ ANCHOR_TABLES = [
     ("hubspot_contacts", f"{CATALOG}.airbyte_source.hubspot_api_contacts", "properties_lastname"),
     ("br_candidacies", f"{CATALOG}.airbyte_source.ballotready_s3_candidacies_v3", "last_name"),
     ("br_office_holders", f"{CATALOG}.airbyte_source.ballotready_s3_office_holders_v3", "last_name"),
+    # The loader's landing tables replaced Airbyte's, so a person who first appears in a
+    # post-2026-11-16 export is only here. The frozen pair above stays: those rows still exist.
+    ("br_candidacies_landed", "raw.ballotready.candidacies_v3", "last_name"),
+    ("br_office_holders_landed", "raw.ballotready.office_holders_v3", "last_name"),
     ("ts_candidates", f"{CATALOG}.airbyte_source.techspeed_gdrive_candidates", "last_name"),
     ("ts_officeholders", f"{CATALOG}.airbyte_source.techspeed_gdrive_officeholders", "last_name"),
     ("sent_to_hubspot", f"{CATALOG}.historical.ballotready_records_sent_to_hubspot", "last_name"),
@@ -278,6 +282,32 @@ def build_probes(
                        first_name, middle_name, last_name, nickname,
                        office_holder_mailing_address_line_1, contacts
                 from {CATALOG}.airbyte_source.ballotready_s3_office_holders_v3
+                where lower(coalesce(last_name,'')) like {last_like}
+                   or lower(coalesce(nickname,'')) like {last_like}
+                   or lower(coalesce(office_holder_mailing_address_line_1,'')) like {addr_like}
+                   or lower(cast(contacts as string)) like {email_like}
+                   or {sql_phone_digits("cast(contacts as string)")} like {phone_like}""",
+        ),
+        (
+            "B vendor civic",
+            # The loader's landing tables. Same vendor columns as the frozen pair above, so the
+            # same predicates apply; a person who first appears after the 2026-11-16 freeze is
+            # only here, and the frozen-only sweep would miss them.
+            "raw.ballotready.candidacies_v3",
+            f"""select id, candidate_id as br_person_id, candidacy_id as br_candidacy_id,
+                       first_name, last_name, email, phone, state
+                from raw.ballotready.candidacies_v3
+                where lower(coalesce(email,'')) = {e}
+                   or lower(coalesce(last_name,'')) like {last_like}
+                   or {sql_phone_digits("phone")} like {phone_like}""",
+        ),
+        (
+            "B vendor civic",
+            "raw.ballotready.office_holders_v3",
+            f"""select id, candidate_id as br_person_id, candidacy_id as br_candidacy_id,
+                       first_name, middle_name, last_name, nickname,
+                       office_holder_mailing_address_line_1, contacts
+                from raw.ballotready.office_holders_v3
                 where lower(coalesce(last_name,'')) like {last_like}
                    or lower(coalesce(nickname,'')) like {last_like}
                    or lower(coalesce(office_holder_mailing_address_line_1,'')) like {addr_like}

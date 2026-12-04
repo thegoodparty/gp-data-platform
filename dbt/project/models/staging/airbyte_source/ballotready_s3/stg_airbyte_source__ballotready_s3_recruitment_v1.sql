@@ -1,7 +1,9 @@
+{{ config(materialized="table") }}
+
 with
-    source as (
-        select * from {{ source("airbyte_source", "ballotready_s3_recruitment_v1") }}
-    ),
+
+    {{ ballotready_deduped("recruitment_v1") }}
+
     renamed as (
         select
             {{ adapter.quote("_airbyte_raw_id") }},
@@ -52,7 +54,7 @@ with
             {{ adapter.quote("has_majority_vote_primary") }},
             {{ adapter.quote("_ab_source_file_last_modified") }}
 
-        from source
+        from deduped
     )
 select *
 from renamed

@@ -1,10 +1,8 @@
+{{ config(materialized="table") }}
+
 with
 
-    source as (
-
-        select * from {{ source("airbyte_source", "ballotready_s3_candidacies_v3") }}
-
-    ),
+    {{ ballotready_deduped("candidacies_v3") }}
 
     renamed as (
 
@@ -61,7 +59,7 @@ with
             sub_area_value_secondary,
             _ab_source_file_last_modified
 
-        from source
+        from deduped
 
     )
 
