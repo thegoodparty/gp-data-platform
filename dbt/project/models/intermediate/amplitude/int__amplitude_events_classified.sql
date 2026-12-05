@@ -29,7 +29,6 @@ with
             c.family,
             c.product_area,
             c.is_machine_emitted,
-            c.is_recurrent,
             c.is_win,
             c.is_serve,
             c.is_shared,
