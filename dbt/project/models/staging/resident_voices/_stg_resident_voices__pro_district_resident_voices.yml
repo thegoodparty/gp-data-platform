@@ -25,6 +25,8 @@ models:
         description: >
           What the resident said, first person, one or two sentences. Free text, so it is
           masked for a masked reader.
+        data_tests:
+          - not_null
         databricks_tags:
           sensitive: confidential
       - name: is_synthetic

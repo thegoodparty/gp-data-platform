@@ -1061,6 +1061,8 @@ models:
         description: >
           What the resident said, first person. Free text, masked for a masked reader on
           the way through staging.
+        data_tests:
+          - not_null
       - name: is_synthetic
         description: >
           True when the comment was generated, not said. Whatever shows a comment must
