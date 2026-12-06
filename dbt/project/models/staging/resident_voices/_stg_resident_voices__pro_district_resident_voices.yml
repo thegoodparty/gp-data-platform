@@ -1,0 +1,54 @@
+version: 2
+
+models:
+  - name: stg_resident_voices__pro_district_resident_voices
+    description: >
+      The research table's resident comments with the ten columns product reads. The
+      speaker's user and campaign ids, the topic and event date, and the district's name,
+      type and state are dropped here, so they exist in no dbt relation. Names and types
+      are the source's, unchanged.
+
+      `quote` and the two fuzzed coordinates carry `sensitive` here rather than at the
+      source: the source-tag hook does not reach `sandbox`, and CI refuses a declaration it
+      cannot write.
+    columns:
+      - name: district_id
+        description: >
+          The election database's district id, which is what gp-api resolves the office to,
+          so no crosswalk is kept.
+      - name: quote_id
+        description: The comment's id, stable across rebuilds of the research table.
+      - name: quote
+        description: >
+          What the resident said, first person, one or two sentences. Free text, so it is
+          masked for a masked reader.
+        databricks_tags:
+          sensitive: confidential
+      - name: is_synthetic
+        description: >
+          True when the comment was generated rather than said. The research table
+          synthesizes rows to fill a district's map, so most rows carry true.
+      - name: source
+        description: >
+          Where a real comment came from, such as a public comment, a Serve poll, a 311
+          report or meeting minutes; null on synthetic rows.
+      - name: tier
+        description: >
+          Research quality band for a real comment, 1 best. Null on synthetic rows, and
+          tier 4 is a resident asking for their own project rather than commenting.
+      - name: display_rank
+        description: The research table's own ordering of comments within a district.
+      - name: location_status
+        description: Whether the research pass could place the speaker inside the district.
+      - name: lat_fuzzed
+        description: >
+          Latitude of the mean of five in-district homes near the speaker, never the
+          speaker's own. Null where the speaker could not be placed in the district.
+          Masked for a masked reader like any coordinate.
+        databricks_tags:
+          sensitive: confidential
+      - name: lon_fuzzed
+        description: >
+          Longitude of the same fuzzed point as lat_fuzzed. Masked for a masked reader.
+        databricks_tags:
+          sensitive: confidential

@@ -1022,3 +1022,60 @@ models:
         description: The latest non-null uploaded value, by upload time then row.
       - name: last_uploaded_at
         description: When the latest upload naming this person was created.
+
+  - name: gp_api_resident_voices
+    config:
+      # Nothing upstream of this table is tagged, since it reads a sandbox source, so
+      # `classified` would never propagate and the row filter would close the table.
+      databricks_tags:
+        classified: "true"
+    description: >
+      What residents in a district have said, for the Serve winner welcome's map. One row
+      per comment, keyed by district_id, which is the election database's district id, so
+      the read needs no crosswalk. gp-api selects these ten columns by name, filtered to
+      one district, and picks the six to show; nothing but a comment's words, a fuzzed
+      point and whether it is synthesized leaves the app.
+
+      Most rows are synthetic: the research table generates comments to fill a district's
+      map. `is_synthetic` is the only thing that says so, so a synthetic comment must be
+      labelled synthetic wherever it is shown; it is not a lesser real comment. The
+      coordinates are already fuzzed (the mean of five in-district homes near the speaker,
+      never the speaker's), so they are safe to send to a browser, and no finer location
+      is held here.
+
+      A copy of the research table rather than a view over it, so the grant on this schema
+      is all gp-api needs. Read access is limited to mart_gp_api_readers.
+    columns:
+      - name: district_id
+        description: The election database's district id, the key gp-api filters on.
+        data_tests:
+          - not_null
+      - name: quote_id
+        description: The comment's id.
+        data_tests:
+          - not_null
+          - unique
+      - name: quote
+        description: >
+          What the resident said, first person. Free text, masked for a masked reader on
+          the way through staging.
+      - name: is_synthetic
+        description: >
+          True when the comment was generated, not said. Whatever shows a comment must
+          label a synthetic one as synthetic.
+        data_tests:
+          - not_null
+      - name: source
+        description: Where a real comment came from; null on synthetic rows.
+      - name: tier
+        description: Research quality band for a real comment, 1 best; null when synthetic.
+      - name: display_rank
+        description: The research table's own ordering of comments within a district.
+      - name: location_status
+        description: Whether the research pass could place the speaker inside the district.
+      - name: lat_fuzzed
+        description: >
+          Latitude of the fuzzed point, already the mean of several in-district homes near
+          the speaker, never the speaker's own. Null where the speaker could not be placed.
+      - name: lon_fuzzed
+        description: Longitude of the same fuzzed point as lat_fuzzed.
