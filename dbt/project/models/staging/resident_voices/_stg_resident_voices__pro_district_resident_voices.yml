@@ -8,6 +8,9 @@ models:
       type and state are dropped here, so they exist in no dbt relation. Names and types
       are the source's, unchanged.
 
+      `user_ids` is read and never selected, because a comment whose speaker has asked for
+      deletion is filtered out here.
+
       `quote` and the two fuzzed coordinates carry `sensitive` here rather than at the
       source: the source-tag hook does not reach `sandbox`, and CI refuses a declaration it
       cannot write.
@@ -15,9 +18,9 @@ models:
       - name: district_id
         description: >
           The election database's district id, which is what gp-api resolves the office to,
-          so no crosswalk is kept.
+          so no crosswalk is kept. A district has many comments; quote_id is the row key.
       - name: quote_id
-        description: The comment's id, stable across rebuilds of the research table.
+        description: The comment's id.
       - name: quote
         description: >
           What the resident said, first person, one or two sentences. Free text, so it is
@@ -30,8 +33,9 @@ models:
           synthesizes rows to fill a district's map, so most rows carry true.
       - name: source
         description: >
-          Where a real comment came from, such as a public comment, a Serve poll, a 311
-          report or meeting minutes; null on synthetic rows.
+          Where the comment came from, such as a public comment, a Serve poll, a 311
+          report or meeting minutes. Synthetic rows carry the literal value `synthetic`,
+          so this column is the coarse form of `is_synthetic`, not a real-only label.
       - name: tier
         description: >
           Research quality band for a real comment, 1 best. Null on synthetic rows, and
@@ -39,12 +43,15 @@ models:
       - name: display_rank
         description: The research table's own ordering of comments within a district.
       - name: location_status
-        description: Whether the research pass could place the speaker inside the district.
+        description: >
+          One of `verified_in_district`, `outside_district`, `unverified` or `no_location`.
+          Only the first carries a point.
       - name: lat_fuzzed
         description: >
           Latitude of the mean of five in-district homes near the speaker, never the
-          speaker's own. Null where the speaker could not be placed in the district.
-          Masked for a masked reader like any coordinate.
+          speaker's own, so it is already safe to send to a browser. Null wherever the
+          research pass could not verify a point in the district, which is where
+          location_status says so. Masked for a masked reader like any coordinate.
         databricks_tags:
           sensitive: confidential
       - name: lon_fuzzed

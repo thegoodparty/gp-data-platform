@@ -1047,7 +1047,9 @@ models:
       is all gp-api needs. Read access is limited to mart_gp_api_readers.
     columns:
       - name: district_id
-        description: The election database's district id, the key gp-api filters on.
+        description: >-
+          The election database's district id, which gp-api filters on. A district has
+          several comments; quote_id is the row key.
         data_tests:
           - not_null
       - name: quote_id
@@ -1066,16 +1068,19 @@ models:
         data_tests:
           - not_null
       - name: source
-        description: Where a real comment came from; null on synthetic rows.
+        description: >-
+          Where the comment came from. Synthetic rows say `synthetic`; see is_synthetic.
       - name: tier
         description: Research quality band for a real comment, 1 best; null when synthetic.
       - name: display_rank
         description: The research table's own ordering of comments within a district.
       - name: location_status
-        description: Whether the research pass could place the speaker inside the district.
+        description: >-
+          Whether the research pass could place the speaker inside the district. Only
+          `verified_in_district` rows carry a point.
       - name: lat_fuzzed
-        description: >
-          Latitude of the fuzzed point, already the mean of several in-district homes near
-          the speaker, never the speaker's own. Null where the speaker could not be placed.
+        description: >-
+          Latitude of the fuzzed point (several in-district homes near the speaker, never
+          the speaker's own). Null where the speaker could not be placed in the district.
       - name: lon_fuzzed
         description: Longitude of the same fuzzed point as lat_fuzzed.
