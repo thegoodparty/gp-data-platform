@@ -218,18 +218,6 @@ the marts before matcha has rerun and they carry the person from the previous cl
    Do not rely on the nightly sync until this holds.
 6. Run the `sync_election_api` DAG. It rebuilds all 13 tables and swaps set-wise, so
    once step 5 holds, the person is removed from the serving database.
-7. Rebuild the resident-voices mart if the request touched a gp-api user. The Serve
-   welcome's comments are a table copied out of the research sandbox, so it keeps
-   serving a suppressed speaker's comment until the next build replaces it:
-
-   ```bash
-   dbt build --select +gp_api_resident_voices
-   ```
-
-   The `+` matters: the other selector builds the mart alone and runs neither check.
-   The staging model filters the register on `user_ids`, a semicolon-delimited list, so
-   one suppressed speaker removes every comment that names them, and
-   `assert_resident_voices_suppressed_speakers_excluded` fails the build if any survives.
 
 ## Step 6: verify
 

@@ -8,8 +8,9 @@ models:
       type and state are dropped here, so they exist in no dbt relation. Names and types
       are the source's, unchanged.
 
-      `user_ids` is read and never selected, because a comment whose speaker has asked for
-      deletion is filtered out here.
+      `user_ids` and `campaign_ids` both list the Pro users whose campaigns sit in the
+      district, not the resident who said the comment, so dropping them leaves no
+      identifier of any person.
 
       `quote` and the two fuzzed coordinates carry `sensitive` here rather than at the
       source: the source-tag hook does not reach `sandbox`, and CI refuses a declaration it

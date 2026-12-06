@@ -6990,10 +6990,12 @@ sources:
         description: >
           Every Pro campaign district's resident comments, real and synthetic, at most a
           few dozen a district. gp-api reads ten of its columns; the rest are dropped in
-          staging, so the per-person and per-campaign ids, the topic and event date, and
-          the district's own name, type and state never reach a dbt-built relation. A
-          hand-built table can gain a column without notice, so staging names the columns
-          it keeps rather than selecting all of them.
+          staging, so the topic and event date, the district's own name, type and state,
+          and the two id lists never reach a dbt-built relation. `user_ids` and
+          `campaign_ids` both name Pro users whose campaigns sit in the district rather
+          than the resident who said the comment, so the published table carries no
+          identifier of a person. A hand-built table can gain a column without notice, so
+          staging names the columns it keeps rather than selecting all of them.
 
   - name: dbt_hugh
     schema: dbt_hugh

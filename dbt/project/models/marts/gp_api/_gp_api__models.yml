@@ -1043,8 +1043,21 @@ models:
       never the speaker's), so they are safe to send to a browser, and no finer location
       is held here.
 
+      Carries no identifier of any person. The source's user and campaign id lists both
+      name Pro users whose campaigns sit in the district, not the resident who said the
+      comment, and staging drops them along with the topic and event date.
+
       A copy of the research table rather than a view over it, so the grant on this schema
       is all gp-api needs. Read access is limited to mart_gp_api_readers.
+    data_tests:
+      # An empty build passes every column test vacuously and replaces a populated table,
+      # so a floor is the only check that catches one. Warn, not error: an empty table is
+      # a state gp-api handles by skipping the map, so it must not block the build.
+      - dbt_expectations.expect_table_row_count_to_be_between:
+          arguments:
+            min_value: 1
+          config:
+            severity: warn
     columns:
       - name: district_id
         description: >-
