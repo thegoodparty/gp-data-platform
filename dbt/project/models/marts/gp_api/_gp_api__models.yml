@@ -1072,10 +1072,13 @@ models:
           - unique
       - name: quote
         description: >
-          What the resident said, first person. Free text, masked for a masked reader on
-          the way through staging.
+          What the resident said, first person. Free text, masked for a masked reader.
         data_tests:
           - not_null
+        # The staging model is ephemeral, so it has no relation to carry a tag: the
+        # declarations have to sit on the mart's own columns or nothing is masked.
+        databricks_tags:
+          sensitive: confidential
       - name: is_synthetic
         description: >
           True when the comment was generated, not said. Whatever shows a comment must
@@ -1097,5 +1100,9 @@ models:
         description: >-
           Latitude of the fuzzed point (several in-district homes near the speaker, never
           the speaker's own). Null where the speaker could not be placed in the district.
+        databricks_tags:
+          sensitive: confidential
       - name: lon_fuzzed
         description: Longitude of the same fuzzed point as lat_fuzzed.
+        databricks_tags:
+          sensitive: confidential
