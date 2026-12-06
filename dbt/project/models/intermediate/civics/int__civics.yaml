@@ -3430,14 +3430,22 @@ models:
       gp_api ('elected_official_gp_api_user' salt) so they don't collide
       with BR/TS canonical IDs.
 
+      Two users can reach one canonical, because one person can hold two
+      different seats with two app accounts while BR keys both seats to one
+      candidate. Exactly one adopts the canonical: the user holding the BR
+      person's selected (latest) term, then the oldest app account. The others
+      fall back to the salted self-key with the bridge audit columns null,
+      the same shape as an unmatched user.
+
       `hubspot_contact_id` is renamed and cast in staging
       (`stg_airbyte_source__gp_api_db_user`).
 
     tests:
-      # Canonical uniqueness on adopted BR canonicals. Catches the
-      # multi-gp_api-adopting-same-BR-person failure mode that bridge term
-      # uniqueness alone does not catch (e.g., two gp_api users bridging
-      # to two different terms of the same BR person).
+      # Guards the canonical uniqueness this model now resolves: two users
+      # bridged to two terms of one BR person collapse to one adopter plus a
+      # self-key. The mart's unique tests on gp_elected_official_id and
+      # br_candidate_id would fail if the resolution regressed, so this must
+      # stay an error, not a warning.
       - dbt_utils.expression_is_true:
           arguments:
             expression: "(select count(distinct gp_elected_official_id) from {{ ref('int__civics_elected_official_gp_api_person') }} where bridge_br_office_holder_id is not null) = (select count(*) from {{ ref('int__civics_elected_official_gp_api_person') }} where bridge_br_office_holder_id is not null)"
@@ -3450,8 +3458,9 @@ models:
         description: |
           Canonical person UUID. For bridge-matched users, equals BR's
           gp_elected_official_id (adopted via the bridge). For unmatched
-          users, a salted UUID with 'elected_official_gp_api_user' prefix
-          to prevent accidental collision with BR/TS canonicals.
+          users, and for a second user reaching the same person's canonical,
+          a salted UUID with 'elected_official_gp_api_user' prefix to prevent
+          accidental collision with BR/TS canonicals.
         data_tests:
           - not_null
       - name: gp_api_user_id
@@ -5065,3 +5074,65 @@ models:
           - accepted_values:
               arguments:
                 values: ["br_position_id", "normalized_position"]
+
+unit_tests:
+  # One person holds two different seats with two app accounts, and BR keys both
+  # seats to one candidate. Only the user holding the BR person's selected term
+  # adopts the canonical; the other self-keys with a null bridge audit.
+  - name: gp_api_person_two_users_one_canonical_takes_the_selected_term
+    model: int__civics_elected_official_gp_api_person
+    given:
+      - input: ref('int__civics_elected_official_gp_api')
+        rows:
+          # Older app account, earlier seat, but not the BR person's selected term.
+          - {gp_api_elected_office_id: "eo_older", gp_api_user_id: 10, gp_api_campaign_id: 100, gp_api_organization_slug: "org-a", created_at: "2026-04-07 00:00:00", updated_at: "2026-04-07 00:00:00", first_name: "Sam", last_name: "Example", full_name: "Sam Example", email: "a@example.com", phone: "5550000001", candidate_office: "Council", office_level: "city", office_type: "office", state: "NE", term_start_date: "2025-01-01", party_affiliation: null}
+          # Newer account for the seat whose term BR selected.
+          - {gp_api_elected_office_id: "eo_newer", gp_api_user_id: 20, gp_api_campaign_id: 200, gp_api_organization_slug: "org-b", created_at: "2026-11-09 00:00:00", updated_at: "2026-11-09 00:00:00", first_name: "Sam", last_name: "Example", full_name: "Sam Example", email: "b@example.com", phone: "5550000002", candidate_office: "Board", office_level: "county", office_type: "office", state: "NE", term_start_date: "2027-01-01", party_affiliation: null}
+      - input: ref('int__civics_elected_official_gp_api_bridge')
+        rows:
+          - {gp_api_elected_office_id: "eo_older", gp_api_user_id: 10, gp_api_campaign_id: 100, gp_api_organization_slug: "org-a", sworn_in_date: "2025-01-01", cluster_id: "cluster-1", br_office_holder_id: 501, br_candidate_id: 900, ts_officeholder_id: null, br_term_start_date: "2025-01-01", days_to_sworn_in: 0, hubspot_company_id: null}
+          - {gp_api_elected_office_id: "eo_newer", gp_api_user_id: 20, gp_api_campaign_id: 200, gp_api_organization_slug: "org-b", sworn_in_date: "2027-01-01", cluster_id: "cluster-2", br_office_holder_id: 502, br_candidate_id: 900, ts_officeholder_id: null, br_term_start_date: "2027-01-01", days_to_sworn_in: 0, hubspot_company_id: null}
+      - input: ref('int__civics_elected_official_ballotready_person')
+        rows:
+          # Both seats resolve to one BR candidate; term 502 is the latest, so selected.
+          - {gp_elected_official_id: "11111111-1111-1111-1111-111111111111", br_candidate_id: 900, selected_br_office_holder_id: 502}
+      - input: ref('stg_airbyte_source__gp_api_db_user')
+        rows:
+          - {id: 10, hubspot_contact_id: "hub-10"}
+          - {id: 20, hubspot_contact_id: null}
+    expect:
+      # The selected-term user adopts the canonical and keeps the bridge audit;
+      # the other self-keys and its bridge audit is null.
+      rows:
+        - {gp_api_user_id: 10, gp_elected_official_id: "c1bcf4c3-ac44-c81a-809f-f2ab81370060", er_cluster_id: null, bridge_br_office_holder_id: null, bridge_br_candidate_id: null}
+        - {gp_api_user_id: 20, gp_elected_official_id: "11111111-1111-1111-1111-111111111111", er_cluster_id: "cluster-2", bridge_br_office_holder_id: 502, bridge_br_candidate_id: 900}
+
+  # No contender holds the BR person's selected term, so the account-age tiebreak
+  # decides. The older app account has the newer elected-office record, so ranking
+  # by the office record instead of the account would pick the wrong user.
+  - name: gp_api_person_fallback_ranks_on_account_age
+    model: int__civics_elected_official_gp_api_person
+    given:
+      - input: ref('int__civics_elected_official_gp_api')
+        rows:
+          # Older app account, newer elected-office record.
+          - {gp_api_elected_office_id: "eo_a", gp_api_user_id: 30, gp_api_campaign_id: 300, gp_api_organization_slug: "org-c", created_at: "2026-10-01 00:00:00", updated_at: "2026-10-01 00:00:00", first_name: "Alex", last_name: "Example", full_name: "Alex Example", email: "c@example.com", phone: "5550000003", candidate_office: "Council", office_level: "city", office_type: "office", state: "NE", term_start_date: "2025-01-01", party_affiliation: null}
+          # Newer app account, older elected-office record.
+          - {gp_api_elected_office_id: "eo_b", gp_api_user_id: 40, gp_api_campaign_id: 400, gp_api_organization_slug: "org-d", created_at: "2025-06-01 00:00:00", updated_at: "2025-06-01 00:00:00", first_name: "Alex", last_name: "Example", full_name: "Alex Example", email: "d@example.com", phone: "5550000004", candidate_office: "Board", office_level: "county", office_type: "office", state: "NE", term_start_date: "2026-01-01", party_affiliation: null}
+      - input: ref('int__civics_elected_official_gp_api_bridge')
+        rows:
+          - {gp_api_elected_office_id: "eo_a", gp_api_user_id: 30, gp_api_campaign_id: 300, gp_api_organization_slug: "org-c", sworn_in_date: "2025-01-01", cluster_id: "cluster-3", br_office_holder_id: 601, br_candidate_id: 901, ts_officeholder_id: null, br_term_start_date: "2025-01-01", days_to_sworn_in: 0, hubspot_company_id: null}
+          - {gp_api_elected_office_id: "eo_b", gp_api_user_id: 40, gp_api_campaign_id: 400, gp_api_organization_slug: "org-d", sworn_in_date: "2026-01-01", cluster_id: "cluster-4", br_office_holder_id: 602, br_candidate_id: 901, ts_officeholder_id: null, br_term_start_date: "2026-01-01", days_to_sworn_in: 0, hubspot_company_id: null}
+      - input: ref('int__civics_elected_official_ballotready_person')
+        rows:
+          # Neither 601 nor 602 is the selected term, so the rank falls through to age.
+          - {gp_elected_official_id: "22222222-2222-2222-2222-222222222222", br_candidate_id: 901, selected_br_office_holder_id: 603}
+      - input: ref('stg_airbyte_source__gp_api_db_user')
+        rows:
+          - {id: 30, hubspot_contact_id: null, created_at: "2026-08-01 00:00:00"}
+          - {id: 40, hubspot_contact_id: null, created_at: "2026-09-01 00:00:00"}
+    expect:
+      # User 30 has the older app account, so it adopts and keeps its bridge audit.
+      rows:
+        - {gp_api_user_id: 30, gp_elected_official_id: "22222222-2222-2222-2222-222222222222", er_cluster_id: "cluster-3", bridge_br_office_holder_id: 601, bridge_br_candidate_id: 901}
+        - {gp_api_user_id: 40, gp_elected_official_id: "54ef54e1-be74-9696-7907-a9dba20e99d2", er_cluster_id: null, bridge_br_office_holder_id: null, bridge_br_candidate_id: null}
