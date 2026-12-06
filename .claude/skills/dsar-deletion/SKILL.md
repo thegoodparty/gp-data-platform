@@ -223,12 +223,13 @@ the marts before matcha has rerun and they carry the person from the previous cl
    serving a suppressed speaker's comment until the next build replaces it:
 
    ```bash
-   dbt build --select gp_api_resident_voices
+   dbt build --select +gp_api_resident_voices
    ```
 
+   The `+` matters: the other selector builds the mart alone and runs neither check.
    The staging model filters the register on `user_ids`, a semicolon-delimited list, so
-   one suppressed speaker removes every comment that names them. Confirm the row is gone
-   with `assert_resident_voices_suppressed_speakers_excluded`, which the same build runs.
+   one suppressed speaker removes every comment that names them, and
+   `assert_resident_voices_suppressed_speakers_excluded` fails the build if any survives.
 
 ## Step 6: verify
 

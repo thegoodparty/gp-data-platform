@@ -1,5 +1,11 @@
+{{ config(materialized="ephemeral") }}
+
 -- The ten columns product reads, and nothing else. The projection is explicit
 -- because a hand-built source can gain a column without notice.
+--
+-- Ephemeral: `quote` is free text and `user_ids` is read to filter on, so a
+-- materialized view would expose the sandbox table's text to every holder of
+-- SELECT on the staging schema. As a CTE it exists only inside the mart.
 select
     district_id,
     quote_id,
