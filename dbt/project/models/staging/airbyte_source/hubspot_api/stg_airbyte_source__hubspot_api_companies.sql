@@ -1,9 +1,8 @@
--- Reads Lakeflow's companies table, with the two columns Lakeflow does not carry
--- joined from the frozen Airbyte table by id.
+-- Reads Lakeflow's companies table.
 --
 -- Live ids only: company_viability_hubspot INNER-joins this model as its proof a
--- Record ID still exists, so a frozen-only company would put a deleted id into an
--- import CSV and the import would error.
+-- Record ID still exists, so a company only the frozen Airbyte table holds would put
+-- a deleted id into an import CSV and the import would error.
 --
 -- Lakeflow hands every property over as text, so the numeric casts use a double
 -- round-trip: float is 32-bit here and rounds above about 16.7 million, and
@@ -49,30 +48,11 @@ with
             cast(createdate as timestamp) as created_at,
             cast(hs_lastmodifieddate as timestamp) as updated_at
         from {{ source("lakeflow_source", "companies") }}
-    ),
-
-    -- The two columns Lakeflow has no source for. candidates_seats feeds a
-    -- coalesce in int__hubspot_contacts_w_companies, so dropping it would move
-    -- published values.
-    frozen_extras as (
-        select
-            cast(id as string) as id,
-            cast(properties_candidates_seats as int) as candidates_seats,
-            contacts
-        from {{ source("airbyte_source", "hubspot_api_companies") }}
-    ),
-
-    joined as (
-        select
-            lakeflow_companies.*, frozen_extras.candidates_seats, frozen_extras.contacts
-        from lakeflow_companies
-        left join frozen_extras on lakeflow_companies.id = frozen_extras.id
     )
 
 select
     -- identifiers
     id,
-    contacts,
 
     -- candidate information
     br_race_id,
@@ -81,7 +61,6 @@ select
     candidate_office,
     candidate_party,
     candidate_district,
-    candidates_seats,
     verified_candidates,
     {{ cast_to_boolean("pledge_status") }} as is_pledged,
     {{ cast_to_boolean("incumbent") }} as is_incumbent,
@@ -144,6 +123,6 @@ select
     -- metadata
     created_at,
     updated_at
-from joined
+from lakeflow_companies
 -- Email only: a company phone can be a shared campaign line.
 where {{ dsar_not_suppressed("candidate_email", "email") }}
