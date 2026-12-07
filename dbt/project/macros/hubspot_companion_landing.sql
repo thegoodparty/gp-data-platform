@@ -14,15 +14,8 @@
 {% endmacro %}
 
 {#-
-    A companion activity's contact ids rebuilt in the bare-number form the frozen
-    engagements feed uses, for the staging models that publish that column.
-
-    The loader writes JSON of string ids (`["1","2"]`) while the engagements feed
-    stores bare numbers (`[1,2]`). Both parse identically under
-    `from_json(x, 'array<string>')`, which is how every reader reads them, but the
-    column historically held bare numbers and keeping that shape byte for byte is
-    cheaper than explaining a change. An empty set rebuilds as `[]`, and a null
-    stays null so an activity with no companion row lands exactly as before.
+    Companion contact ids in the frozen engagements feed's bare-number form (`[1,2]`),
+    so the column keeps one shape. Null stays null.
 -#}
 {% macro companion_contact_ids_bare(column) %}
     concat('[', array_join(from_json({{ column }}, 'array<string>'), ','), ']')

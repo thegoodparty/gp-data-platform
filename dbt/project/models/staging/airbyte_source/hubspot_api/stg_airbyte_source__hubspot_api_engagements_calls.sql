@@ -98,10 +98,9 @@ with
             greatest(f.is_gdpr_deleted, l.is_gdpr_deleted) as is_gdpr_deleted,
             coalesce(f.created_at, l.created_at) as created_at,
             coalesce(l.updated_at, f.updated_at) as updated_at,
-            -- The frozen row wins outright, null included: 2,587 pre-freeze calls
-            -- carry a deliberate null rather than an empty array, and filling them
-            -- would move rows this change is not about. Only a row the frozen feed
-            -- does not hold takes the companion link.
+            -- The frozen row wins outright, null included: that feed writes null, not
+            -- `[]`, for a call with no contact. Only a call it never held takes the
+            -- companion link.
             case when f.id is null then l.contacts else f.contacts end as contacts,
             f.companies,
             f.deals,

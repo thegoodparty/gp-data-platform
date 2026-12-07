@@ -1,24 +1,11 @@
--- The newest companion snapshot of each activity's linked contact ids, one row
--- per activity, shared by the two staging models that need it: `contact_ids` on
--- the engagements model, `contacts` on the calls one.
+-- Newest companion snapshot of each activity's contact ids, read by the engagements
+-- and calls staging models. A table so the ranking over the append-only landing runs
+-- once, not per reader.
 --
--- A table because both models read it and the landing is append-only, so the
--- newest-row ranking over a table that gains rows every run is done once here
--- rather than once per reader.
---
--- The rank order is the analysis's (loaded_at, then extracted_at). No completion
--- marker exists for this landing and none is needed: the loader raises on any
--- error except no-associations, so a failed batch lands nothing, and a partial
--- run leaves unread activities at their previous snapshot, which is still true
--- as of that read.
---
--- `contact_ids_json` is passed through as landed, because the two frozen feeds
--- disagree on its form and each staging model rebuilds its own. An activity with
--- no companion row has no output row here, so the left join in staging leaves it
--- null exactly as it was before.
---
--- A missing landing table fails the build in prod and CI; only a dev run that
--- overrides the landing var gets the typed empty set.
+-- No run marker: the loader raises on any error but no-associations, so a failed
+-- batch lands nothing and a partial run leaves an activity at its last read.
+-- contact_ids_json passes through as landed; each staging model rebuilds its frozen
+-- form. A missing landing fails prod and CI; a dev override gets the empty set.
 {%- set landing = source(
     "hubspot_companion", "companion_activity_contact_associations"
 ) -%}
