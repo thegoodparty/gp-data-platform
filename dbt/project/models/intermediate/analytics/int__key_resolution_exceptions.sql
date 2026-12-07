@@ -1,3 +1,5 @@
+{{ config(materialized="table") }}
+
 -- Source records that should reach a gp-api user and do not. A Stripe customer
 -- with no user paid us without an account, which is worth surfacing rather
 -- than dropping.

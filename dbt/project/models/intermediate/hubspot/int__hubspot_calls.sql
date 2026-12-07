@@ -1,6 +1,7 @@
 {{
     config(
         auto_liquid_cluster=true,
+        materialized="table",
     )
 }}
 

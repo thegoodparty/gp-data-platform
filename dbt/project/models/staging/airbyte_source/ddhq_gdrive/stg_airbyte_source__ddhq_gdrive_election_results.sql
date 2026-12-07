@@ -1,3 +1,5 @@
+{{ config(materialized="table") }}
+
 with
     source as ({{ ddhq_gdrive_election_results_merged() }}),
 

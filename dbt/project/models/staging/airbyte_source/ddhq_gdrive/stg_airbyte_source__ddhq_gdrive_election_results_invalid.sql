@@ -1,3 +1,5 @@
+{{ config(materialized="table") }}
+
 -- DDHQ election results rows that fail data quality checks.
 -- Reads from the raw source (not the staging model) since staging
 -- filters these rows out.

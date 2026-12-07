@@ -1,3 +1,5 @@
+{{ config(materialized="table") }}
+
 with
     position as (
         select * from {{ ref("stg_airbyte_source__ballotready_api_position") }}

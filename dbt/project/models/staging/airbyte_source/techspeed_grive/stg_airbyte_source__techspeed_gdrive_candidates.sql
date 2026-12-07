@@ -1,3 +1,5 @@
+{{ config(materialized="table") }}
+
 with
     source as (
         select * from {{ source("airbyte_source", "techspeed_gdrive_candidates") }}

@@ -1,4 +1,4 @@
-{{ config(materialized="view") }}
+{{ config(materialized="table") }}
 
 /*
     One row per Amplitude event with the product it was used from.

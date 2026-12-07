@@ -1,4 +1,4 @@
-{{ config(materialized="view", tblproperties={}) }}
+{{ config(materialized="table", tblproperties={}) }}
 
 -- Viability 2.0 and race attributes -> HubSpot Company import feed (DATA-1976).
 -- Companion to `candidacy_hubspot`: that feed CREATES contacts already carrying a

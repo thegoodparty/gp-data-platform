@@ -1,4 +1,4 @@
-{{ config(materialized="view", tblproperties={}) }}
+{{ config(materialized="table", tblproperties={}) }}
 
 -- Databricks-owned attributes -> EXISTING HubSpot contacts, matched on the contact's
 -- HubSpot Record ID (hubspot_contact_id; map it to Record ID on import).
