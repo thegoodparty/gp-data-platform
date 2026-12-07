@@ -1,16 +1,21 @@
 -- Frozen Airbyte engagements plus a v1 projection of the five Lakeflow activity
 -- tables. The name still says airbyte because 138 models ref it.
 --
--- The frozen feed wins on id for every type: the Lakeflow activity tables carry
--- no associations, and int__user_hubspot_touches drops unassociated activities,
--- so a Lakeflow-owned row would leave the touch history while the row count
--- stayed flat. lakeflow_authoritative_engagement_types holds the exceptions and
--- is empty. SMS, CONVERSATION_SESSION and CUSTOM_CHANNEL_CONVERSATION have no
--- Lakeflow table at all. The loader time is materialized separately because
--- `_metadata` cannot survive a view referenced twice.
+-- The frozen feed wins on id for every type. int__user_hubspot_touches drops
+-- unassociated activities, so a Lakeflow-owned row taking its associations from a
+-- feed that lacked them would leave the touch history while the row count stayed
+-- flat. lakeflow_authoritative_engagement_types holds the exceptions and is empty.
+-- SMS, CONVERSATION_SESSION and CUSTOM_CHANNEL_CONVERSATION have no Lakeflow table
+-- at all. The loader time is materialized separately because `_metadata` cannot
+-- survive a view referenced twice.
+--
+-- Meetings, notes and tasks take their contact ids from the companion associations
+-- loader, which is the only holder of an activity-to-contact link now that the
+-- frozen feed has stopped. Emails keep the single id their own Lakeflow column
+-- carries. Company and deal links stay null: nothing reads an activity's, so the
+-- loader does not land them.
 {% set associations %}
-    -- No Lakeflow column carries an association of any kind.
-    cast(null as string) as contact_ids,
+    -- Company and deal links have no companion loader and no reader.
     cast(null as string) as company_ids,
     cast(null as string) as deal_ids,
 {% endset %}
@@ -25,6 +30,9 @@
         c.hs_createdate as created_at,
         c.hs_lastmodifieddate as updated_at,
         nullif(c.hubspot_owner_id, '') as hubspot_owner_id,
+        -- Left null on purpose. The touch history's call leg reads the calls model,
+        -- and its other_touches leg excludes CALL, so nothing reads this column here.
+        cast(null as string) as contact_ids,
         {{ associations }}
         -- A call's title lives on the calls stream, not the engagement envelope.
         cast(null as string) as subject,
@@ -91,6 +99,8 @@
         c.hs_createdate as created_at,
         c.hs_lastmodifieddate as updated_at,
         nullif(c.hubspot_owner_id, '') as hubspot_owner_id,
+        -- An activity with no companion row keeps null, which is what it had before.
+        {{ companion_contact_ids_bare("a.contact_ids_json") }} as contact_ids,
         {{ associations }}
         cast(null as string) as subject,
         cast(null as string) as status,
@@ -102,6 +112,9 @@
     inner join
         {{ ref("int__hubspot_lakeflow_activity_loaded_at") }} as lt
         on lt.activity_id = c.hs_object_id and lt.activity_type = 'MEETING'
+    left join
+        {{ ref("int__hubspot_activity_contact_associations") }} as a
+        on a.activity_id = c.hs_object_id and a.activity_type = 'MEETING'
 {% endset %}
 
 {% set lakeflow_notes %}
@@ -114,6 +127,7 @@
         c.hs_createdate as created_at,
         c.hs_lastmodifieddate as updated_at,
         nullif(c.hubspot_owner_id, '') as hubspot_owner_id,
+        {{ companion_contact_ids_bare("a.contact_ids_json") }} as contact_ids,
         {{ associations }}
         cast(null as string) as subject,
         cast(null as string) as status,
@@ -125,6 +139,9 @@
     inner join
         {{ ref("int__hubspot_lakeflow_activity_loaded_at") }} as lt
         on lt.activity_id = c.hs_object_id and lt.activity_type = 'NOTE'
+    left join
+        {{ ref("int__hubspot_activity_contact_associations") }} as a
+        on a.activity_id = c.hs_object_id and a.activity_type = 'NOTE'
 {% endset %}
 
 {% set lakeflow_tasks %}
@@ -137,6 +154,7 @@
         c.hs_createdate as created_at,
         c.hs_lastmodifieddate as updated_at,
         nullif(c.hubspot_owner_id, '') as hubspot_owner_id,
+        {{ companion_contact_ids_bare("a.contact_ids_json") }} as contact_ids,
         {{ associations }}
         nullif(c.hs_task_subject, '') as subject,
         nullif(c.hs_task_status, '') as status,
@@ -148,6 +166,9 @@
     inner join
         {{ ref("int__hubspot_lakeflow_activity_loaded_at") }} as lt
         on lt.activity_id = c.hs_object_id and lt.activity_type = 'TASK'
+    left join
+        {{ ref("int__hubspot_activity_contact_associations") }} as a
+        on a.activity_id = c.hs_object_id and a.activity_type = 'TASK'
 {% endset %}
 
 {% set lakeflow %}

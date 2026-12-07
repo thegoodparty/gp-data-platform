@@ -233,6 +233,35 @@ models:
           - unique
           - not_null
 
+  - name: int__hubspot_activity_contact_associations
+    description: >
+      The newest companion snapshot of each activity's linked contact ids, one row
+      per activity id and type. The companion loader is the only holder of an
+      activity-to-contact link now that the frozen feed has stopped, and both
+      staging models that publish an association read this.
+
+      Take the newest row per (activity_type, activity_id) rather than a run marker:
+      the landing is append-only, so a re-read leaves more than one row per activity
+      and only the newest is current. contact_ids_json keeps the loader's own form;
+      each staging model rebuilds the form its frozen column used.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [activity_type, activity_id]
+    columns:
+      - name: activity_id
+        description: The HubSpot activity's hs_object_id, as a string.
+        data_tests:
+          - not_null
+      - name: activity_type
+        description: CALL, MEETING, NOTE or TASK, matching the Lakeflow table.
+        data_tests:
+          - not_null
+      - name: contact_ids_json
+        description: >
+          JSON array of linked HubSpot contact ids, as the loader wrote it. `[]`
+          means the activity has none.
+
   - name: int__hubspot_lakeflow_activity_loaded_at
     description: >
       The Lakeflow loader time per activity, one row per activity id, used as

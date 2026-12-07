@@ -1,6 +1,11 @@
 -- Frozen Airbyte calls plus the Lakeflow calls table. The frozen feed wins on
--- id: the Lakeflow activity tables carry no associations, and
--- int__user_hubspot_touches drops unassociated activities.
+-- id: int__user_hubspot_touches drops an unassociated activity, so a
+-- Lakeflow-owned row taking its associations from a feed that lacked them would
+-- leave the touch history while the row count stayed flat.
+--
+-- Contact links come from the companion associations loader, the only holder of an
+-- activity-to-contact link now that the frozen feed has stopped. They are rebuilt in
+-- the quoted form this model's frozen column has always used.
 {% set lakeflow_calls %}
     select
         c.hs_object_id as id,
@@ -8,8 +13,8 @@
         hs_gdpr_deleted as is_gdpr_deleted,
         hs_createdate as created_at,
         hs_lastmodifieddate as updated_at,
-        -- No Lakeflow column carries an association.
-        cast(null as string) as contacts,
+        -- An activity with no companion row keeps null, which is what it had before.
+        {{ companion_contact_ids_quoted("a.contact_ids_json") }} as contacts,
         cast(null as string) as companies,
         cast(null as string) as deals,
         cast(null as string) as tickets,
@@ -42,6 +47,9 @@
         {{ ref("int__hubspot_lakeflow_activity_loaded_at") }} as lt
         on lt.activity_id = c.hs_object_id
         and lt.activity_type = 'CALL'
+    left join
+        {{ ref("int__hubspot_activity_contact_associations") }} as a
+        on a.activity_id = c.hs_object_id and a.activity_type = 'CALL'
 {% endset %}
 
 with
@@ -79,8 +87,9 @@ with
         from {{ source("airbyte_source", "hubspot_api_engagements_calls") }}
     ),
 
-    -- One row per call id either feed holds. Association columns come from the
-    -- frozen row outright; the rest refresh from Lakeflow when it has a value.
+    -- One row per call id either feed holds. Association columns other than the
+    -- contact link come from the frozen row outright; the rest refresh from Lakeflow
+    -- when it has a value.
     joined as (
         select
             coalesce(f.id, l.id) as id,
@@ -89,7 +98,10 @@ with
             greatest(f.is_gdpr_deleted, l.is_gdpr_deleted) as is_gdpr_deleted,
             coalesce(f.created_at, l.created_at) as created_at,
             coalesce(l.updated_at, f.updated_at) as updated_at,
-            f.contacts,
+            -- The frozen row wins outright, null included: that feed writes null, not
+            -- `[]`, for a call with no contact. Only a call it never held takes the
+            -- companion link.
+            case when f.id is null then l.contacts else f.contacts end as contacts,
             f.companies,
             f.deals,
             f.tickets,

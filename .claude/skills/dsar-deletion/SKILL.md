@@ -163,6 +163,10 @@ Copies upstream of the filter that still hold the rows:
   company ids landing. It holds `contact_id` and no name, email or phone, so the sweep
   reaches it through the contact ids the HubSpot copies resolve. Append-only, so an id a
   later snapshot drops is still there.
+- `raw.hubspot.companion_activity_contact_associations`, the companion loader's activity id to
+  contact ids landing. It holds the activity id and a JSON array of contact ids, no name,
+  email or phone, so the sweep reaches it through the contact ids the HubSpot copies resolve.
+  Append-only, so an id a later snapshot drops is still there.
 - `stg_airflow_source__ballotready_person_raw` and `stg_airflow_source__ballotready_candidacy_raw`,
   incremental merges. Their filters stop new rows and the downstream `int__` views
   re-filter, but a row already merged stays until a `--full-refresh` of that model.

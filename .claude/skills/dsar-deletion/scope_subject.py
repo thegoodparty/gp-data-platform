@@ -203,6 +203,45 @@ def build_probes(
         ),
         (
             "A product",
+            "raw.hubspot.companion_activity_contact_associations",
+            # The companion loader's activity-to-contact landing, one row per activity per
+            # read. It holds the activity id and a JSON array of contact ids, no name, email
+            # or phone, so the contact ids are what this probe finds and they resolve from
+            # both contact copies: the frozen Airbyte table holds pre-freeze contacts,
+            # Lakeflow the current ones, and a person who first appears after the freeze is
+            # only in the second. The contact ids are matched inside the array rather than
+            # through a subquery in a lambda, which Databricks will not run.
+            # Read whole rather than at its newest row, because an id a later snapshot drops
+            # must still be reachable.
+            f"""select activity_type, activity_id, max(loaded_at) as newest_load
+                from raw.hubspot.companion_activity_contact_associations
+                where activity_id in (
+                    select activity_id
+                    from (
+                        select
+                            activity_type,
+                            activity_id,
+                            explode(from_json(contact_ids_json, 'array<string>')) as cid
+                        from raw.hubspot.companion_activity_contact_associations
+                    )
+                    where cid in (
+                        select id
+                        from {CATALOG}.airbyte_source.hubspot_api_contacts
+                        where lower(coalesce(properties_email,'')) = {e}
+                           or lower(coalesce(properties_lastname,'')) like {last_like}
+                           or {sql_phone_digits("properties_phone")} like {phone_like}
+                        union
+                        select cast(hs_object_id as string)
+                        from raw.hubspot.contacts
+                        where lower(coalesce(email,'')) = {e}
+                           or lower(coalesce(lastname,'')) like {last_like}
+                           or {sql_phone_digits("phone")} like {phone_like}
+                    )
+                )
+                group by activity_type, activity_id""",
+        ),
+        (
+            "A product",
             "airbyte_source.hubspot_api_companies",
             f"""select id, properties_candidate_name, properties_phone, properties_address, properties_state
                 from {CATALOG}.airbyte_source.hubspot_api_companies
