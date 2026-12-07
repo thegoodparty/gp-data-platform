@@ -4,10 +4,10 @@ version = "0.1.0"
 description = "GoodParty analytics (win analysis, churn)"
 requires-python = ">=3.14"
 dependencies = [
-    "pandas>=3.1.1,<4.0.0",
+    "pandas>=3.1.2,<4.0.0",
     "pyyaml>=6.0.4",
     "databricks-sql-connector>=4.10.0",
-    "databricks-sdk>=0.171.0",
+    "databricks-sdk>=0.172.0",
 ]
 
 [dependency-groups]
