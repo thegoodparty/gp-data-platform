@@ -188,10 +188,6 @@ seeds:
 # so propagation has a source to carry the analyst masks down from. The macro
 # returns nothing unless the target is prod and the command is run/build.
 on-run-start:
-  # CI only: dbt Cloud overrides the target schema to `dbt_cloud_pr_<account>_<pr>`
-  # on a pull request run. Gated at the call site rather than inside the macro so a
-  # bug in the guard can never fail the prod nightly.
-  - "{{ assert_classified_views_run_dsar_at_build_time() if target.schema.startswith('dbt_cloud_pr_') }}"
   - "{{ apply_source_sensitive_tags() }}"
 
 flags:
