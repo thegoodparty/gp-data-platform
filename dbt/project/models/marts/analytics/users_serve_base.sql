@@ -1,5 +1,3 @@
-{{ config(materialized="table") }}
-
 /*
     mart_analytics.users_serve_base
 

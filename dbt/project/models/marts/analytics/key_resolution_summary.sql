@@ -1,5 +1,3 @@
-{{ config(materialized="table") }}
-
 /*
     Per-source resolution counts, so a coverage drop is readable on the Sigma
     surface instead of only in a dbt test run. Small by construction: one row
