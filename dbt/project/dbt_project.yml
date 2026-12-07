@@ -69,12 +69,11 @@ vars:
   # StripeService; move them together. The Stripe and Pro drift test scopes to it.
   stripe_pro_product_id: "prod_QCGFVVUhD6q2Jo"
   # Engagement types whose Lakeflow activity row wins over the frozen feed on a
-  # shared id. Empty on purpose: the Lakeflow activity tables carry no contact
-  # associations, and the touch history drops unassociated activities, so
-  # flipping a type here before the activity associations are loaded empties
-  # most of the user journey while the staging row count stays flat. Populate it
-  # one type at a time, against measured attribution, once those associations
-  # exist.
+  # shared id. Empty on purpose: flipping a type here swaps which feed supplies a
+  # shared row's own properties, and that is a separate decision from attribution.
+  # The contact links that used to gate it now come from the companion
+  # associations loader, so a type can be measured against that before it is
+  # populated here. Populate it one type at a time, against measured attribution.
   lakeflow_authoritative_engagement_types: []
 
 # Configuring models
