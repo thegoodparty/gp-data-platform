@@ -244,11 +244,19 @@ models:
       the landing is append-only, so a re-read leaves more than one row per activity
       and only the newest is current. contact_ids_json keeps the loader's own form;
       each staging model rebuilds the form its frozen column used.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [activity_type, activity_id]
     columns:
       - name: activity_id
         description: The HubSpot activity's hs_object_id, as a string.
+        data_tests:
+          - not_null
       - name: activity_type
         description: CALL, MEETING, NOTE or TASK, matching the Lakeflow table.
+        data_tests:
+          - not_null
       - name: contact_ids_json
         description: >
           JSON array of linked HubSpot contact ids, as the loader wrote it. `[]`
