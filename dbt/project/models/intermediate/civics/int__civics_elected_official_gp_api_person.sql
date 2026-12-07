@@ -27,20 +27,48 @@ with
     bridge as (select * from {{ ref("int__civics_elected_official_gp_api_bridge") }}),
 
     br_person as (
-        select gp_elected_official_id, br_candidate_id
+        select gp_elected_official_id, br_candidate_id, selected_br_office_holder_id
         from {{ ref("int__civics_elected_official_ballotready_person") }}
     ),
 
     -- HubSpot contact ID — column renamed/cast in staging per project convention
     raw_users as (
-        select id as user_id, hubspot_contact_id
+        select id as user_id, hubspot_contact_id, created_at
         from {{ ref("stg_airbyte_source__gp_api_db_user") }}
+    ),
+
+    -- One person can hold two different seats with two app accounts, and BR keys both
+    -- seats to one candidate, so two gp_api users can reach one canonical. Exactly one
+    -- adopts it: the user holding the BR person's selected (latest) term, then the
+    -- oldest app account. The rest self-key below, mirroring the bridge's pass-2
+    -- suppression.
+    adopters as (
+        select
+            lpu.gp_api_user_id,
+            br.gp_elected_official_id,
+            row_number() over (
+                partition by br.gp_elected_official_id
+                order by
+                    case
+                        when brg.br_office_holder_id = br.selected_br_office_holder_id
+                        then 0
+                        else 1
+                    end asc,
+                    ru.created_at asc nulls last,
+                    lpu.gp_api_user_id asc
+            ) as adopter_rank
+        from latest_per_user as lpu
+        inner join
+            bridge as brg on brg.gp_api_elected_office_id = lpu.gp_api_elected_office_id
+        inner join br_person as br on br.br_candidate_id = brg.br_candidate_id
+        left join raw_users as ru on ru.user_id = lpu.gp_api_user_id
     )
 
 select
-    -- Adopt BR canonical when bridge resolves a match; otherwise self-key
+    -- Adopt BR canonical when the bridge resolves a match and this user won the
+    -- adopter rank; otherwise self-key
     coalesce(
-        br.gp_elected_official_id,
+        case when adopted.adopter_rank = 1 then adopted.gp_elected_official_id end,
         {{
             generate_salted_uuid(
                 fields=[
@@ -83,12 +111,19 @@ select
     lpu.created_at,
     lpu.updated_at,
 
-    -- Bridge match audit
-    bridge.cluster_id as er_cluster_id,
-    bridge.br_office_holder_id as bridge_br_office_holder_id,
-    bridge.br_candidate_id as bridge_br_candidate_id
+    -- Bridge match audit. A losing adopter carries none: it is keyed like an
+    -- unmatched user, so the audit columns must not claim a bridge match.
+    case
+        when coalesce(adopted.adopter_rank, 1) = 1 then bridge.cluster_id
+    end as er_cluster_id,
+    case
+        when coalesce(adopted.adopter_rank, 1) = 1 then bridge.br_office_holder_id
+    end as bridge_br_office_holder_id,
+    case
+        when coalesce(adopted.adopter_rank, 1) = 1 then bridge.br_candidate_id
+    end as bridge_br_candidate_id
 
-from latest_per_user lpu
+from latest_per_user as lpu
 left join bridge on bridge.gp_api_elected_office_id = lpu.gp_api_elected_office_id
-left join br_person br on br.br_candidate_id = bridge.br_candidate_id
-left join raw_users ru on ru.user_id = lpu.gp_api_user_id
+left join raw_users as ru on ru.user_id = lpu.gp_api_user_id
+left join adopters as adopted on adopted.gp_api_user_id = lpu.gp_api_user_id
