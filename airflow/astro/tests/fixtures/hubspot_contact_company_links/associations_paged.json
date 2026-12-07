@@ -1,0 +1,29 @@
+{
+  "_comment": "Recorded fixture for a paged result: contact 301 has more company links than one response returns, so its result carries paging.next.after and must be re-requested with that token alongside the same id. Landing only the first page would truncate the snapshot and read downstream as a shortfall.",
+  "results": [
+    {
+      "from": {
+        "id": "301"
+      },
+      "to": [
+        {
+          "toObjectId": "8001",
+          "associationTypes": [
+            {
+              "category": "HUBSPOT_DEFINED",
+              "typeId": 1,
+              "label": null
+            }
+          ]
+        }
+      ],
+      "paging": {
+        "next": {
+          "after": "302-cursor",
+          "link": "https://api.hubapi.com/crm/associations/2026-09/contacts/companies/batch/read?after=302-cursor"
+        }
+      }
+    }
+  ],
+  "status": "COMPLETE"
+}
