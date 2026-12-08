@@ -181,6 +181,30 @@ push to other repos.
 5. Repeat in prod. Watch the first prod run through the swap. A failed run
    leaves the 11-19 copy in place, but five failures auto-pause the DAG again.
 
+## Confirmed in AWS (2026-12-08)
+
+Checked read-only in account 333022194791, us-west-2:
+
+- VPC `vpc-0763fa52c32ebcf6a` (`gp-master-api VPC`, 10.0.0.0/16).
+- Private subnets `subnet-053357b931f0524d4` (us-west-2a) and
+  `subnet-0bb591861f72dcb7f` (us-west-2b), no public IPs, each routing
+  0.0.0.0/0 to its own active NAT gateway (`nat-0064901dfcc3f2363`,
+  `nat-02575978c119cef12`).
+- `election-api-db-develop` (`sg-0b834a3f7b64950d0`) and `election-api-db-prod`
+  (`sg-03783e4adbbee87dc`) are both available on 5432, and both subnet groups
+  use those two private subnets. Their 5432 ingress lists only security groups
+  and 172.16.0.0/16 (the peered network), so a new task security group needs
+  its own rule on each.
+- No ECS cluster exists for this yet. Existing per-project clusters follow
+  `<project>-<env>` (`ddhq-matcher-prod`, `serve-analyze-prod`, tagged
+  `Project` and `Environment`), so ours are `data-platform-jobs-dev` and
+  `data-platform-jobs-prod`, my call.
+- Roles trusting Astro today: `gold-match-bedrock-<env>` and
+  `gp-l2-voter-files-<env>`. The launcher role joins them.
+- ECR has `gp-ai-projects`, `vpn-repo`, `gp-api` and `delegate-worker`. Ours is
+  new.
+- `gp-bastion` (`i-0fc4e47ecc50bbb10`) is stopped.
+
 ## Constraints
 
 - Astro workers stay outside our VPC. Only the Fargate task reaches the DB.
