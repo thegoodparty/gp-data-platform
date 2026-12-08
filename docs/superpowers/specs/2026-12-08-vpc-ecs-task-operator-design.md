@@ -58,14 +58,23 @@ DAG file. It bakes in:
 - `launch_type="FARGATE"`
 - `network_configuration.awsvpcConfiguration` with the private subnets, the
   task security group and `assignPublicIp="DISABLED"`
-- the cluster, task definition family and log configuration, so the task's
-  CloudWatch log appears in the Airflow task log
+- the cluster and log configuration, so the task's CloudWatch log appears in
+  the Airflow task log
+- the task definition revision registered for this run (see "Image pinning")
 - `deferrable=True`, so no Astro worker is held while a step runs
 - `do_xcom_push=True`, so a step's last log line becomes its XCom value
 - an AWS connection that assumes the launcher role (below)
 
-A DAG passes only the container command (and, if needed, its own task
-definition family).
+A DAG passes only the container command and any per-run environment.
+
+Where the operator's settings come from (in Astro, per deployment):
+
+- the Airflow connection `aws_vpc_ecs` (Amazon Web Services), with
+  `role_arn` set to the launcher role and the ExternalId in
+  `assume_role_kwargs`, so no AWS key is stored
+- the Variable `vpc_ecs_config`, JSON with `cluster`, `subnets`,
+  `security_group`, `task_definition_family`, `log_group` and `region`, copied
+  from the omni and Terraform outputs
 
 ### DAG shape for `sync_election_api`
 
@@ -100,31 +109,61 @@ One image, built from this repo, with a CLI entrypoint that runs one step:
 where `<step>` is `build-staging`, `load-staging`, `build-indexes-and-fk`,
 `quality-checks`, `swap` or `drop-old`. It reuses
 `include/custom_functions/election_api_utils.py`, `postgres_utils.py` and the
-`TABLES` declarations. Those move or get imported so that the DAG and the
-container share one definition of the table set. The image includes `pyarrow`,
-since without it the Databricks read drops to about 15k rows/s.
+`TABLES` declarations. Those move out of the DAG file into
+`include/custom_functions/election_api_tables.py`, so the DAG and the container
+share one definition of the table set. The image copies `include/` from
+`airflow/astro` and installs only what the steps import (`apache-airflow-task-sdk`
+at Astro's pinned version, `databricks-sql-connector`, `databricks-sdk`,
+`psycopg2-binary`, `numpy`, `pyarrow`, and `paramiko` and `sshtunnel`, which
+`postgres_utils` imports at module level), not the full Astro runtime. `pyarrow`
+matters: without it the Databricks read drops to about 15k rows/s. It is built
+for linux/amd64 only, since that is what the Fargate task runs.
 
 The connection inside the VPC is direct: no SSH tunnel.
 
 ### Credentials
 
-The container cannot read Airflow Connections. It reads two Secrets Manager
-secrets per environment through its task role:
+The container cannot reach Airflow's connection store, but the sync code does
+not need it. It reads connections and Variables through `airflow.sdk`
+(`BaseHook.get_connection`, `Variable.get`), and the standalone
+`apache-airflow-task-sdk` resolves those from `AIRFLOW_CONN_<ID>` and
+`AIRFLOW_VAR_<NAME>` environment variables with no Airflow server. That was
+checked with the SDK version Astro pins (1.3.2): a JSON connection in
+`AIRFLOW_CONN_ELECTION_API_DB` came back from `get_connection`.
 
-- the election database connection: the same host, database, user (`gpuser`)
-  and password as the `election_api_db` connection (dev: `election_api_db`'s
-  dev counterpart)
-- the Databricks OAuth M2M client: the same service principal the DAG uses
-  today through `databricks` / `databricks_dev`
+So each environment has two Secrets Manager secrets, each holding an Airflow
+connection in JSON form:
+
+- `data-platform-jobs/<env>/election-api-db`: the same host, database, user
+  (`gpuser`) and password as the `election_api_db` connection
+- `data-platform-jobs/<env>/databricks`: the same Databricks OAuth M2M service
+  principal, host and `http_path` as `databricks` / `databricks_dev`
+
+The task definition injects them as `AIRFLOW_CONN_ELECTION_API_DB` and
+`AIRFLOW_CONN_DATABRICKS` (ECS `secrets`, read by the execution role at
+launch). It also sets `AIRFLOW_VAR_DATABRICKS_CONN_ID=databricks` and
+`AIRFLOW_VAR_ELECTION_API_BASTION_CONN_ID=` (empty, so `get_postgres_via_ssh`
+connects directly). The existing code runs unchanged.
 
 The secret resources are created in IaC, and their values are put in by hand,
-so they never pass through state. They are separate from gp-api's own secret,
-so the two do not depend on each other.
+so they never pass through state. They are separate from gp-api's own secret.
 
 Non-secret settings that are Airflow Variables today (`databricks_catalog`,
-`election_api_source_schema`, `databricks_scopes`, host and HTTP path) are
-passed to the container as environment overrides by the operator, so Airflow
-stays the place to change them.
+`election_api_source_schema`, `databricks_scopes`) are passed per run as
+`AIRFLOW_VAR_*` container overrides templated from the Astro Variables, so
+Airflow stays the place to change them.
+
+### Image pinning and task definitions
+
+ECS cannot override a container's image at run time. Terraform owns the task
+definition family `data-platform-jobs-<env>` (roles, secrets, environment, log
+configuration, CPU and memory) with a placeholder image. The image tag to run
+is an Astro Variable (`vpc_ecs_image_tag`, a 40-hex commit sha, the same
+contract as `gold_match_image_tag`). One task at the start of the DAG copies
+the family's Terraform revision with that image and registers it as a new
+revision if the latest does not already match, then hands the revision ARN to
+every step through XCom. One registration per run, never one per step, so
+parallel steps cannot race each other into duplicate revisions.
 
 ### Infrastructure, by repo
 
@@ -148,13 +187,14 @@ stays the place to change them.
   gated by the per-env `sts:ExternalId`). It allows `ecs:RunTask`,
   `ecs:DescribeTasks` and `ecs:StopTask` scoped to our cluster and task
   definition families, `iam:PassRole` on the two roles below only, and
-  CloudWatch Logs read on the task log group.
-- **Execution role**: pull from the ECR repository and write to the log group.
-- **Task role**: `secretsmanager:GetSecretValue` on that environment's two
-  secrets only.
+  CloudWatch Logs read on the task log group, and `ecs:DescribeTaskDefinition`
+  and `ecs:RegisterTaskDefinition` on the family.
+- **Execution role**: pull from the ECR repository, write to the log group,
+  and `secretsmanager:GetSecretValue` on that environment's two secrets only.
+- No task role: the container calls no AWS API. Add one when a job needs it.
 - the two Secrets Manager secrets (values by hand)
 - the ECR repository and the log group
-- the task definition, if it is kept in IaC (see "Left to the builder")
+- the task definition family, with a placeholder image
 
 **gp-data-platform**:
 
@@ -221,11 +261,6 @@ Checked read-only in account 333022194791, us-west-2:
 - Module path for the operator, for example `include/operators/vpc_ecs.py`.
 - Task CPU and memory. `load_staging` for `District_Voter_Density` is the
   heaviest step. Size from a dev run.
-- Whether the task definition lives in Terraform with an image tag passed at
-  run time, or the operator registers revisions. Prefer IaC with the tag as a
-  container override, if the provider supports it cleanly.
-- How the image tag is pinned per environment (Airflow Variable or a fixed tag
-  per branch, matching how the existing pod images are pinned).
 - Fargate platform version, and whether to use SOCI or a slim base image to cut
   startup time.
 - Whether `cutover_enabled` stays an Astro task (expected: yes).
