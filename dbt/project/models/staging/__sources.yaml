@@ -1661,9 +1661,7 @@ sources:
       - name: ballotready_stance_raw
         description: Raw CivicEngine GraphQL Candidacy nodes landed by the extract_ballotready DAG, selected for the nested `stances` array on each Candidacy (there is no standalone Stance node)
         columns: *ballotready_raw_columns
-      # The six below replace the Airbyte BallotReady GraphQL connection, paused since 2026-11.
-      # Listed by updatedAt every day, or re-listed whole every week, so a quiet week is normal
-      # but two are not: tighter than the block's backstop, since 43 models read these.
+      # The six below replace the paused Airbyte BallotReady connection; 43 models read them.
       - name: ballotready_election_raw
         description: Raw CivicEngine GraphQL Election nodes landed by the extract_ballotready DAG, listed by updatedAt
         config: &ballotready_listed_freshness
@@ -1673,11 +1671,15 @@ sources:
         columns: *ballotready_raw_columns
       - name: ballotready_mtfcc_raw
         description: Raw CivicEngine GraphQL Mtfcc nodes landed by the extract_ballotready DAG, re-listed whole weekly
-        config: *ballotready_listed_freshness
+        # Re-listed weekly, so a 3-day warning would fire most of every week.
+        config: &ballotready_weekly_freshness
+          freshness:
+            warn_after: { count: 9, period: day }
+            error_after: { count: 15, period: day }
         columns: *ballotready_raw_columns
       - name: ballotready_place_raw
         description: Raw CivicEngine GraphQL Place nodes landed by the extract_ballotready DAG, re-listed whole weekly
-        config: *ballotready_listed_freshness
+        config: *ballotready_weekly_freshness
         columns: *ballotready_raw_columns
       - name: ballotready_position_raw
         description: Raw CivicEngine GraphQL Position nodes landed by the extract_ballotready DAG, listed by updatedAt
