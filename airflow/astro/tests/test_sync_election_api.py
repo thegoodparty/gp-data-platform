@@ -37,15 +37,14 @@ _STUBS = (
 for _mod in _STUBS:
     sys.modules[_mod] = MagicMock()
 
-from dags.sync_election_api import (  # noqa: E402
+from include.custom_functions.election_api_tables import (  # noqa: E402
     TABLES,
+    TABLES_BY_GROUP,
     VOTER_DENSITY_K,
     _dvd_extra_checks,
     _pt_extra_checks,
     _ztp_extra_checks,
 )
-
-TABLES_BY_GROUP = {t.group_id: t for t in TABLES}
 
 
 def test_parents_match_fkey_references():
@@ -161,3 +160,23 @@ def test_psycopg2_adapts_python_lists_to_postgres_arrays():
     to Python lists, and those lists must adapt to ARRAY literals."""
     assert psycopg2_adapt([1, 2]).getquoted() == b"ARRAY[1,2]"
     assert psycopg2_adapt(["a", "b"]).getquoted() == b"ARRAY['a','b']"
+
+
+def test_tables_module_is_importable_without_the_dag():
+    """The container imports the table set, so it must not drag the DAG in."""
+    import subprocess
+
+    probe = (
+        "import sys\n"
+        "from include.custom_functions.election_api_tables import TABLES, TABLES_BY_GROUP\n"
+        "assert len(TABLES) == 16, len(TABLES)\n"
+        "assert len(TABLES_BY_GROUP) == 16\n"
+        "assert 'dags.sync_election_api' not in sys.modules\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", probe],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
