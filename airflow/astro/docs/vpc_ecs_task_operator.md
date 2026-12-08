@@ -39,6 +39,7 @@ Everything else is fixed by the operator:
 - `reattach`: a retry picks up a task that is still running instead of starting
   a second one next to it
 - the task stops if the Airflow task fails
+- a step that has not finished after three hours fails (`waiter_max_attempts`, which a step can raise)
 - the container's last log line is pushed as the task's XCom
 
 ### Pinning the image

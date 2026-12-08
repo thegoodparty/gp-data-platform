@@ -129,6 +129,11 @@ class VpcEcsTaskOperator(EcsRunTaskOperator):
             container["environment"] = [{"name": k, "value": v} for k, v in environment.items()]
         kwargs.setdefault("aws_conn_id", AWS_CONN_ID)
         kwargs.setdefault("waiter_delay", 15)
+        # The provider waits a million polls (months) by default, so a hung
+        # task would sit deferred until someone noticed. Three hours clears the
+        # longest step (a ~53-minute load) with room; raise it per step if a
+        # job needs longer.
+        kwargs.setdefault("waiter_max_attempts", 3 * 60 * 60 // kwargs["waiter_delay"])
         super().__init__(
             task_definition=task_definition,
             # Filled from the Variable at execute time, so parsing reads nothing.

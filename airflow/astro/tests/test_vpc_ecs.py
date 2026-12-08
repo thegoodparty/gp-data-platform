@@ -203,3 +203,15 @@ def test_register_copies_the_latest_revision_with_only_the_image_changed(ecs):
     ]
     expected = {k: v for k, v in old.items() if k in payload and k != "containerDefinitions"}
     assert {k: v for k, v in payload.items() if k != "containerDefinitions"} == expected
+
+
+def test_a_hung_step_gives_up_within_hours_not_months():
+    """The provider's default waits 1,000,000 polls; a stuck task must fail the
+    step well inside the run's window, before the next nightly run."""
+    op = _operator()
+    assert op.waiter_delay * op.waiter_max_attempts <= 4 * 60 * 60
+
+
+def test_the_wait_ceiling_can_be_raised_per_step():
+    op = _operator(waiter_max_attempts=2000)
+    assert op.waiter_max_attempts == 2000
