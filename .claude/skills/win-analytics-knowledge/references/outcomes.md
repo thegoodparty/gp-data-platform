@@ -28,7 +28,7 @@ Owns the detail for two canonical concepts defined in [canonical_metrics.md](can
 | `candidacy.latest_stage_result` + `latest_stage_reached` | candidacy | Funnel position: the deepest stage reached and the result there. | A primary winner waiting on the general reads Won here, so it is not an outcome. In `user_journey` it is `candidacy_latest_stage_result`. |
 | `candidacy.general_election_result` | candidacy | Strict general-stage outcome only. Use when the analytical question is "did they win the general?" specifically. | Excludes candidates who never reached the general, including primary losers. |
 | `candidacy_stage.election_result` | stage | Per-stage analyses. Use when comparing primary vs general dynamics. | Funnel-aware. `accepted_values` test enforces a constrained set. |
-| `candidacy_stage.is_winner` | stage | Boolean form of the above. DDHQ-authoritative when present. | Boolean. Same domain as `election_result`. |
+| `candidacy_stage.is_winner` | stage | Boolean form of the above. DDHQ-authoritative when present, with two limits. DDHQ marks exactly as many winners as the seats it lists, and its seat count can understate multi-seat at-large races. It also marks a winner even when a race goes to a runoff. Before a winner count drives outreach, compare DDHQ's seats with BallotReady's, rank the race's candidates by votes, and hand-check single-seat races in runoff states whose leader is under 50% (verified on the Nov 3 2026 general). | Boolean. Same domain as `election_result`. |
 | `candidacy_stage.votes_received` / `vote_percentage` | stage | Vote-share analyses. | `votes_received` is STRING — may contain literal "uncontested". Cast/clean before aggregating. |
 
 ### Domain values (per `m_civics.yaml:543-602`)
