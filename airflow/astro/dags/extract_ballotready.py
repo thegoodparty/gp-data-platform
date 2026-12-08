@@ -1,7 +1,7 @@
 """
 ## Extract BallotReady (CivicEngine)
 
-Pulls the eleven BallotReady GraphQL entities and lands their raw node payloads in
+Pulls seventeen BallotReady GraphQL entities and lands their raw node payloads in
 Databricks. Ten are fetched by id, replacing the direct-API dbt Python models those tables
 used to come from:
 
@@ -10,9 +10,18 @@ used to come from:
     extract_party             extract_person        extract_position_election_frequency
     extract_stance
 
-`extract_measure` is the one list-mode entity: the `measures` root has no updatedAt filter
-and nothing in the warehouse supplies measure ids, so each run pages the whole set of
-upcoming measures (election day on or after the run date) and lands all of them.
+The other seven page a root query rather than fetching by id. `extract_measure` lists upcoming
+measures (election day on or after the run date) every run. Six replace the paused Airbyte
+BallotReady GraphQL connection, whose tables the `stg_airbyte_source__ballotready_api_*` models
+union with these:
+
+    extract_election   extract_position   extract_position_to_place   extract_race
+    extract_place      extract_mtfcc
+
+election, position and position_to_place list what changed since the newest landed row (from
+the Airbyte freeze on a first run). race does that and also re-lists every race with an election
+in a window around the run date, because a candidacy added to a race does not move the race's
+updatedAt. place and mtfcc have no change filter and are re-listed whole once a week.
 
 Every task is independent except two: `extract_stance -> extract_issue`, because the issue
 worklist reads issue ids out of landed stance payloads (see `issue_worklist_sql`), and
@@ -21,12 +30,13 @@ worklist reads person ids out of landed candidacy payloads instead (see `person_
 The other three Candidacy-keyed entities (`party`, `endorsement`, `stance`) share
 `candidacy_worklist_sql` with `extract_candidacy`, and `geofence` builds its own worklist
 (`geofence_worklist_sql`) straight off the S3 candidacies feed. None of them wait on
-`extract_candidacy` — each builds its own worklist independently rather than from another
+`extract_candidacy` -- each builds its own worklist independently rather than from another
 task's output.
 
 Concurrency against the CivicEngine GraphQL endpoint is bounded by `max_active_tasks` (how many
-of the eleven tasks can run at once) times each task's own `max_workers` param (how many API calls
-that task makes concurrently) — with the defaults below, 4 x 4 = 16 concurrent callers.
+of the tasks can run at once) times each task's own `max_workers` param (how many API calls
+that task makes concurrently) -- with the defaults below, 4 x 4 = 16 concurrent callers. List
+entities page one cursor and make one call at a time.
 
 ### Configuration
 
@@ -45,7 +55,7 @@ Variables:
 
 ### Params
 
-`entities` narrows a manual run to a subset of the eleven (empty runs all). An entity not in the
+`entities` narrows a manual run to a subset of the seventeen (empty runs all). An entity not in the
 list still runs its task, but as a cheap no-op rather than being removed from the graph — the
 task graph is fixed at parse time, and both `extract_stance -> extract_issue` and
 `extract_candidacy -> extract_person` must keep working when only one side is requested (e.g.
@@ -99,7 +109,9 @@ t_log = logging.getLogger("airflow.task")
             description=(
                 "Ignore the cursor and re-sweep. No effect on `issue`: its worklist has no "
                 "cursor and always fetches only what is not yet landed. For `measure`: drop "
-                "the election-day floor and list all history."
+                "the election-day floor and list all history. For election, position, "
+                "position_to_place and race: list everything, not just what changed. For "
+                "place and mtfcc: list now even if the weekly refresh is not yet due."
             ),
         ),
         "entities": Param([], type="array", description="Run only these entities; empty runs all."),

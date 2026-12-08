@@ -1,8 +1,5 @@
 with
-    source as (
-        select *
-        from {{ source("airbyte_source", "ballotready_api_position_to_place") }}
-    ),
+    {{ ballotready_api_unioned("position_to_place") }}
     renamed as (
         select
             _airbyte_raw_id,
