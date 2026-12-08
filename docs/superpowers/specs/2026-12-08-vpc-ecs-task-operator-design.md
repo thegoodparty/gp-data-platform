@@ -205,9 +205,12 @@ parallel steps cannot race each other into duplicate revisions.
 - `sync_election_api` rewritten onto the operator, plus its docs
 - the Airflow AWS connection and Variables for the operator in dev and prod
 
-**ops**: the CI role that lets gp-data-platform's workflow push to ECR, if no
-existing role covers it. `deploy/components/ci-roles.ts` already grants ECR
-push to other repos.
+**ops**: `github-actions-data-platform-ecr-push`, a role trusted only by
+gp-data-platform's image workflow on `main`, allowed to push to the one ECR
+repository. This is a recorded exception to ops' "one deploy role, one
+pull-request role" rule: the shared deploy role carries `AdministratorAccess`,
+and trusting a data repo's `main` with admin is a larger risk than one narrow
+role.
 
 ### Rollout
 
