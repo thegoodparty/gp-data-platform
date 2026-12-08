@@ -460,14 +460,8 @@ models:
           sensitive: identifier
 
 unit_tests:
-  # The incremental predicate's second half. A contact whose company set changed
-  # while its updated_at stayed put is filtered out by the watermark alone, so the
-  # loader would land a correct list that this model never re-reads.
-  #
-  # `overrides` reaches the is_incremental() branch, the pattern int__analytics.yaml
-  # uses for int__user_hubspot_note_summary. The whole model runs, so the fixture
-  # carries only the columns this model reads, and the assertion is on which
-  # contact comes back rather than on how many rows a company set produces.
+  # The incremental predicate's second half: a company-set change at a stale watermark
+  # must still re-process. `overrides` reaches the is_incremental() branch.
   - name: contacts_w_companies_reprocesses_a_company_set_change_at_a_stale_watermark
     model: int__hubspot_contacts_w_companies
     overrides:

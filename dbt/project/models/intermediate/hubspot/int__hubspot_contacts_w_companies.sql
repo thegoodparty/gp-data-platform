@@ -14,12 +14,8 @@
 
 with
     {% if is_incremental() %}
-        -- A contact whose company set changed without `updated_at` moving is
-        -- filtered out by the watermark alone, so the loader could land a correct
-        -- list that this model never re-reads. Compared normalized, on the set
-        -- rather than the array order, and a null on one side against a value on
-        -- the other counts: a contact that gained its first link has an
-        -- incremental row with no extra_companies and a source row that has one.
+        -- A company-set change that leaves `updated_at` alone is filtered out by the
+        -- watermark, so the loader's correct list would never be re-read.
         changed_company_set as (
             {{
                 hubspot_contacts_company_set_changed(
