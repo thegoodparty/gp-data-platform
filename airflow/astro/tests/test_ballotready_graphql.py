@@ -2,7 +2,7 @@ import base64
 import json
 from array import array
 from dataclasses import FrozenInstanceError
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -10,7 +10,9 @@ import pytest
 import requests
 import yaml
 from include.custom_functions.ballotready_graphql import (
+    AIRBYTE_FREEZE_AT,
     CANDIDACY_SELECTION,
+    ELECTION_SELECTION,
     ENDORSEMENT_SELECTION,
     ENTITY_SPECS,
     FILING_PERIOD_SELECTION,
@@ -18,13 +20,20 @@ from include.custom_functions.ballotready_graphql import (
     INSERT_BATCH_SIZE,
     INSERT_COLUMNS,
     ISSUE_SELECTION,
+    LISTING_SHRINK_FLOOR,
     MAX_INSERT_PARAM_CHARS,
     MEASURE_SELECTION,
+    MTFCC_SELECTION,
     NORMALIZED_POSITION_SELECTION,
     PARTY_SELECTION,
     PERSON_SELECTION,
+    PLACE_SELECTION,
     POSITION_ELECTION_FREQUENCY_SELECTION,
+    POSITION_SELECTION,
+    POSITION_TO_PLACE_SELECTION,
+    RACE_SELECTION,
     STANCE_SELECTION,
+    UPDATED_AT_OVERLAP,
     WINDOW_SIZE,
     BisectCounter,
     EntitySpec,
@@ -49,14 +58,18 @@ from include.custom_functions.ballotready_graphql import (
     issue_worklist_sql,
     landing_table,
     make_session,
-    measure_list_filter,
+    measure_list_filters,
     normalized_position_worklist_sql,
     person_worklist_sql,
     position_election_frequency_worklist_sql,
+    race_list_filters,
     read_cursor,
+    read_last_complete_size,
+    read_last_completed,
     read_worklist,
     retry_wait_seconds,
     should_extract,
+    updated_since_list_filters,
     validate_identifier,
 )
 
@@ -191,8 +204,10 @@ class FakeSession:
         self.requested_id_counts = []
         self.requested_ids = []
         self.variables = []
+        self.payloads = []
 
     def post(self, url, json, headers, timeout):
+        self.payloads.append(json)
         self.variables.append(json["variables"])
         ids = json["variables"].get("ids", [])
         self.requested_id_counts.append(len(ids))
@@ -509,6 +524,12 @@ ALL_SELECTIONS = {
     "Person": PERSON_SELECTION,
     "PositionElectionFrequency": POSITION_ELECTION_FREQUENCY_SELECTION,
     "Stance": STANCE_SELECTION,
+    "Election": ELECTION_SELECTION,
+    "Mtfcc": MTFCC_SELECTION,
+    "Place": PLACE_SELECTION,
+    "Position": POSITION_SELECTION,
+    "PositionToPlace": POSITION_TO_PLACE_SELECTION,
+    "Race": RACE_SELECTION,
 }
 
 
@@ -648,6 +669,124 @@ EXPECTED_TOP_LEVEL_FIELDS = {
         {"databaseId", "frequency", "id", "referenceYear", "seats", "validFrom", "validTo"}
     ),
     "Stance": frozenset({"id", "databaseId", "stances"}),
+    # The six below are the columns Airbyte landed in airbyte_source.ballotready_api_*, so the
+    # staging union never meets a column one side lacks. Race adds the uncertified roster alias.
+    "Election": frozenset(
+        {
+            "candidateInformationPublishedAt",
+            "createdAt",
+            "databaseId",
+            "defaultTimeZone",
+            "electionDay",
+            "id",
+            "milestones",
+            "name",
+            "originalElectionDate",
+            "raceCount",
+            "slug",
+            "state",
+            "timezone",
+            "updatedAt",
+            "vipElections",
+            "votingInformationPublishedAt",
+        }
+    ),
+    "Mtfcc": frozenset({"databaseId", "id", "mtfcc", "name"}),
+    "Place": frozenset(
+        {
+            "addresses",
+            "canVoteInPrimaryWhen18ByGeneral",
+            "contacts",
+            "createdAt",
+            "databaseId",
+            "dissolved",
+            "forms",
+            "geoId",
+            "hasVoteByMail",
+            "id",
+            "isPrintingEnabled",
+            "isReceiverOfVoteByMailRequests",
+            "mtfcc",
+            "name",
+            "primaryType",
+            "registrationOptions",
+            "slug",
+            "state",
+            "timezone",
+            "updatedAt",
+            "urls",
+        }
+    ),
+    "Position": frozenset(
+        {
+            "appointed",
+            "createdAt",
+            "databaseId",
+            "description",
+            "electionFrequencies",
+            "eligibilityRequirements",
+            "employmentType",
+            "filingAddress",
+            "filingPhone",
+            "filingRequirements",
+            "geoId",
+            "hasMajorityVotePrimary",
+            "hasPrimary",
+            "hasRankedChoiceGeneral",
+            "hasRankedChoicePrimary",
+            "hasUnknownBoundaries",
+            "id",
+            "issues",
+            "judicial",
+            "level",
+            "maximumFilingFee",
+            "minimumAge",
+            "mtfcc",
+            "mustBeRegisteredVoter",
+            "mustBeResident",
+            "mustHaveProfessionalExperience",
+            "name",
+            "normalizedPosition",
+            "paperworkInstructions",
+            "partisanType",
+            "rankedChoiceMaxVotesGeneral",
+            "rankedChoiceMaxVotesPrimary",
+            "retention",
+            "rowOrder",
+            "runningMateStyle",
+            "salary",
+            "seats",
+            "selectionsAllowed",
+            "slug",
+            "staggeredTerm",
+            "state",
+            "subAreaName",
+            "subAreaValue",
+            "tier",
+            "updatedAt",
+        }
+    ),
+    "PositionToPlace": frozenset({"createdAt", "databaseId", "id", "places", "updatedAt"}),
+    "Race": frozenset(
+        {
+            "candidacies",
+            "candidaciesIncludingUncertified",
+            "createdAt",
+            "databaseId",
+            "election",
+            "filingPeriods",
+            "id",
+            "isDisabled",
+            "isPartisan",
+            "isPrimary",
+            "isRecall",
+            "isRunoff",
+            "isUnexpired",
+            "position",
+            "seats",
+            "updatedAt",
+        }
+    ),
 }
 
 
@@ -1190,15 +1329,21 @@ def test_person_worklist_requests_never_landed_persons_against_its_own_landing_t
 
 EXPECTED_ENTITIES = {
     "candidacy",
+    "election",
     "endorsement",
     "filing_period",
     "geofence",
     "issue",
     "measure",
+    "mtfcc",
     "normalized_position",
     "party",
     "person",
+    "place",
+    "position",
     "position_election_frequency",
+    "position_to_place",
+    "race",
     "stance",
 }
 
@@ -1224,6 +1369,12 @@ EXPECTED_READS_TABLES: dict[str, tuple[str, ...]] = {
     "position_election_frequency": (),
     "issue": ("stance",),
     "measure": (),
+    "election": (),
+    "mtfcc": (),
+    "place": (),
+    "position": (),
+    "position_to_place": (),
+    "race": (),
 }
 
 
@@ -1236,13 +1387,16 @@ def test_registry_declares_reads_tables_explicitly(entity, expected):
     assert ENTITY_SPECS[entity].reads_tables == expected
 
 
-def test_every_spec_ships_at_the_proven_page_size():
-    """100 is the only size proven against the endpoint; raising it needs the probe."""
-    assert {s.batch_size for s in ENTITY_SPECS.values()} == {100}
+def test_every_spec_ships_at_a_proven_page_size():
+    """100 is proven against the endpoint; raising it needs the probe. position_to_place pages at 10
+    because resolving places costs about a second per position and 100 times out."""
+    sizes = {name: s.batch_size for name, s in ENTITY_SPECS.items()}
+    assert sizes.pop("position_to_place") == 10
+    assert set(sizes.values()) == {100}
 
 
-# measure is the one list-mode entity; every other spec is fetched by id off a worklist.
-WORKLIST_ENTITIES = EXPECTED_ENTITIES - {"measure"}
+LIST_ENTITIES = {"measure", "election", "mtfcc", "place", "position", "position_to_place", "race"}
+WORKLIST_ENTITIES = EXPECTED_ENTITIES - LIST_ENTITIES
 
 
 @pytest.mark.parametrize("entity", sorted(EXPECTED_ENTITIES))
@@ -2222,7 +2376,7 @@ def test_extract_entity_lists_measures_and_lands_every_non_null_node(monkeypatch
 
     summary = extract_entity(ENTITY_SPECS["measure"], FakeConnection([]), _config())
 
-    rows = inserted.call_args.args[4]
+    rows = inserted.call_args_list[0].args[4]
     assert [(r.requested_id, r.database_id, r.node_id) for r in rows] == [
         (1, 1, "gid-1"),
         (2, 2, "gid-2"),
@@ -2234,12 +2388,284 @@ def test_extract_entity_lists_measures_and_lands_every_non_null_node(monkeypatch
         "entity": "measure",
         "rows_written": 3,
         "null_nodes": 1,
-        "election_day_floor": "2026-08-25",
+        "filters": [{"electionDay": {"gte": "2026-08-25"}}],
     }
 
 
 def test_measure_list_filter_floors_at_the_run_date_unless_full_reload():
-    assert measure_list_filter(_config(extracted_at="2026-09-18T23:59:59+00:00")) == {
-        "electionDay": {"gte": "2026-09-18"}
-    }
-    assert measure_list_filter(_config(full_reload=True)) is None
+    assert measure_list_filters(_config(extracted_at="2026-09-18T23:59:59+00:00"), None) == (
+        {"electionDay": {"gte": "2026-09-18"}},
+    )
+    assert measure_list_filters(_config(full_reload=True), None) == (None,)
+
+
+def test_fetch_list_omits_the_filter_argument_on_an_unfiltered_root():
+    """`issues` and `mtfcc` take no filterBy, and declaring one fails the whole query."""
+    session = FakeSession([FakeResponse(body=_measures_page([_measure(1)], False, None))])
+
+    list(fetch_list("measures", "Measure", MEASURE_SELECTION, None, "tok", _limiter(), session))
+
+    assert "filterBy" not in session.variables[0]
+    assert "Filter" not in session.payloads[0]["query"]
+
+
+def _micros(naive_utc: datetime) -> int:
+    return int(naive_utc.replace(tzinfo=UTC).timestamp() * 1_000_000)
+
+
+def test_updated_since_starts_at_the_airbyte_freeze_and_then_follows_the_landing_table():
+    first = updated_since_list_filters(_config(), None)
+    assert first == ({"updatedAt": {"gte": AIRBYTE_FREEZE_AT.isoformat() + "Z"}},)
+
+    landed = datetime(2026, 12, 7, 12, 0, 0)
+    later = updated_since_list_filters(_config(), landed)
+    assert later == ({"updatedAt": {"gte": (landed - UPDATED_AT_OVERLAP).isoformat() + "Z"}},)
+
+    assert updated_since_list_filters(_config(full_reload=True), landed) == (None,)
+
+
+def test_race_filters_add_a_roster_window_around_the_run_date():
+    """A candidacy added to a race does not bump the race's updatedAt, so near-term rosters are
+    re-read every run whatever their updatedAt says."""
+    changed, roster = race_list_filters(_config(extracted_at="2026-12-08T00:00:00+00:00"), None)
+
+    assert changed == {"updatedAt": {"gte": AIRBYTE_FREEZE_AT.isoformat() + "Z"}}
+    assert roster == {"electionDay": {"gte": "2026-11-08", "lte": "2027-08-05"}}
+    assert race_list_filters(_config(full_reload=True), None) == (None,)
+
+
+def test_extract_list_runs_one_pass_per_filter_and_lands_both(monkeypatch):
+    bodies = iter(
+        [
+            {"data": {"races": {"nodes": [_measure(1)], "pageInfo": {"hasNextPage": False}}}},
+            {"data": {"races": {"nodes": [_measure(1), _measure(2)], "pageInfo": {"hasNextPage": False}}}},
+        ]
+    )
+    sent = []
+
+    def post(payload, *a, **k):
+        sent.append(payload["variables"].get("filterBy"))
+        return next(bodies)
+
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql._post_graphql", post)
+    inserted = MagicMock()
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql.insert_rows", inserted)
+
+    summary = extract_entity(ENTITY_SPECS["race"], FakeConnection([]), _config())
+
+    assert [f and next(iter(f)) for f in sent] == ["updatedAt", "electionDay"]
+    # A race both passes list lands once per buffer, as the later fetch.
+    assert [r.requested_id for r in inserted.call_args_list[0].args[4]] == [1, 2]
+    assert summary["rows_written"] == 2
+
+
+def test_extract_list_floors_at_the_last_completed_run(monkeypatch):
+    landed = datetime(2026, 12, 7, 12, 0, 0)
+    sent = []
+
+    def post(payload, *a, **k):
+        sent.append(payload["variables"]["filterBy"])
+        return {"data": {"positions": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
+
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql._post_graphql", post)
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql.insert_rows", MagicMock())
+
+    extract_entity(ENTITY_SPECS["position"], FakeConnection([(_micros(landed),)]), _config())
+
+    assert sent == [{"updatedAt": {"gte": (landed - UPDATED_AT_OVERLAP).isoformat() + "Z"}}]
+
+
+@pytest.mark.parametrize(
+    "last_extracted,full_reload,expect_skip",
+    [
+        (datetime(2026, 12, 5), False, True),
+        (datetime(2026, 11, 30), False, False),
+        # A week to the day, started a few seconds later than this run: due, not a day late.
+        (datetime(2026, 12, 1, 0, 0, 5), False, False),
+        (datetime(2026, 12, 1, 12, 0, 1), False, True),
+        (None, False, False),
+        (datetime(2026, 12, 5), True, False),
+    ],
+)
+def test_weekly_entities_skip_until_a_week_has_passed(monkeypatch, last_extracted, full_reload, expect_skip):
+    calls = []
+
+    def post(payload, *a, **k):
+        calls.append(payload)
+        return {"data": {"places": {"nodes": [_measure(1)], "pageInfo": {"hasNextPage": False}}}}
+
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql._post_graphql", post)
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql.insert_rows", MagicMock())
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql.read_last_complete_size", lambda *a: None
+    )
+    rows = [(_micros(last_extracted),)] if last_extracted else []
+
+    summary = extract_entity(
+        ENTITY_SPECS["place"],
+        FakeConnection(rows),
+        _config(extracted_at="2026-12-08T00:00:00+00:00", full_reload=full_reload),
+    )
+
+    assert summary.get("skipped_until_due", False) is expect_skip
+    assert (len(calls) == 0) is expect_skip
+    # Unfiltered roots never send a filterBy.
+    assert all("filterBy" not in c["variables"] for c in calls)
+
+
+def test_race_keeps_the_certified_roster_and_adds_the_uncertified_one_beside_it():
+    """Downstream reads `candidacies` as certified-only, as Airbyte landed it; the uncertified
+    roster is an alias so that reading does not change underneath it."""
+    assert "candidacies { databaseId id }" in RACE_SELECTION
+    assert "candidaciesIncludingUncertified: candidacies(includeUncertified: true)" in RACE_SELECTION
+
+
+def test_a_list_run_marks_completion_only_after_every_pass_pages_to_the_end(monkeypatch):
+    """The floor is the last completed run's start, never max(source_changed_at): pages are not in
+    updatedAt order and windows flush as they page, so a run that dies part way can have landed a
+    row changed later than rows it never reached. A retry must list the same window again."""
+    inserted = []
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql.insert_rows",
+        lambda conn, cat, sch, ent, rows: inserted.append(list(rows)),
+    )
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql.WINDOW_SIZE", 1)
+    recent = {**_measure(1), "updatedAt": "2026-12-07T23:00:00Z"}
+    bodies = iter(
+        [
+            {
+                "data": {
+                    "positions": {"nodes": [recent], "pageInfo": {"hasNextPage": True, "endCursor": "c1"}}
+                }
+            },
+            RuntimeError("429 retries exhausted"),
+        ]
+    )
+
+    def post(payload, *a, **k):
+        body = next(bodies)
+        if isinstance(body, Exception):
+            raise body
+        return body
+
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql._post_graphql", post)
+
+    with pytest.raises(RuntimeError, match="429"):
+        extract_entity(ENTITY_SPECS["position"], FakeConnection([]), _config())
+
+    # The recent row flushed, but no completion marker followed it.
+    assert [r.requested_id for batch in inserted for r in batch] == [1]
+
+    # The retry still finds no completed run, so it lists from the same floor, not from the
+    # recent row's updatedAt.
+    sent = []
+
+    def post_ok(payload, *a, **k):
+        sent.append(payload["variables"]["filterBy"])
+        return {"data": {"positions": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
+
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql._post_graphql", post_ok)
+    inserted.clear()
+    extract_entity(ENTITY_SPECS["position"], FakeConnection([]), _config())
+
+    assert sent == [{"updatedAt": {"gte": AIRBYTE_FREEZE_AT.isoformat() + "Z"}}]
+    marker = inserted[-1][0]
+    assert (marker.requested_id, marker.payload, marker.extracted_at) == (0, None, _config().extracted_at)
+
+
+def test_the_completed_run_query_reads_only_the_marker_row():
+    connection = FakeConnection([])
+    read_last_completed(connection, "cat", "src", "election")
+    sql = connection._cursor.executed[-1][0]
+    assert "requested_id = 0 AND payload IS NULL" in sql
+    assert "unix_micros(" in sql
+
+
+def test_the_completed_run_is_read_as_utc_epoch_micros():
+    """The warehouse returns epoch micros, so the session timezone cannot move the floor."""
+    micros = 1796688000_000000  # 2026-12-08T00:00:00Z
+    got = read_last_completed(FakeConnection([(micros,)]), "cat", "src", "election")
+    assert got == datetime(2026, 12, 8, tzinfo=UTC)
+    assert read_last_completed(FakeConnection([(None,)]), "cat", "src", "election") is None
+
+
+def test_election_is_relisted_whole_because_race_count_moves_without_updated_at():
+    """1,245 of 4,437 elections changed raceCount after the Airbyte freeze with the same updatedAt."""
+    assert ENTITY_SPECS["election"].list_filters is None
+    assert ENTITY_SPECS["election"].refresh_every is None
+
+
+def test_a_node_two_passes_list_into_one_buffer_lands_once_as_the_later_fetch(monkeypatch):
+    early = {**_measure(1), "updatedAt": "2026-12-01T00:00:00Z"}
+    late = {**_measure(1), "updatedAt": "2026-12-07T00:00:00Z"}
+    bodies = iter(
+        [
+            {"data": {"races": {"nodes": [early], "pageInfo": {"hasNextPage": False}}}},
+            {"data": {"races": {"nodes": [late, _measure(2)], "pageInfo": {"hasNextPage": False}}}},
+        ]
+    )
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql._post_graphql", lambda *a, **k: next(bodies)
+    )
+    inserted = MagicMock()
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql.insert_rows", inserted)
+
+    extract_entity(ENTITY_SPECS["race"], FakeConnection([]), _config())
+
+    rows = inserted.call_args_list[0].args[4]
+    assert [(r.requested_id, r.source_changed_at) for r in rows] == [
+        (1, "2026-12-07 00:00:00.000000"),
+        (2, "2026-09-01 12:00:00.000000"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "previous,listed,completes",
+    [(None, 1, True), (100, 95, True), (100, 90, True), (100, 89, False), (100, 0, False)],
+)
+def test_a_whole_listing_that_shrinks_sharply_is_not_marked_complete(
+    monkeypatch, previous, listed, completes
+):
+    """Staging reads only the latest complete listing of place and mtfcc, so an empty or truncated
+    listing that completed would wipe them for every downstream model."""
+    nodes = [_measure(i) for i in range(1, listed + 1)]
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql._post_graphql",
+        lambda *a, **k: {"data": {"places": {"nodes": nodes, "pageInfo": {"hasNextPage": False}}}},
+    )
+    inserted = []
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql.insert_rows",
+        lambda conn, cat, sch, ent, rows: inserted.append(list(rows)),
+    )
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql.read_last_complete_size", lambda *a: previous
+    )
+
+    if completes:
+        extract_entity(ENTITY_SPECS["place"], FakeConnection([]), _config(full_reload=True))
+        assert inserted[-1][0].requested_id == 0
+    else:
+        with pytest.raises(RuntimeError, match="refusing to mark it complete"):
+            extract_entity(ENTITY_SPECS["place"], FakeConnection([]), _config(full_reload=True))
+        assert all(r.requested_id != 0 for batch in inserted for r in batch)
+
+
+def test_the_shrink_guard_covers_exactly_the_entities_staging_replaces_on_completion():
+    """The dbt macro's whole_listed list and the guard must name the same entities."""
+    import re
+
+    macro = Path(__file__).resolve().parents[3] / "dbt/project/macros/ballotready_api_unioned.sql"
+    listed = re.search(r"whole_listed = stream in \[([^\]]*)\]", macro.read_text()).group(1)
+    in_macro = {name.strip().strip('"') for name in listed.split(",")}
+    guarded = {name for name, spec in ENTITY_SPECS.items() if spec.replaces_on_complete}
+    assert in_macro == guarded == {"place", "mtfcc"}
+    assert LISTING_SHRINK_FLOOR == 0.9
+
+
+def test_the_last_complete_size_counts_only_that_listings_data_rows():
+    connection = FakeConnection([(73470,)])
+    assert read_last_complete_size(connection, "cat", "src", "place") == 73470
+    sql = connection._cursor.executed[-1][0]
+    assert "raw.extracted_at = last.at" in sql and "raw.payload IS NOT NULL" in sql
+    assert read_last_complete_size(FakeConnection([]), "cat", "src", "place") is None

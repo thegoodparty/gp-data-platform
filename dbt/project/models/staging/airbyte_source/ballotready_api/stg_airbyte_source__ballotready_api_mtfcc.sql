@@ -1,6 +1,6 @@
 with
 
-    source as (select * from {{ source("airbyte_source", "ballotready_api_mtfcc") }}),
+    {{ ballotready_api_unioned("mtfcc") }}
 
     renamed as (
         select

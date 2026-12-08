@@ -18,7 +18,7 @@ from base64 import b64encode
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from itertools import batched
 from typing import Any, NamedTuple, TypeVar
 
@@ -471,7 +471,15 @@ def fetch_nodes(
 _NULL_PROPAGATION_ERROR = re.compile(r"^Cannot return null for non-nullable field \w+\.\w+$")
 
 
-def _build_list_query(root: str, node_type: str, selection: str) -> str:
+def _build_list_query(root: str, node_type: str, selection: str, filtered: bool = True) -> str:
+    # Unfiltered roots are built without the argument: `issues` and `mtfcc` take no filterBy,
+    # and naming a `{node_type}Filter` type that does not exist fails the whole query.
+    if not filtered:
+        return (
+            "query List($first: Int, $after: String) "
+            f"{{ {root}(first: $first, after: $after) "
+            f"{{ nodes {{ {selection} }} pageInfo {{ hasNextPage endCursor }} }} }}"
+        )
     return (
         f"query List($first: Int, $after: String, $filterBy: {node_type}Filter) "
         f"{{ {root}(first: $first, after: $after, filterBy: $filterBy) "
@@ -503,13 +511,16 @@ def fetch_list(
     A page claiming hasNextPage with a null or already-seen endCursor would loop forever, and the
     DAG's max_active_runs=1 would then block every later schedule; raise instead.
     """
-    query = _build_list_query(root, node_type, selection)
+    query = _build_list_query(root, node_type, selection, filtered=filter_by is not None)
     after: str | None = None
     seen: set[str] = set()
     page = 0
     while True:
         page += 1
-        payload = {"query": query, "variables": {"first": page_size, "after": after, "filterBy": filter_by}}
+        variables: dict[str, Any] = {"first": page_size, "after": after}
+        if filter_by is not None:
+            variables["filterBy"] = filter_by
+        payload = {"query": query, "variables": variables}
         body = _post_graphql(
             payload,
             api_token,
@@ -813,6 +824,148 @@ MEASURE_SELECTION = """
 }
 """
 
+# Field for field with the columns Airbyte landed in airbyte_source.ballotready_api_*, so staging
+# can union both sides without a column changing shape.
+
+ELECTION_SELECTION = """
+... on Election {
+    candidateInformationPublishedAt
+    createdAt
+    databaseId
+    defaultTimeZone
+    electionDay
+    id
+    milestones { category channel date datetime features type }
+    name
+    originalElectionDate
+    raceCount
+    slug
+    state
+    timezone
+    updatedAt
+    vipElections { party { databaseId id } vipId }
+    votingInformationPublishedAt
+}
+"""
+
+MTFCC_SELECTION = """
+... on Mtfcc {
+    databaseId
+    id
+    mtfcc
+    name
+}
+"""
+
+PLACE_SELECTION = """
+... on Place {
+    addresses { databaseId id }
+    canVoteInPrimaryWhen18ByGeneral
+    contacts { email fax phone type }
+    createdAt
+    databaseId
+    dissolved
+    forms { databaseId id }
+    geoId
+    hasVoteByMail
+    id
+    isPrintingEnabled
+    isReceiverOfVoteByMailRequests
+    mtfcc
+    name
+    primaryType
+    registrationOptions { databaseId id }
+    slug
+    state
+    timezone
+    updatedAt
+    urls { databaseId id }
+}
+"""
+
+POSITION_SELECTION = """
+... on Position {
+    appointed
+    createdAt
+    databaseId
+    description
+    electionFrequencies { databaseId id }
+    eligibilityRequirements
+    employmentType
+    filingAddress
+    filingPhone
+    filingRequirements
+    geoId
+    hasMajorityVotePrimary
+    hasPrimary
+    hasRankedChoiceGeneral
+    hasRankedChoicePrimary
+    hasUnknownBoundaries
+    id
+    issues { databaseId id }
+    judicial
+    level
+    maximumFilingFee
+    minimumAge
+    mtfcc
+    mustBeRegisteredVoter
+    mustBeResident
+    mustHaveProfessionalExperience
+    name
+    normalizedPosition { databaseId id }
+    paperworkInstructions
+    partisanType
+    rankedChoiceMaxVotesGeneral
+    rankedChoiceMaxVotesPrimary
+    retention
+    rowOrder
+    runningMateStyle
+    salary
+    seats
+    selectionsAllowed
+    slug
+    staggeredTerm
+    state
+    subAreaName
+    subAreaValue
+    tier
+    updatedAt
+}
+"""
+
+# Its own entity because places resolve at about a second per position; 100 is Airbyte's limit.
+POSITION_TO_PLACE_SELECTION = """
+... on Position {
+    createdAt
+    databaseId
+    id
+    places(first: 100) { nodes { databaseId id } }
+    updatedAt
+}
+"""
+
+# `candidacies` stays certified-only, as Airbyte landed it; uncertified ones go in the alias.
+RACE_SELECTION = """
+... on Race {
+    candidacies { databaseId id }
+    candidaciesIncludingUncertified: candidacies(includeUncertified: true) { databaseId id }
+    createdAt
+    databaseId
+    election { databaseId id }
+    filingPeriods { databaseId id }
+    id
+    isDisabled
+    isPartisan
+    isPrimary
+    isRecall
+    isRunoff
+    isUnexpired
+    position { databaseId id }
+    seats
+    updatedAt
+}
+"""
+
 
 @dataclass(frozen=True)
 class EntitySpec:
@@ -835,8 +988,18 @@ class EntitySpec:
     # skips the other side never creates the table this one's worklist queries.
     reads_tables: tuple[str, ...] = ()
     list_root: str | None = None
-    # Builds the root's filterBy argument from the run config; None means unfiltered.
-    list_filter: Callable[["ExtractConfig"], dict[str, Any] | None] | None = None
+    # One filterBy argument per pass over the root, built from the run config and the newest
+    # source_changed_at already landed (None when nothing has). A None filter is an unfiltered
+    # pass. No callable means one unfiltered pass.
+    list_filters: Callable[["ExtractConfig", datetime | None], tuple[dict[str, Any] | None, ...]] | None = (
+        None
+    )
+    # A list entity with no change filter is re-listed whole; this skips a run that lands
+    # within this long of the previous landing, unless full_reload.
+    refresh_every: timedelta | None = None
+    # Staging reads only the latest complete listing of a whole-listed entity, so a run that lists
+    # far fewer rows than the last one must not count as complete. See LISTING_SHRINK_FLOOR.
+    replaces_on_complete: bool = False
 
 
 def landing_table(catalog: str, schema: str, entity: str) -> str:
@@ -1397,7 +1560,7 @@ def insert_rows(
             execute_with_retry(cursor, sql, parameters=parameters)
 
 
-def measure_list_filter(config: "ExtractConfig") -> dict[str, Any] | None:
+def measure_list_filters(config: "ExtractConfig", _landed_through: datetime | None) -> tuple[dict | None]:
     """Upcoming measures only: election day on or after the run date (UTC).
 
     The measures root has no updatedAt filter, so the run lists the whole upcoming set
@@ -1405,8 +1568,59 @@ def measure_list_filter(config: "ExtractConfig") -> dict[str, Any] | None:
     the floor for a one-time pull of history.
     """
     if config.full_reload:
+        return (None,)
+    return ({"electionDay": {"gte": config.extracted_at[:10]}},)
+
+
+# The Airbyte streams this DAG took over last landed on this date. A first run lists everything
+# BallotReady changed since, which is a few thousand rows, rather than the whole universe; the
+# frozen Airbyte tables cover the rest.
+AIRBYTE_FREEZE_AT = datetime(2026, 11, 10)
+
+# The floor is the last completed run's start time less this, because updatedAt and our clock
+# are not the same clock: a row committed upstream as that run began can carry an earlier
+# timestamp than the run's start. Reprocessing is free: staging keeps the newest.
+UPDATED_AT_OVERLAP = timedelta(hours=6)
+
+# Re-listed daily whatever their updatedAt, because adding a candidacy does not bump the race's.
+# 240 days ahead covers filing periods that open 4 to 6 months out.
+RACE_ROSTER_LOOKBACK = timedelta(days=30)
+RACE_ROSTER_LOOKAHEAD = timedelta(days=240)
+
+
+def _updated_since(config: "ExtractConfig", last_completed: datetime | None) -> dict[str, Any] | None:
+    """An updatedAt floor, or None for an unfiltered pass on full_reload."""
+    if config.full_reload:
         return None
-    return {"electionDay": {"gte": config.extracted_at[:10]}}
+    if last_completed is None:
+        floor = AIRBYTE_FREEZE_AT
+    else:
+        floor = _as_utc(last_completed).replace(tzinfo=None) - UPDATED_AT_OVERLAP
+    return {"updatedAt": {"gte": floor.isoformat() + "Z"}}
+
+
+def updated_since_list_filters(
+    config: "ExtractConfig", last_completed: datetime | None
+) -> tuple[dict | None]:
+    """One pass over what changed since the last completed run began."""
+    return (_updated_since(config, last_completed),)
+
+
+def race_list_filters(
+    config: "ExtractConfig", last_completed: datetime | None
+) -> tuple[dict[str, Any] | None, ...]:
+    """What changed, plus every race whose election is close enough for its roster to move."""
+    changed = _updated_since(config, last_completed)
+    if changed is None:
+        return (None,)
+    run_day = datetime.fromisoformat(config.extracted_at).date()
+    roster = {
+        "electionDay": {
+            "gte": (run_day - RACE_ROSTER_LOOKBACK).isoformat(),
+            "lte": (run_day + RACE_ROSTER_LOOKAHEAD).isoformat(),
+        }
+    }
+    return (changed, roster)
 
 
 # Four entities share candidacy_worklist_sql: their selections are all inline
@@ -1446,7 +1660,58 @@ _SPECS: tuple[EntitySpec, ...] = (
         100,
         None,
         list_root="measures",
-        list_filter=measure_list_filter,
+        list_filters=measure_list_filters,
+    ),
+    # The former Airbyte streams. position, position_to_place and race filter on updatedAt.
+    # election is re-listed whole daily (about 18s): raceCount moves without its updatedAt.
+    # place and mtfcc take no change filter and are re-listed whole once a week.
+    EntitySpec(
+        "election",
+        "Election",
+        ELECTION_SELECTION,
+        100,
+        None,
+        list_root="elections",
+    ),
+    EntitySpec(
+        "position",
+        "Position",
+        POSITION_SELECTION,
+        100,
+        None,
+        list_root="positions",
+        list_filters=updated_since_list_filters,
+    ),
+    # 10 per page, not 100: see POSITION_TO_PLACE_SELECTION.
+    EntitySpec(
+        "position_to_place",
+        "Position",
+        POSITION_TO_PLACE_SELECTION,
+        10,
+        None,
+        list_root="positions",
+        list_filters=updated_since_list_filters,
+    ),
+    EntitySpec("race", "Race", RACE_SELECTION, 100, None, list_root="races", list_filters=race_list_filters),
+    EntitySpec(
+        "place",
+        "Place",
+        PLACE_SELECTION,
+        100,
+        None,
+        list_root="places",
+        refresh_every=timedelta(days=7),
+        replaces_on_complete=True,
+    ),
+    EntitySpec(
+        "mtfcc",
+        "Mtfcc",
+        MTFCC_SELECTION,
+        100,
+        None,
+        list_root="mtfcc",
+        refresh_every=timedelta(days=7),
+        replaces_on_complete=True,
     ),
 )
 
@@ -1672,24 +1937,87 @@ def extract_entity(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
     }
 
 
-def extract_list(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
-    """Extract a list-mode entity: page the root to the end and land every node.
+REFRESH_SLACK = timedelta(hours=12)
 
-    No worklist and no cursor: the whole filtered listing lands every run, and staging
-    keeps the newest row per requested_id exactly as it does for the other entities.
-    requested_id is the node's own databaseId, since nothing requested it by id. Rows
-    are inserted in WINDOW_SIZE buffers so a history pull never holds the listing.
+# Landed (null payload) only once every pass completes; its extracted_at is the next run's floor,
+# since unordered pages make max(source_changed_at) unsafe after a partial run.
+PASS_COMPLETE_ID = 0
+
+
+# A listing below this share of the previous complete one fails the task rather than replacing it.
+LISTING_SHRINK_FLOOR = 0.9
+
+
+def read_last_complete_size(connection, catalog: str, schema: str, entity: str) -> int | None:
+    """Rows in the latest complete listing, which shares its marker's extracted_at."""
+    table = landing_table(
+        validate_identifier("catalog", catalog), validate_identifier("schema", schema), entity
+    )
+    with contextlib.closing(connection.cursor()) as cursor:
+        execute_with_retry(
+            cursor,
+            f"WITH last AS (SELECT max(extracted_at) AS at FROM {table} "
+            f"WHERE requested_id = {PASS_COMPLETE_ID} AND payload IS NULL) "
+            f"SELECT count(raw.requested_id) FROM {table} raw JOIN last ON raw.extracted_at = last.at "
+            "WHERE raw.payload IS NOT NULL",
+        )
+        row = cursor.fetchone()
+        return int(row[0]) if row and row[0] else None
+
+
+def read_last_completed(connection, catalog: str, schema: str, entity: str) -> datetime | None:
+    """Start time of the last run that listed every pass to the end, or None when none has."""
+    table = landing_table(
+        validate_identifier("catalog", catalog), validate_identifier("schema", schema), entity
+    )
+    with contextlib.closing(connection.cursor()) as cursor:
+        execute_with_retry(
+            cursor,
+            # Epoch micros are session-timezone independent, unlike a TIMESTAMP's naive rendering.
+            f"SELECT unix_micros(max(extracted_at)) FROM {table} "
+            f"WHERE requested_id = {PASS_COMPLETE_ID} AND payload IS NULL",
+        )
+        row = cursor.fetchone()
+        if not row or row[0] is None:
+            return None
+        return datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=int(row[0]))
+
+
+def _as_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
+def extract_list(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
+    """Extract a list-mode entity: page the root to the end, once per filter, and land every node.
+
+    No id worklist: each pass lands its whole filtered listing, and staging keeps the newest row
+    per requested_id exactly as it does for the other entities. A node two passes list into one
+    buffer lands once, as the later fetch. requested_id is the node's own databaseId, since nothing
+    requested it by id. Rows are inserted in WINDOW_SIZE buffers so a history pull never holds
+    the listing.
     """
     if spec.list_root is None:
         raise ValueError(f"{spec.name} is a worklist entity, not a list entity")
     create_landing_table(connection, config.catalog, config.source_schema, spec.name)
-    filter_by = spec.list_filter(config) if spec.list_filter else None
+
+    last_completed = read_last_completed(connection, config.catalog, config.source_schema, spec.name)
+    if spec.refresh_every is not None and not config.full_reload and last_completed is not None:
+        now = datetime.fromisoformat(config.extracted_at)
+        # Slack, because both ends are task start times on a daily schedule: a week to the day can
+        # come out a second short, and the refresh would slip a day into the freshness threshold.
+        if _as_utc(now) - _as_utc(last_completed) < spec.refresh_every - REFRESH_SLACK:
+            return {"entity": spec.name, "rows_written": 0, "null_nodes": 0, "skipped_until_due": True}
+
+    filters = spec.list_filters(config, last_completed) if spec.list_filters else (None,)
     rows_written = 0
     null_nodes = 0
     buffer: list[LandedRow] = []
 
     def flush() -> None:
         nonlocal rows_written, buffer
+        # Two passes can list one node into the same buffer, and rows in one INSERT share a
+        # loaded_at, so keep only the later fetch rather than leave staging an arbitrary pick.
+        buffer = list({row.requested_id: row for row in buffer}.values())
         insert_rows(connection, config.catalog, config.source_schema, spec.name, buffer)
         rows_written += len(buffer)
         buffer = []
@@ -1697,41 +2025,62 @@ def extract_list(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
     # Paging is sequential on one cursor, so one connection is all the session needs.
     with contextlib.closing(make_session(1)) as session:
         limiter = RateLimiter(config.requests_per_second)
-        pages = fetch_list(
-            spec.list_root,
-            spec.node_type,
-            spec.selection,
-            filter_by,
-            config.api_token,
-            limiter,
-            session,
-            page_size=spec.batch_size,
-        )
-        for nodes, nulls in pages:
-            null_nodes += nulls
-            for node in nodes:
-                database_id = int(node["databaseId"])
-                updated_at = node.get("updatedAt")
-                buffer.append(
-                    LandedRow(
-                        requested_id=database_id,
-                        node_id=node.get("id"),
-                        database_id=database_id,
-                        payload=json.dumps(node, default=str),
-                        source_changed_at=format_cursor_ts(updated_at) if updated_at else None,
-                        extracted_at=config.extracted_at,
-                        dag_run_id=config.dag_run_id,
+        for filter_by in filters:
+            pages = fetch_list(
+                spec.list_root,
+                spec.node_type,
+                spec.selection,
+                filter_by,
+                config.api_token,
+                limiter,
+                session,
+                page_size=spec.batch_size,
+            )
+            for nodes, nulls in pages:
+                null_nodes += nulls
+                for node in nodes:
+                    database_id = int(node["databaseId"])
+                    updated_at = node.get("updatedAt")
+                    buffer.append(
+                        LandedRow(
+                            requested_id=database_id,
+                            node_id=node.get("id"),
+                            database_id=database_id,
+                            payload=json.dumps(node, default=str),
+                            source_changed_at=format_cursor_ts(updated_at) if updated_at else None,
+                            extracted_at=config.extracted_at,
+                            dag_run_id=config.dag_run_id,
+                        )
                     )
-                )
-            if len(buffer) >= WINDOW_SIZE:
-                flush()
+                if len(buffer) >= WINDOW_SIZE:
+                    flush()
     if buffer:
         flush()
+    if spec.replaces_on_complete:
+        previous = read_last_complete_size(connection, config.catalog, config.source_schema, spec.name)
+        if previous and rows_written < previous * LISTING_SHRINK_FLOOR:
+            # No marker, so staging keeps the last complete listing and the next run tries again.
+            raise RuntimeError(
+                f"{spec.name} listed {rows_written} rows against {previous} in the last complete "
+                f"listing, under {LISTING_SHRINK_FLOOR:.0%}; refusing to mark it complete"
+            )
+    # Reached only when every pass paged to the end. A raise above leaves the last completed run
+    # where it was, so the retry lists the same window again.
+    marker = LandedRow(
+        requested_id=PASS_COMPLETE_ID,
+        node_id=None,
+        database_id=None,
+        payload=None,
+        source_changed_at=None,
+        extracted_at=config.extracted_at,
+        dag_run_id=config.dag_run_id,
+    )
+    insert_rows(connection, config.catalog, config.source_schema, spec.name, [marker])
 
     return {
         "entity": spec.name,
         "rows_written": rows_written,
         # Null elements of `nodes`: objects the token cannot see. Skipped, not landed.
         "null_nodes": null_nodes,
-        "election_day_floor": (filter_by or {}).get("electionDay", {}).get("gte"),
+        "filters": [f for f in filters if f is not None],
     }
