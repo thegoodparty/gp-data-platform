@@ -13,6 +13,26 @@
 }}
 
 with
+    {% if is_incremental() %}
+        -- A contact whose company set changed without `updated_at` moving is
+        -- filtered out by the watermark alone, so the loader could land a correct
+        -- list that this model never re-reads. Compared normalized, on the set
+        -- rather than the array order, and a null on one side against a value on
+        -- the other counts: a contact that gained its first link has an
+        -- incremental row with no extra_companies and a source row that has one.
+        changed_company_set as (
+            select current_row.contact_id
+            from {{ this }} as current_row
+            inner join
+                {{ ref("int__hubspot_contacts") }} as source_row
+                on source_row.id = current_row.contact_id
+            where
+                array_sort(array_distinct(source_row.companies))
+                <=> array_sort(array_distinct(current_row.extra_companies))
+                = false
+        ),
+    {% endif %}
+
     contact_company_pairs as (
         -- HubSpot's real contact->company association, already synced as an
         -- array on the contact. Explode to one row per (contact, company);
@@ -242,7 +262,9 @@ with
             {{ ref("stg_airbyte_source__gp_api_db_path_to_victory") }} as tbl_gp_db_ptv
             on tbl_gp_db_campaign.id = tbl_gp_db_ptv.campaign_id
         {% if is_incremental() %}
-            where tbl_contacts.updated_at >= (select max(updated_at) from {{ this }})
+            where
+                tbl_contacts.updated_at >= (select max(updated_at) from {{ this }})
+                or tbl_contacts.id in (select contact_id from changed_company_set)
         {% endif %}
     ),
     ranked_matches as (
