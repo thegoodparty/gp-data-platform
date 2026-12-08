@@ -43,7 +43,16 @@ with
             on tbl_pos.geo_id = tbl_geo_id.geo_id
             and tbl_pos.mtfcc = tbl_geo_id.mtfcc
         {% if is_incremental() %}
-            where tbl_pos.updated_at > (select max(updated_at) from {{ this }})
+            -- The second arm admits positions this table has never held, whatever
+            -- their updated_at: a backfilled position (seed
+            -- ballotready_api_position_backfill) is older than the high-water mark.
+            where
+                tbl_pos.updated_at > (select max(updated_at) from {{ this }})
+                or tbl_pos.br_database_id not in (
+                    select br_database_id
+                    from {{ this }}
+                    where br_database_id is not null
+                )
         {% endif %}
     ),
     with_parent_id as (
