@@ -13,8 +13,9 @@ needed.
 
 The last line on stdout is the step's result, which the operator pushes as
 XCom: a row count for `load-staging` and `build-indexes-and-fk`, `ok` for the
-rest. Logging goes to stderr, and the result is printed only after every
-connection has closed, so no library log line can land after it.
+rest. The Airflow SDK writes its log lines to stdout too, so what keeps the
+result last is order: it is printed only after every connection has closed,
+the last thing that logs.
 """
 
 import argparse

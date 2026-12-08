@@ -1,0 +1,87 @@
+name: vpc-jobs container
+
+# Builds the image VpcEcsTaskOperator runs inside our AWS VPC
+# (airflow/vpc-jobs/Dockerfile, the steps in airflow/astro/include). Pull
+# requests build and smoke-test it; main also pushes it to ECR, tagged with the
+# commit sha the DAG's vpc_ecs_image_tag Variable pins. No `latest`: the
+# repository's tags are immutable and the DAG refuses anything but a sha.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'airflow/vpc-jobs/**'
+      - 'airflow/astro/include/**'
+      - '.github/workflows/vpc-jobs-container.yml'
+  pull_request:
+    paths:
+      - 'airflow/vpc-jobs/**'
+      - 'airflow/astro/include/**'
+      - '.github/workflows/vpc-jobs-container.yml'
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: data-platform-jobs
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # The OIDC token the ECR push role trusts (main only; see below).
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build
+        uses: docker/build-push-action@v6
+        with:
+          context: airflow
+          file: airflow/vpc-jobs/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Imports every module a step needs, without the Astro runtime: a
+      # dependency missing from vpc-jobs/requirements.txt fails here, not at
+      # 22:00 in a Fargate task.
+      - name: Smoke test
+        run: docker run --rm "${IMAGE}:${GITHUB_SHA}" --help
+
+      # Trusted only for this workflow file on main, with push on the one
+      # repository (ops: github-actions-data-platform-ecr-push).
+      - name: Configure AWS credentials
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.DATA_PLATFORM_ECR_PUSH_ROLE_ARN }}
+          aws-region: us-west-2
+
+      - name: Log in to ECR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Push
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          docker tag "${IMAGE}:${GITHUB_SHA}" "${REGISTRY}/${IMAGE}:${GITHUB_SHA}"
+          docker push "${REGISTRY}/${IMAGE}:${GITHUB_SHA}"
+          {
+            echo "### Image"
+            echo
+            echo "Set \`vpc_ecs_image_tag\` to \`${GITHUB_SHA}\` to run it."
+          } >> "$GITHUB_STEP_SUMMARY"
