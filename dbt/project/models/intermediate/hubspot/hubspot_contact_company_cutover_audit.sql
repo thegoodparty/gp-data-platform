@@ -1,11 +1,18 @@
 -- TEMPORARY. Aggregate-only proof of the contact-to-company cutover, dropped
--- before the PR is ready for review. It exists so the numbers in an advisor
--- brief can be read from a CI preview schema, where a person cannot read
+-- before the PR is ready for review. It exists so the numbers an advisor brief
+-- asks for can be read from a CI preview schema, where a person cannot read
 -- raw.hubspot directly. Counts only, never a person-level value.
 --
 -- Materialized as a table, not the folder's default view, so the numbers can
 -- still be read after the build with the privileges the build had.
 {{ config(materialized="table", tags=["temporary_audit"]) }}
+
+{% set landing = source(
+    "hubspot_companion", "companion_contact_company_associations"
+) %}
+{% set runs = source(
+    "hubspot_companion", "companion_contact_company_associations_runs"
+) %}
 
 with
     lakeflow_contacts as (
@@ -48,31 +55,66 @@ with
         select lakeflow_merged_ids.id, lakeflow_contacts.id as live_id
         from lakeflow_merged_ids
         left join lakeflow_contacts on lakeflow_contacts.id = lakeflow_merged_ids.id
+    ),
+
+    -- The ids the loader would have read, because it reads Lakeflow's live set.
+    -- A merged-away id that Lakeflow still returns is one it read.
+    merged_away_still_live as (select id from frozen_scored where live_id is not null),
+
+    landing as (select contact_id, company_ids_json, run_id from {{ landing }}),
+
+    published as (
+        select landing.*
+        from landing
+        inner join {{ runs }} as runs on landing.run_id = runs.run_id
     )
 
 select
     'frozen_merged_named_ids' as check_name,
-    count(*) as total,
-    count_if(live_id is not null) as still_live
+    count(*) as denominator,
+    count_if(live_id is not null) as numerator
 from frozen_scored
 
 union all
 
 select
-    'frozen_merged_still_live_named_by_lakeflow',
-    count(*) filter (where live_id is not null),
-    count(*) filter (where live_id is not null and named_by_lakeflow is not null)
-from frozen_scored
-
-union all
-
-select
-    'frozen_merged_still_live_with_no_frozen_survivor',
-    count(*) filter (where live_id is not null),
-    count(*) filter (where live_id is not null and surviving_contact_id is null)
+    'frozen_merged_named_ids_also_named_by_lakeflow',
+    count_if(named_by_lakeflow is not null),
+    count_if(live_id is not null and named_by_lakeflow is not null)
 from frozen_scored
 
 union all
 
 select 'lakeflow_own_merge_named_ids', count(*), count_if(live_id is not null)
 from lakeflow_scored
+
+union all
+
+select
+    'landing_contacts_that_are_merged_away_and_still_live',
+    count(distinct merged_away_still_live.id),
+    count(distinct landing.contact_id)
+from merged_away_still_live
+left join landing on landing.contact_id = merged_away_still_live.id
+
+union all
+
+select
+    'published_snapshots_that_are_merged_away_and_still_live',
+    count(distinct merged_away_still_live.id),
+    count(distinct published.contact_id)
+from merged_away_still_live
+left join published on published.contact_id = merged_away_still_live.id
+
+union all
+
+select
+    'published_snapshot_rows_with_links_that_are_merged_away_and_still_live',
+    count(distinct merged_away_still_live.id),
+    count(distinct published.contact_id)
+from merged_away_still_live
+left join
+    published
+    on published.contact_id = merged_away_still_live.id
+    and published.company_ids_json is not null
+    and trim(published.company_ids_json) not in ('', '[]')
