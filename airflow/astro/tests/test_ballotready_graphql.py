@@ -2474,6 +2474,9 @@ def test_extract_list_floors_at_the_last_completed_run(monkeypatch):
     [
         (datetime(2026, 12, 5), False, True),
         (datetime(2026, 11, 30), False, False),
+        # A week to the day, started a few seconds later than this run: due, not a day late.
+        (datetime(2026, 12, 1, 0, 0, 5), False, False),
+        (datetime(2026, 12, 1, 12, 0, 1), False, True),
         (None, False, False),
         (datetime(2026, 12, 5), True, False),
     ],

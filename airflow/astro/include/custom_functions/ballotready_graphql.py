@@ -1927,6 +1927,8 @@ def extract_entity(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
     }
 
 
+REFRESH_SLACK = timedelta(hours=12)
+
 # requested_id of the row a list entity lands once every pass of a run has paged to the end. Its
 # extracted_at is that run's start, which is where the next run's updatedAt floor comes from. The
 # floor cannot come from the listed rows: no root used here orders by updatedAt, and rows are
@@ -1971,7 +1973,9 @@ def extract_list(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
     last_completed = read_last_completed(connection, config.catalog, config.source_schema, spec.name)
     if spec.refresh_every is not None and not config.full_reload and last_completed is not None:
         now = datetime.fromisoformat(config.extracted_at)
-        if _as_utc(now) - _as_utc(last_completed) < spec.refresh_every:
+        # Slack, because both ends are task start times on a daily schedule: a week to the day can
+        # come out a second short, and the refresh would slip a day into the freshness threshold.
+        if _as_utc(now) - _as_utc(last_completed) < spec.refresh_every - REFRESH_SLACK:
             return {"entity": spec.name, "rows_written": 0, "null_nodes": 0, "skipped_until_due": True}
 
     filters = spec.list_filters(config, last_completed) if spec.list_filters else (None,)
