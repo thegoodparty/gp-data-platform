@@ -208,16 +208,22 @@ seeds:
     description: >
       BallotReady positions that gp-api organizations point at but the CivicEngine
       positions query no longer returns, so the Airbyte connector never loads
-      them. Each row was fetched by ID with nodes(ids:) and keeps the column
-      names and JSON shapes of airbyte_source.ballotready_api_position, which
-      stg_airbyte_source__ballotready_api_position unions it into. 47 rows are
-      tier 6. BallotReady moved these from tier 4 or 5 by mistake, which hid them
-      from the positions query, and has said it will restore them (ENG-11628).
+      them. Each row keeps the column names and JSON shapes of
+      airbyte_source.ballotready_api_position, which
+      stg_airbyte_source__ballotready_api_position unions it into.
+      Two sources, because the positions have two fates. 48 rows were fetched by
+      ID with nodes(ids:): 47 are tier 6, where BallotReady moved them from tier 4
+      or 5 by mistake, which hid them from the positions query, and has said it
+      will restore them. 12 rows are absent from nodes(ids:) entirely, so
+      BallotReady has retired or replaced those positions; their rows carry only
+      the columns m_election_api__position publishes, from the positions still in
+      the recruitment feed (ENG-11628).
       This seed is temporary. A row is ignored once the connector returns the
       same databaseId again; remove the seed when all rows are ignored.
       A backfilled position reaches m_election_api__position with no district
       until the daily gold-match run (it enters int__l2_br_match_pending_offices
-      as never attempted) or an l2_br_match_overrides row gives it one.
+      as never attempted) or an l2_br_match_overrides row gives it one. Each of
+      the 12 carries such a row already.
     config:
       column_types:
         id: string
