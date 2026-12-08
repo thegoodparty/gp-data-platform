@@ -179,9 +179,10 @@ models:
           - unique
   - name: stg_airbyte_source__ballotready_api_race_with_superseded
     description: >
-      Every race the Airbyte `races` stream has landed, including copies BallotReady
-      has since deleted. The stream is incremental, so a race BallotReady deletes and
-      re-creates for the same position, election and stage lands twice.
+      Every race the Airbyte `races` stream and the extract_ballotready DAG have landed,
+      including copies BallotReady has since deleted. Both are incremental, so a race
+      BallotReady deletes and re-creates for the same position, election and stage lands
+      twice. The Airbyte rows stop at 2026-11; the DAG's newer copy of a race wins.
       `is_superseded` flags the extra copies. Most consumers want
       `stg_airbyte_source__ballotready_api_race`, which excludes them.
     columns:
