@@ -1578,9 +1578,9 @@ def measure_list_filters(config: "ExtractConfig", _landed_through: datetime | No
 # frozen Airbyte tables cover the rest.
 AIRBYTE_FREEZE_AT = datetime(2026, 11, 10)
 
-# Rows changed within this long of the newest landed row are listed again, because updatedAt
-# and our clock are not the same clock and a row committed upstream just before a run can carry
-# an earlier timestamp than one already landed. Reprocessing is free: staging keeps the newest.
+# The floor is the last completed run's start time less this, because updatedAt and our clock
+# are not the same clock: a row committed upstream as that run began can carry an earlier
+# timestamp than the run's start. Reprocessing is free: staging keeps the newest.
 UPDATED_AT_OVERLAP = timedelta(hours=6)
 
 # Races are listed again for elections in this window on every run, whatever their updatedAt:
@@ -1591,26 +1591,29 @@ RACE_ROSTER_LOOKBACK = timedelta(days=30)
 RACE_ROSTER_LOOKAHEAD = timedelta(days=120)
 
 
-def _updated_since(config: "ExtractConfig", landed_through: datetime | None) -> dict[str, Any] | None:
+def _updated_since(config: "ExtractConfig", last_completed: datetime | None) -> dict[str, Any] | None:
     """An updatedAt floor, or None for an unfiltered pass on full_reload."""
     if config.full_reload:
         return None
-    floor = AIRBYTE_FREEZE_AT if landed_through is None else landed_through - UPDATED_AT_OVERLAP
-    return {"updatedAt": {"gte": floor.replace(tzinfo=UTC).isoformat().replace("+00:00", "Z")}}
+    if last_completed is None:
+        floor = AIRBYTE_FREEZE_AT
+    else:
+        floor = _as_utc(last_completed).replace(tzinfo=None) - UPDATED_AT_OVERLAP
+    return {"updatedAt": {"gte": floor.isoformat() + "Z"}}
 
 
 def updated_since_list_filters(
-    config: "ExtractConfig", landed_through: datetime | None
+    config: "ExtractConfig", last_completed: datetime | None
 ) -> tuple[dict | None]:
-    """One pass over what changed since the newest landed row."""
-    return (_updated_since(config, landed_through),)
+    """One pass over what changed since the last completed run began."""
+    return (_updated_since(config, last_completed),)
 
 
 def race_list_filters(
-    config: "ExtractConfig", landed_through: datetime | None
+    config: "ExtractConfig", last_completed: datetime | None
 ) -> tuple[dict[str, Any] | None, ...]:
     """What changed, plus every race whose election is close enough for its roster to move."""
-    changed = _updated_since(config, landed_through)
+    changed = _updated_since(config, last_completed)
     if changed is None:
         return (None,)
     run_day = datetime.fromisoformat(config.extracted_at).date()
@@ -1924,24 +1927,26 @@ def extract_entity(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
     }
 
 
-def read_landed_through(connection, catalog: str, schema: str, entity: str) -> datetime | None:
-    """The newest source_changed_at landed for a list entity, or None when nothing has."""
+# requested_id of the row a list entity lands once every pass of a run has paged to the end. Its
+# extracted_at is that run's start, which is where the next run's updatedAt floor comes from. The
+# floor cannot come from the listed rows: no root used here orders by updatedAt, and rows are
+# flushed as they page, so a run that dies part way can have landed a row changed later than rows
+# it never reached. BallotReady ids start at 1, and the null payload keeps the marker out of
+# staging, which reads non-null payloads only.
+PASS_COMPLETE_ID = 0
+
+
+def read_last_completed(connection, catalog: str, schema: str, entity: str) -> datetime | None:
+    """Start time of the last run that listed every pass to the end, or None when none has."""
     table = landing_table(
         validate_identifier("catalog", catalog), validate_identifier("schema", schema), entity
     )
     with contextlib.closing(connection.cursor()) as cursor:
-        execute_with_retry(cursor, f"SELECT max(source_changed_at) FROM {table}")
-        row = cursor.fetchone()
-        return row[0] if row else None
-
-
-def read_last_extracted(connection, catalog: str, schema: str, entity: str) -> datetime | None:
-    """When a list entity last landed anything, for entities re-listed on a schedule."""
-    table = landing_table(
-        validate_identifier("catalog", catalog), validate_identifier("schema", schema), entity
-    )
-    with contextlib.closing(connection.cursor()) as cursor:
-        execute_with_retry(cursor, f"SELECT max(extracted_at) FROM {table}")
+        execute_with_retry(
+            cursor,
+            f"SELECT max(extracted_at) FROM {table} "
+            f"WHERE requested_id = {PASS_COMPLETE_ID} AND payload IS NULL",
+        )
         row = cursor.fetchone()
         return row[0] if row else None
 
@@ -1963,14 +1968,13 @@ def extract_list(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
         raise ValueError(f"{spec.name} is a worklist entity, not a list entity")
     create_landing_table(connection, config.catalog, config.source_schema, spec.name)
 
-    if spec.refresh_every is not None and not config.full_reload:
-        last = read_last_extracted(connection, config.catalog, config.source_schema, spec.name)
+    last_completed = read_last_completed(connection, config.catalog, config.source_schema, spec.name)
+    if spec.refresh_every is not None and not config.full_reload and last_completed is not None:
         now = datetime.fromisoformat(config.extracted_at)
-        if last is not None and _as_utc(now) - _as_utc(last) < spec.refresh_every:
+        if _as_utc(now) - _as_utc(last_completed) < spec.refresh_every:
             return {"entity": spec.name, "rows_written": 0, "null_nodes": 0, "skipped_until_due": True}
 
-    landed_through = read_landed_through(connection, config.catalog, config.source_schema, spec.name)
-    filters = spec.list_filters(config, landed_through) if spec.list_filters else (None,)
+    filters = spec.list_filters(config, last_completed) if spec.list_filters else (None,)
     rows_written = 0
     null_nodes = 0
     buffer: list[LandedRow] = []
@@ -2015,6 +2019,18 @@ def extract_list(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
                     flush()
     if buffer:
         flush()
+    # Reached only when every pass paged to the end. A raise above leaves the last completed run
+    # where it was, so the retry lists the same window again.
+    marker = LandedRow(
+        requested_id=PASS_COMPLETE_ID,
+        node_id=None,
+        database_id=None,
+        payload=None,
+        source_changed_at=None,
+        extracted_at=config.extracted_at,
+        dag_run_id=config.dag_run_id,
+    )
+    insert_rows(connection, config.catalog, config.source_schema, spec.name, [marker])
 
     return {
         "entity": spec.name,

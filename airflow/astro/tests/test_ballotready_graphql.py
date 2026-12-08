@@ -63,6 +63,7 @@ from include.custom_functions.ballotready_graphql import (
     position_election_frequency_worklist_sql,
     race_list_filters,
     read_cursor,
+    read_last_completed,
     read_worklist,
     retry_wait_seconds,
     should_extract,
@@ -2373,7 +2374,7 @@ def test_extract_entity_lists_measures_and_lands_every_non_null_node(monkeypatch
 
     summary = extract_entity(ENTITY_SPECS["measure"], FakeConnection([]), _config())
 
-    rows = inserted.call_args.args[4]
+    rows = inserted.call_args_list[0].args[4]
     assert [(r.requested_id, r.database_id, r.node_id) for r in rows] == [
         (1, 1, "gid-1"),
         (2, 2, "gid-2"),
@@ -2448,11 +2449,11 @@ def test_extract_list_runs_one_pass_per_filter_and_lands_both(monkeypatch):
 
     assert [f and next(iter(f)) for f in sent] == ["updatedAt", "electionDay"]
     # A race both passes list lands twice; staging keeps the newest row per id.
-    assert [r.requested_id for r in inserted.call_args.args[4]] == [1, 1, 2]
+    assert [r.requested_id for r in inserted.call_args_list[0].args[4]] == [1, 1, 2]
     assert summary["rows_written"] == 3
 
 
-def test_extract_list_reads_the_landing_table_for_the_updated_at_floor(monkeypatch):
+def test_extract_list_floors_at_the_last_completed_run(monkeypatch):
     landed = datetime(2026, 12, 7, 12, 0, 0)
     sent = []
 
@@ -2505,3 +2506,63 @@ def test_race_keeps_the_certified_roster_and_adds_the_uncertified_one_beside_it(
     roster is an alias so that reading does not change underneath it."""
     assert "candidacies { databaseId id }" in RACE_SELECTION
     assert "candidaciesIncludingUncertified: candidacies(includeUncertified: true)" in RACE_SELECTION
+
+
+def test_a_list_run_marks_completion_only_after_every_pass_pages_to_the_end(monkeypatch):
+    """The floor is the last completed run's start, never max(source_changed_at): pages are not in
+    updatedAt order and windows flush as they page, so a run that dies part way can have landed a
+    row changed later than rows it never reached. A retry must list the same window again."""
+    inserted = []
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql.insert_rows",
+        lambda conn, cat, sch, ent, rows: inserted.append(list(rows)),
+    )
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql.WINDOW_SIZE", 1)
+    recent = {**_measure(1), "updatedAt": "2026-12-07T23:00:00Z"}
+    bodies = iter(
+        [
+            {
+                "data": {
+                    "elections": {"nodes": [recent], "pageInfo": {"hasNextPage": True, "endCursor": "c1"}}
+                }
+            },
+            RuntimeError("429 retries exhausted"),
+        ]
+    )
+
+    def post(payload, *a, **k):
+        body = next(bodies)
+        if isinstance(body, Exception):
+            raise body
+        return body
+
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql._post_graphql", post)
+
+    with pytest.raises(RuntimeError, match="429"):
+        extract_entity(ENTITY_SPECS["election"], FakeConnection([]), _config())
+
+    # The recent row flushed, but no completion marker followed it.
+    assert [r.requested_id for batch in inserted for r in batch] == [1]
+
+    # The retry still finds no completed run, so it lists from the same floor, not from the
+    # recent row's updatedAt.
+    sent = []
+
+    def post_ok(payload, *a, **k):
+        sent.append(payload["variables"]["filterBy"])
+        return {"data": {"elections": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
+
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql._post_graphql", post_ok)
+    inserted.clear()
+    extract_entity(ENTITY_SPECS["election"], FakeConnection([]), _config())
+
+    assert sent == [{"updatedAt": {"gte": AIRBYTE_FREEZE_AT.isoformat() + "Z"}}]
+    marker = inserted[-1][0]
+    assert (marker.requested_id, marker.payload, marker.extracted_at) == (0, None, _config().extracted_at)
+
+
+def test_the_completed_run_query_reads_only_the_marker_row():
+    connection = FakeConnection([])
+    read_last_completed(connection, "cat", "src", "election")
+    sql = connection._cursor.executed[-1][0]
+    assert "requested_id = 0 AND payload IS NULL" in sql
