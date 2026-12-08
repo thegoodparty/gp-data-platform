@@ -57,8 +57,31 @@ with
         left join lakeflow_contacts on lakeflow_contacts.id = lakeflow_merged_ids.id
     ),
 
+    -- The brief's own formulation: the lakeflow rows in the never-delete history
+    -- table whose id a survivor names, that the Lakeflow relation still returns.
+    history_lakeflow as (
+        select id, merged_object_ids
+        from {{ ref("int__hubspot_contacts_history") }}
+        where _source = 'lakeflow'
+    ),
+
+    history_named as (
+        select distinct trim(exploded.id) as id
+        from history_lakeflow
+        lateral view
+            explode(
+                split(regexp_replace(merged_object_ids, '[\\\\[\\\\]" ]', ''), '[;,]')
+            ) exploded as id
+        where merged_object_ids is not null and trim(exploded.id) <> ''
+    ),
+
+    history_scored as (
+        select history_named.id, lakeflow_contacts.id as live_id
+        from history_named
+        left join lakeflow_contacts on lakeflow_contacts.id = history_named.id
+    ),
+
     -- The ids the loader would have read, because it reads Lakeflow's live set.
-    -- A merged-away id that Lakeflow still returns is one it read.
     merged_away_still_live as (select id from frozen_scored where live_id is not null),
 
     landing as (select contact_id, company_ids_json, run_id from {{ landing }}),
@@ -77,11 +100,8 @@ from frozen_scored
 
 union all
 
-select
-    'frozen_merged_named_ids_also_named_by_lakeflow',
-    count_if(named_by_lakeflow is not null),
-    count_if(live_id is not null and named_by_lakeflow is not null)
-from frozen_scored
+select 'history_lakeflow_named_ids', count(*), count_if(live_id is not null)
+from history_scored
 
 union all
 
@@ -100,7 +120,7 @@ left join landing on landing.contact_id = merged_away_still_live.id
 union all
 
 select
-    'published_snapshots_that_are_merged_away_and_still_live',
+    'published_rows_that_are_merged_away_and_still_live',
     count(distinct merged_away_still_live.id),
     count(distinct published.contact_id)
 from merged_away_still_live
@@ -109,7 +129,7 @@ left join published on published.contact_id = merged_away_still_live.id
 union all
 
 select
-    'published_snapshot_rows_with_links_that_are_merged_away_and_still_live',
+    'published_rows_with_links_that_are_merged_away_and_still_live',
     count(distinct merged_away_still_live.id),
     count(distinct published.contact_id)
 from merged_away_still_live
