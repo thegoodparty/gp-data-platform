@@ -3,12 +3,18 @@
 
 Builds a complete staging copy of every election-api Postgres table from its
 dbt mart in Databricks, then swaps the entire set into place in one atomic
-transaction. Each table is one task group with the same build lifecycle:
+transaction. Each table is one task group with the same build lifecycle.
+
+Every step runs as its own Fargate task inside our AWS VPC, through
+`VpcEcsTaskOperator` (`include/operators/vpc_ecs.py`), because the election
+database is private and Astro's workers are outside the VPC. Each task runs the
+matching command of `include/custom_functions/election_api_steps.py`; a step's
+row count is the last line of its log, so it reaches the next step as XCom.
+`register_task_definition` runs first and pins the image for the whole run.
 
 1. **build_staging** — drop & recreate `staging."<Table>_new"` LIKE the live
    target (no indexes — fast bulk-insert).
 2. **load_staging** — stream the source mart from Databricks into staging.
-   Runs on the `election-api-sync` worker queue (see Worker queue below).
    The column list is the live table's own columns, so the mart must publish
    every one of them, with matching names and types — there is no per-table
    column mapping, row transform, or exclusion list in this DAG. A live column
@@ -65,9 +71,9 @@ on dev 2026-09-04, first green run: the two tables add **59 minutes**, of which
 index and FK build is 3.5. For scale, the next-largest table in the set,
 `DistrictTopIssue`, loads in under 8. The whole run went 19:56 to 20:57.
 
-That rate is roughly a sixth of what the same insert does against a local
-Postgres, so the ceiling here is the bastion tunnel and the worker, not
-Databricks — the read side is fast as long as `pyarrow` is installed
+That rate was measured through the bastion tunnel, roughly a sixth of what the
+same insert does against a local Postgres; the in-VPC connection has no
+tunnel, so re-measure before relying on it. The read side is fast as long as `pyarrow` is installed
 (`requirements.txt`), without which the connector drops to ~15k rows/s and the
 read alone would take an hour.
 
@@ -81,18 +87,11 @@ set down.
 This is the only copy of these two marts the app reads; the people-api
 cluster that used to carry them is retired.
 
-### Connections (set in Astro Environment Manager):
-- `databricks` / `databricks_dev` (Generic) — Databricks OAuth M2M.
-- `gp_bastion_host` (SSH) — bastion for tunneling to PostgreSQL.
-- `election_api_db` (Postgres) — election-api database credentials.
-
-### Variables (set in Astro Environment Manager):
-- `databricks_conn_id` — selects Databricks connection
-  (e.g., `databricks_dev` in dev, `databricks` in prod).
+### Astro setup (Environment Manager):
+- `aws_vpc_ecs` (Amazon Web Services) and the Variables `vpc_ecs_config` and
+  `vpc_ecs_image_tag`: what the operator needs to launch the steps. See
+  `docs/vpc_ecs_task_operator.md`.
 - `databricks_catalog` — Databricks catalog name (e.g., `goodparty_data_catalog`).
-- `election_api_bastion_conn_id` (optional) — SSH bastion to tunnel through.
-  Defaults to `gp_bastion_host`. Set to an empty string for local dev on VPN
-  where the Postgres host is reachable directly.
 - `election_api_swap_enabled` — cutover switch for the set-wise swap.
   Anything but "true" is rehearsal mode (no table is swapped).
 - `databricks_scopes` (optional) — OAuth scopes to request, comma-separated,
@@ -105,14 +104,20 @@ cluster that used to carry them is retired.
   `dbt_staging` for in-flight artifacts). Override on a dev deployment to
   test unmerged mart changes end to end from a development schema.
 
-### Worker queue:
-`load_staging` runs on the `election-api-sync` queue, declared per environment
-in gp-terraform-dataplatform's `locals.tf`. Without it those tasks are never
-picked up and fail with no logs. A load task peaks around 400 MB
-(~250 MB of imports plus one `batch_size` fetch), so the queue is A5 at
-concurrency 2 — five on one 2 GiB A5 is what OOM-killed these tasks. Keep the
-concurrency low rather than widening it; Astro scales workers out from the
-queued-task count, so low concurrency gives the DAG more cores, not fewer.
+These three are passed to each step as `AIRFLOW_VAR_*` overrides.
+
+### Credentials (not in Astro):
+The election database and Databricks credentials are Secrets Manager secrets
+(`data-platform-jobs/<env>/election-api-db` and `.../databricks`, each an
+Airflow connection in JSON), which the task definition injects as
+`AIRFLOW_CONN_ELECTION_API_DB` and `AIRFLOW_CONN_DATABRICKS`. The Astro
+connections `election_api_db`, `databricks` / `databricks_dev` and
+`gp_bastion_host` are no longer read by this DAG.
+
+### Step size:
+Each step's CPU and memory are the task definition's, set in
+gp-terraform-dataplatform (`vpc_ecs_jobs.tf`). The `election-api-sync` worker
+queue is no longer used: nothing heavy runs on an Astro worker.
 
 ### Deploy model:
 Branch-to-deployment mapping lives in Astro's Git Deploys settings; see
@@ -128,37 +133,36 @@ import logging
 
 from airflow.sdk import Variable, dag, task, task_group
 from include.custom_functions.election_api_tables import TABLES, MartSync
-from include.custom_functions.election_api_utils import (
-    apply_constraints,
-    bulk_insert_from_databricks,
-    create_staging_table,
-    drop_old_tables,
-    run_quality_checks,
-    staging_columns,
-    swap_staging_into_target,
-)
-from include.custom_functions.postgres_utils import get_postgres_via_ssh
+from include.operators.vpc_ecs import IMAGE_TAG_VARIABLE, VpcEcsTaskOperator, register_task_definition
 from pendulum import datetime as pendulum_datetime
 from pendulum import duration
 
 t_log = logging.getLogger("airflow.task")
 
-PG_CONN_ID = "election_api_db"
 SWAP_GATE_VARIABLE = "election_api_swap_enabled"
-# Loads run on their own worker queue at low concurrency; see the docstring.
-LOAD_QUEUE = "election-api-sync"
+REGISTER_TASK_ID = "register_task_definition"
+TASK_DEFINITION = f"{{{{ ti.xcom_pull(task_ids='{REGISTER_TASK_ID}') }}}}"
+
+# Per-run settings the steps read as Airflow Variables. Templated from this
+# deployment's Variables, so Astro stays the place to change them; the
+# credentials come from the task definition, not from here.
+RUN_ENV = {
+    "AIRFLOW_VAR_DATABRICKS_CATALOG": "{{ var.value.databricks_catalog }}",
+    "AIRFLOW_VAR_ELECTION_API_SOURCE_SCHEMA": "{{ var.value.get('election_api_source_schema', 'dbt') }}",
+    "AIRFLOW_VAR_DATABRICKS_SCOPES": "{{ var.value.get('databricks_scopes', '') }}",
+}
 
 
-def _open_pg():
-    """Open a Postgres connection — tunneled in cloud, direct on VPN locally.
+def _xcom(task_id: str) -> str:
+    return f"{{{{ ti.xcom_pull(task_ids='{task_id}') }}}}"
 
-    The bastion connection id comes from the `election_api_bastion_conn_id`
-    Airflow Variable; an empty value (or unset) bypasses the tunnel.
-    """
-    bastion = Variable.get("election_api_bastion_conn_id", default="gp_bastion_host")
-    return get_postgres_via_ssh(
-        bastion_conn_id=bastion or None,
-        pg_conn_id=PG_CONN_ID,
+
+def _step(task_id: str, command: list[str]) -> VpcEcsTaskOperator:
+    return VpcEcsTaskOperator(
+        task_id=task_id,
+        task_definition=TASK_DEFINITION,
+        command=command,
+        environment=RUN_ENV,
     )
 
 
@@ -170,55 +174,31 @@ def _open_pg():
 def _build_group(table: MartSync) -> dict:
     """One build->load->index->gate task group for a table's staging copy.
 
+    Each step is one Fargate task running the matching
+    `election_api_steps` command. A step's count is the last line of its log,
+    pushed as XCom and passed to the next step as `--count`.
+
     Returns handles to the tasks that participate in cross-group wiring.
     """
-    spec = table.spec
+    gid = table.group_id
     handles: dict = {}
 
-    @task_group(group_id=table.group_id)
+    @task_group(group_id=gid)
     def group():
-        @task
-        def build_staging() -> None:
-            with _open_pg() as conn:
-                create_staging_table(conn, spec)
-
-        @task(queue=LOAD_QUEUE)
-        def load_staging() -> int:
-            catalog = Variable.get("databricks_catalog")
-            schema = Variable.get("election_api_source_schema", default="dbt")
-            with _open_pg() as conn:
-                # The live table's own columns drive the load: dbt must publish
-                # every one of them, with matching names and types.
-                columns = staging_columns(conn, spec)
-                col_list = ", ".join(f"`{c}`" for c in columns)
-                query = f"SELECT {col_list} " f"FROM `{catalog}`.`{schema}`.`{table.source_model}`"
-                return bulk_insert_from_databricks(
-                    conn,
-                    spec,
-                    source_query=query,
-                    target_columns=columns,
-                    partition_column=table.partition_column,
-                )
-
-        @task
-        def build_indexes_and_fk(loaded_count: int) -> int:
-            """Returns the rows left after any pruning FK, which is what the
-            gate must weigh — not the load's own count, taken before it."""
-            with _open_pg() as conn:
-                return apply_constraints(conn, spec, loaded_count)
-
-        @task
-        def quality_checks(staged_count: int) -> None:
-            with _open_pg() as conn:
-                run_quality_checks(conn, spec, table.gate, staged_count)
-                if table.extra_checks:
-                    table.extra_checks(conn, spec, staged_count)
-
-        s = build_staging()
-        loaded = load_staging()
-        idx = build_indexes_and_fk(loaded)
-        qc = quality_checks(idx)
+        s = _step("build_staging", ["build-staging", "--table", gid])
+        loaded = _step("load_staging", ["load-staging", "--table", gid])
+        # The rows left after any pruning FK, which is what the gate must
+        # weigh, not the load's own count taken before it.
+        idx = _step(
+            "build_indexes_and_fk",
+            ["build-indexes-and-fk", "--table", gid, "--count", _xcom(f"{gid}.load_staging")],
+        )
+        qc = _step(
+            "quality_checks",
+            ["quality-checks", "--table", gid, "--count", _xcom(f"{gid}.build_indexes_and_fk")],
+        )
         s >> loaded >> idx >> qc
+        handles["build_staging"] = s
         handles["build_indexes_and_fk"] = idx
         handles["quality_checks"] = qc
 
@@ -246,10 +226,18 @@ def _build_group(table: MartSync) -> dict:
     is_paused_upon_creation=True,
 )
 def sync_election_api():
+    @task(task_id=REGISTER_TASK_ID)
+    def register() -> str:
+        """One task definition revision for the whole run, so parallel steps
+        never race each other registering it."""
+        return register_task_definition(Variable.get(IMAGE_TAG_VARIABLE, default=""))
+
+    registered = register()
     handles = {table.group_id: _build_group(table) for table in TABLES}
-    # Self-references need no edge: the PK lands in the same transaction,
-    # before the FK.
     for table in TABLES:
+        registered >> handles[table.group_id]["build_staging"]
+        # Self-references need no edge: the PK lands in the same transaction,
+        # before the FK.
         for parent in table.parents:
             handles[parent]["build_indexes_and_fk"] >> handles[table.group_id]["build_indexes_and_fk"]
 
@@ -260,20 +248,10 @@ def sync_election_api():
             t_log.info("Swap disabled (rehearsal mode); staging left for parity checks")
         return enabled
 
-    @task
-    def swap() -> None:
-        with _open_pg() as conn:
-            swap_staging_into_target(conn, [table.spec for table in TABLES])
-
-    @task
-    def drop_old() -> None:
-        with _open_pg() as conn:
-            drop_old_tables(conn, [table.spec for table in TABLES])
-
     gate = cutover_enabled()
     for table in TABLES:
         handles[table.group_id]["quality_checks"] >> gate
-    gate >> swap() >> drop_old()
+    gate >> _step("swap", ["swap"]) >> _step("drop_old", ["drop-old"])
 
 
 sync_election_api()
