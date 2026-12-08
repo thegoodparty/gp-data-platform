@@ -1,7 +1,6 @@
 # Run Airflow steps inside our VPC with `VpcEcsTaskOperator`
 
-Ticket: [DATA-2889: Election database sync to gp-api](https://app.clickup.com/t/90132012119/DATA-2889)
-(option 4 in Hugh's comment).
+Ticket: the election database sync ticket in ClickUp (option 4, ECS in VPC).
 
 ## Why
 
@@ -37,7 +36,7 @@ sync is its first user.
 - Changing the sync's logic: specs, gates, FK handling, swap and drop are
   unchanged.
 - Moving other DAGs onto the operator. They can follow once it exists.
-- Restarting the bastion as a stopgap. That is Hugh's call, separate from this.
+- Restarting the bastion as a stopgap. That is the incident owner's call, separate from this.
 
 ## Anti-goals
 
