@@ -195,6 +195,44 @@ with
         from {{ ref("int__hubspot_contacts") }}
     ),
 
+    -- One row per contact and company, for each side. Spark requires a lateral view
+    -- to be the last element of its FROM clause, so each explode is its own
+    -- statement and the joins happen in `ranked` below.
+    exploded_company as (
+        select
+            paired.id as contact_id,
+            'before' as side,
+            exploded.company_id,
+            paired.before_company_ids
+        from paired
+        lateral view explode(paired.before_company_ids) exploded as company_id
+
+        union all
+
+        select
+            paired.id as contact_id,
+            'after' as side,
+            exploded.company_id,
+            paired.before_company_ids
+        from paired
+        lateral view explode(paired.after_company_ids) exploded as company_id
+    ),
+
+    -- Contacts linked to a CaS company, per side. Descriptive only: the cutover
+    -- does not decide who is CaS, so a movement here is a link the loader restored
+    -- rather than a correction.
+    cas_source as (
+        select id as company_id
+        from {{ ref("stg_airbyte_source__hubspot_api_companies") }}
+        where is_cas_supported
+    ),
+
+    cas_members as (
+        select exploded_company.contact_id, exploded_company.side
+        from exploded_company
+        inner join cas_source on cas_source.company_id = exploded_company.company_id
+    ),
+
     -- Both rankings, side by side, so one query yields the parity proof.
     winners as (
         select
@@ -208,20 +246,23 @@ with
             (
                 select
                     contact_id,
-                    company_id,
                     side,
+                    company_id,
+                    not array_contains(
+                        coalesce(before_company_ids, array()), company_id
+                    ) as is_new_link,
                     row_number() over (
                         partition by contact_id, side
                         order by
                             email_match desc, name_match desc, source_updated_at desc
-                    ) as row_rank,
-                    company_id is not null as is_new_link
+                    ) as row_rank
                 from
                     (
                         select
-                            paired.id as contact_id,
-                            exploded.company_id,
-                            'before' as side,
+                            exploded_company.contact_id,
+                            exploded_company.side,
+                            exploded_company.company_id,
+                            exploded_company.before_company_ids,
                             case
                                 when
                                     source.contact_email
@@ -234,69 +275,18 @@ with
                                 then 1
                                 else 0
                             end as name_match,
-                            source.updated_at as source_updated_at,
-                            case
-                                when
-                                    not array_contains(
-                                        coalesce(paired.before_company_ids, array()),
-                                        exploded.company_id
-                                    )
-                                then true
-                                else false
-                            end as is_new_link
-                        from paired
-                        inner join contacts_source as source on source.id = paired.id
-                        lateral view
-                            explode(paired.before_company_ids) exploded as company_id
+                            source.updated_at as source_updated_at
+                        from exploded_company
+                        inner join
+                            contacts_source as source
+                            on source.id = exploded_company.contact_id
                         left join
                             companies_source
-                            on companies_source.company_id = exploded.company_id
-
-                        union all
-
-                        select
-                            paired.id as contact_id,
-                            exploded.company_id,
-                            'after' as side,
-                            case
-                                when
-                                    source.contact_email
-                                    = companies_source.company_email
-                                then 1
-                                else 0
-                            end as email_match,
-                            case
-                                when source.contact_name = companies_source.company_name
-                                then 1
-                                else 0
-                            end as name_match,
-                            source.updated_at as source_updated_at,
-                            case
-                                when
-                                    not array_contains(
-                                        coalesce(paired.before_company_ids, array()),
-                                        exploded.company_id
-                                    )
-                                then true
-                                else false
-                            end as is_new_link
-                        from paired
-                        inner join contacts_source as source on source.id = paired.id
-                        lateral view
-                            explode(paired.after_company_ids) exploded as company_id
-                        left join
-                            companies_source
-                            on companies_source.company_id = exploded.company_id
-                    ) as sided
+                            on companies_source.company_id = exploded_company.company_id
+                    ) as scored
             ) as ranked
         where row_rank = 1
         group by contact_id
-    ),
-
-    cas_source as (
-        select id as company_id
-        from {{ ref("stg_airbyte_source__hubspot_api_companies") }}
-        where is_cas_supported
     ),
 
     -- A published snapshot that does not contain the contact's Lakeflow primary.
@@ -421,10 +411,9 @@ select
     'cas_contacts_before',
     (select count(*) from company_sets),
     (
-        select count(distinct paired.id)
-        from paired
-        lateral view explode(paired.before_company_ids) exploded as company_id
-        inner join cas_source on cas_source.company_id = exploded.company_id
+        select count(distinct cas_members.contact_id)
+        from cas_members
+        where cas_members.side = 'before'
     )
 from (select 1)
 
@@ -434,10 +423,9 @@ select
     'cas_contacts_after',
     (select count(*) from company_sets),
     (
-        select count(distinct paired.id)
-        from paired
-        lateral view explode(paired.after_company_ids) exploded as company_id
-        inner join cas_source on cas_source.company_id = exploded.company_id
+        select count(distinct cas_members.contact_id)
+        from cas_members
+        where cas_members.side = 'after'
     )
 from (select 1)
 
