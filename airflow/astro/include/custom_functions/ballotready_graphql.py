@@ -824,10 +824,8 @@ MEASURE_SELECTION = """
 }
 """
 
-# The six selections below replace the Airbyte BallotReady GraphQL connection, field for field
-# with the columns it landed in airbyte_source.ballotready_api_*, so the staging models can union
-# the frozen Airbyte rows with these without a column changing shape. Nested objects stay
-# {databaseId id} references, as Airbyte stored them.
+# Field for field with the columns Airbyte landed in airbyte_source.ballotready_api_*, so staging
+# can union both sides without a column changing shape.
 
 ELECTION_SELECTION = """
 ... on Election {
@@ -935,8 +933,7 @@ POSITION_SELECTION = """
 }
 """
 
-# Its own entity, as Airbyte had it, because resolving places is slow: about a second per
-# position, so a 100-position page times out. 100 places per position is what Airbyte requested.
+# Its own entity because places resolve at about a second per position; 100 is Airbyte's limit.
 POSITION_TO_PLACE_SELECTION = """
 ... on Position {
     createdAt
@@ -947,8 +944,7 @@ POSITION_TO_PLACE_SELECTION = """
 }
 """
 
-# `candidacies` is certified only, as the Airbyte stream landed it, so downstream sees the same
-# rosters. The aliased list adds uncertified candidacies alongside rather than in its place.
+# `candidacies` stays certified-only, as Airbyte landed it; uncertified ones go in the alias.
 RACE_SELECTION = """
 ... on Race {
     candidacies { databaseId id }
@@ -1583,12 +1579,10 @@ AIRBYTE_FREEZE_AT = datetime(2026, 11, 10)
 # timestamp than the run's start. Reprocessing is free: staging keeps the newest.
 UPDATED_AT_OVERLAP = timedelta(hours=6)
 
-# Races are listed again for elections in this window on every run, whatever their updatedAt:
-# BallotReady adds a candidacy to a race without bumping the race's updatedAt (seen on races
-# for 2026-12-12 updated in July with candidacies added in November), so the roster has to be
-# re-read while it can still change.
+# Re-listed daily whatever their updatedAt, because adding a candidacy does not bump the race's.
+# 240 days ahead covers filing periods that open 4 to 6 months out.
 RACE_ROSTER_LOOKBACK = timedelta(days=30)
-RACE_ROSTER_LOOKAHEAD = timedelta(days=120)
+RACE_ROSTER_LOOKAHEAD = timedelta(days=240)
 
 
 def _updated_since(config: "ExtractConfig", last_completed: datetime | None) -> dict[str, Any] | None:
@@ -1929,12 +1923,8 @@ def extract_entity(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
 
 REFRESH_SLACK = timedelta(hours=12)
 
-# requested_id of the row a list entity lands once every pass of a run has paged to the end. Its
-# extracted_at is that run's start, which is where the next run's updatedAt floor comes from. The
-# floor cannot come from the listed rows: no root used here orders by updatedAt, and rows are
-# flushed as they page, so a run that dies part way can have landed a row changed later than rows
-# it never reached. BallotReady ids start at 1, and the null payload keeps the marker out of
-# staging, which reads non-null payloads only.
+# Landed (null payload) only once every pass completes; its extracted_at is the next run's floor,
+# since unordered pages make max(source_changed_at) unsafe after a partial run.
 PASS_COMPLETE_ID = 0
 
 
@@ -1946,11 +1936,14 @@ def read_last_completed(connection, catalog: str, schema: str, entity: str) -> d
     with contextlib.closing(connection.cursor()) as cursor:
         execute_with_retry(
             cursor,
-            f"SELECT max(extracted_at) FROM {table} "
+            # Epoch micros are session-timezone independent, unlike a TIMESTAMP's naive rendering.
+            f"SELECT unix_micros(max(extracted_at)) FROM {table} "
             f"WHERE requested_id = {PASS_COMPLETE_ID} AND payload IS NULL",
         )
         row = cursor.fetchone()
-        return row[0] if row else None
+        if not row or row[0] is None:
+            return None
+        return datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=int(row[0]))
 
 
 def _as_utc(value: datetime) -> datetime:

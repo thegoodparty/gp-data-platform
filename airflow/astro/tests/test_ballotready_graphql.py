@@ -2,7 +2,7 @@ import base64
 import json
 from array import array
 from dataclasses import FrozenInstanceError
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -2407,6 +2407,10 @@ def test_fetch_list_omits_the_filter_argument_on_an_unfiltered_root():
     assert "Filter" not in session.payloads[0]["query"]
 
 
+def _micros(naive_utc: datetime) -> int:
+    return int(naive_utc.replace(tzinfo=UTC).timestamp() * 1_000_000)
+
+
 def test_updated_since_starts_at_the_airbyte_freeze_and_then_follows_the_landing_table():
     first = updated_since_list_filters(_config(), None)
     assert first == ({"updatedAt": {"gte": AIRBYTE_FREEZE_AT.isoformat() + "Z"}},)
@@ -2424,7 +2428,7 @@ def test_race_filters_add_a_roster_window_around_the_run_date():
     changed, roster = race_list_filters(_config(extracted_at="2026-12-08T00:00:00+00:00"), None)
 
     assert changed == {"updatedAt": {"gte": AIRBYTE_FREEZE_AT.isoformat() + "Z"}}
-    assert roster == {"electionDay": {"gte": "2026-11-08", "lte": "2027-04-07"}}
+    assert roster == {"electionDay": {"gte": "2026-11-08", "lte": "2027-08-05"}}
     assert race_list_filters(_config(full_reload=True), None) == (None,)
 
 
@@ -2464,7 +2468,7 @@ def test_extract_list_floors_at_the_last_completed_run(monkeypatch):
     monkeypatch.setattr("include.custom_functions.ballotready_graphql._post_graphql", post)
     monkeypatch.setattr("include.custom_functions.ballotready_graphql.insert_rows", MagicMock())
 
-    extract_entity(ENTITY_SPECS["election"], FakeConnection([(landed,)]), _config())
+    extract_entity(ENTITY_SPECS["election"], FakeConnection([(_micros(landed),)]), _config())
 
     assert sent == [{"updatedAt": {"gte": (landed - UPDATED_AT_OVERLAP).isoformat() + "Z"}}]
 
@@ -2490,7 +2494,7 @@ def test_weekly_entities_skip_until_a_week_has_passed(monkeypatch, last_extracte
 
     monkeypatch.setattr("include.custom_functions.ballotready_graphql._post_graphql", post)
     monkeypatch.setattr("include.custom_functions.ballotready_graphql.insert_rows", MagicMock())
-    rows = [(last_extracted,)] if last_extracted else []
+    rows = [(_micros(last_extracted),)] if last_extracted else []
 
     summary = extract_entity(
         ENTITY_SPECS["place"],
@@ -2569,3 +2573,12 @@ def test_the_completed_run_query_reads_only_the_marker_row():
     read_last_completed(connection, "cat", "src", "election")
     sql = connection._cursor.executed[-1][0]
     assert "requested_id = 0 AND payload IS NULL" in sql
+    assert "unix_micros(" in sql
+
+
+def test_the_completed_run_is_read_as_utc_epoch_micros():
+    """The warehouse returns epoch micros, so the session timezone cannot move the floor."""
+    micros = 1796688000_000000  # 2026-12-08T00:00:00Z
+    got = read_last_completed(FakeConnection([(micros,)]), "cat", "src", "election")
+    assert got == datetime(2026, 12, 8, tzinfo=UTC)
+    assert read_last_completed(FakeConnection([(None,)]), "cat", "src", "election") is None

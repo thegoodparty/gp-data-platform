@@ -1,14 +1,6 @@
 {#-
-    The BallotReady GraphQL streams Airbyte landed in airbyte_source.ballotready_api_*, frozen
-    since 2026-11, unioned with the same objects landed by the extract_ballotready DAG. The newest
-    copy of each object wins, so the staging models built on this keep reading one row per id in
-    the Airbyte column shape and none of their downstream readers change.
-
-    The landed side is projected into that shape here: every column the Airbyte stream wrote, under
-    its name and type, read out of the payload. Nested objects come out of get_json_object as the
-    same compact JSON text Airbyte stored, so the staging models' from_json calls read both sides.
-    _airbyte_extracted_at carries the landing time on the landed side, which is what it meant on
-    the frozen side: when we last fetched the object.
+    The frozen Airbyte airbyte_source.ballotready_api_* rows unioned with the extract_ballotready
+    landings, projected into the Airbyte column shape, newest copy per id. Downstream sees no change.
 -#}
 {% macro ballotready_api_unioned(stream) %}
     {#- Columns typed other than string in the frozen tables. Everything else is a string. -#}
@@ -99,10 +91,7 @@
             _airbyte_generation_id
         from {{ source("airbyte_source", "ballotready_api_" ~ stream) }}
     ),
-    {#- The DAG creates its landing table on its first run, which can follow this model's first
-        build: dbt and the DAG deploy separately. Until the table exists these models read the
-        frozen side alone, exactly as before. Checked only at execution, because compile-time
-        relation lookups are not available while parsing. -#}
+    {#- Frozen side alone until the DAG has created its landing table; they deploy separately. -#}
     {% set landed_source = source("airflow_source", "ballotready_" ~ stream ~ "_raw") %}
     {% set has_landed = (
         execute
@@ -159,6 +148,15 @@
                 )
                 = 1
         ),
-    {% else %} source as (select * from frozen),
+    {% else %}
+        source as (
+            select *
+            from frozen
+            qualify
+                row_number() over (
+                    partition by databaseid order by _airbyte_extracted_at desc
+                )
+                = 1
+        ),
     {% endif %}
 {%- endmacro %}  {#- The trailing comma above is for the caller, which appends its own CTE. -#}
