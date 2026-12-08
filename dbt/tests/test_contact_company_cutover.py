@@ -125,10 +125,10 @@ def _load_loader():
 
 # ── guards ──────────────────────────────────────────────────────────────────
 #
-# The branch selection itself is covered by dbt unit tests in
-# stg_airbyte_source__hubspot_api.yaml, which run the model's own SQL over fixture
-# relations. What stays here is the guard arithmetic, which is Jinja rather than
-# SQL, and the structural checks a unit test cannot express.
+# The branch selection is covered here, not by a dbt unit test: see the module
+# docstring for why that model cannot be unit tested. One test per branch through
+# the mirror, plus an arm-order test that reads the model's own SQL, so a swapped
+# arm fails rather than passing silently.
 
 # ── the branch selection in the model SQL ────────────────────────────────────
 
