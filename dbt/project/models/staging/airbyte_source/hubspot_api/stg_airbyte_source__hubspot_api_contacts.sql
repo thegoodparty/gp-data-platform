@@ -1,4 +1,5 @@
 -- depends_on: {{ ref("hubspot_contact_property_columns") }}
+-- depends_on: {{ ref("int__hubspot_contact_company_snapshot") }}
 -- Plain projection of the never-delete history layer over a frozen Airbyte feed
 -- plus Lakeflow; the registry loop that types the properties runs there.
 --
