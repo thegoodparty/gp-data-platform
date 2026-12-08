@@ -93,7 +93,9 @@ def share_is_low(
 
 
 def floor() -> int:
-    return call("companion_contact_company_links_share_floor_percent")
+    value = call("companion_contact_company_links_share_floor_percent")
+    assert isinstance(value, int), f"the floor macro returned {value!r}"
+    return value
 
 
 def _source_table(name: str) -> dict:
