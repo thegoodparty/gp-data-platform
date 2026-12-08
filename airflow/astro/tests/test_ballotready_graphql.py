@@ -20,6 +20,7 @@ from include.custom_functions.ballotready_graphql import (
     INSERT_BATCH_SIZE,
     INSERT_COLUMNS,
     ISSUE_SELECTION,
+    LISTING_SHRINK_FLOOR,
     MAX_INSERT_PARAM_CHARS,
     MEASURE_SELECTION,
     MTFCC_SELECTION,
@@ -63,6 +64,7 @@ from include.custom_functions.ballotready_graphql import (
     position_election_frequency_worklist_sql,
     race_list_filters,
     read_cursor,
+    read_last_complete_size,
     read_last_completed,
     read_worklist,
     retry_wait_seconds,
@@ -2494,6 +2496,9 @@ def test_weekly_entities_skip_until_a_week_has_passed(monkeypatch, last_extracte
 
     monkeypatch.setattr("include.custom_functions.ballotready_graphql._post_graphql", post)
     monkeypatch.setattr("include.custom_functions.ballotready_graphql.insert_rows", MagicMock())
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql.read_last_complete_size", lambda *a: None
+    )
     rows = [(_micros(last_extracted),)] if last_extracted else []
 
     summary = extract_entity(
@@ -2612,3 +2617,55 @@ def test_a_node_two_passes_list_into_one_buffer_lands_once_as_the_later_fetch(mo
         (1, "2026-12-07 00:00:00.000000"),
         (2, "2026-09-01 12:00:00.000000"),
     ]
+
+
+@pytest.mark.parametrize(
+    "previous,listed,completes",
+    [(None, 1, True), (100, 95, True), (100, 90, True), (100, 89, False), (100, 0, False)],
+)
+def test_a_whole_listing_that_shrinks_sharply_is_not_marked_complete(
+    monkeypatch, previous, listed, completes
+):
+    """Staging reads only the latest complete listing of place and mtfcc, so an empty or truncated
+    listing that completed would wipe them for every downstream model."""
+    nodes = [_measure(i) for i in range(1, listed + 1)]
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql._post_graphql",
+        lambda *a, **k: {"data": {"places": {"nodes": nodes, "pageInfo": {"hasNextPage": False}}}},
+    )
+    inserted = []
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql.insert_rows",
+        lambda conn, cat, sch, ent, rows: inserted.append(list(rows)),
+    )
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql.read_last_complete_size", lambda *a: previous
+    )
+
+    if completes:
+        extract_entity(ENTITY_SPECS["place"], FakeConnection([]), _config(full_reload=True))
+        assert inserted[-1][0].requested_id == 0
+    else:
+        with pytest.raises(RuntimeError, match="refusing to mark it complete"):
+            extract_entity(ENTITY_SPECS["place"], FakeConnection([]), _config(full_reload=True))
+        assert all(r.requested_id != 0 for batch in inserted for r in batch)
+
+
+def test_the_shrink_guard_covers_exactly_the_entities_staging_replaces_on_completion():
+    """The dbt macro's whole_listed list and the guard must name the same entities."""
+    import re
+
+    macro = Path(__file__).resolve().parents[3] / "dbt/project/macros/ballotready_api_unioned.sql"
+    listed = re.search(r"whole_listed = stream in \[([^\]]*)\]", macro.read_text()).group(1)
+    in_macro = {name.strip().strip('"') for name in listed.split(",")}
+    guarded = {name for name, spec in ENTITY_SPECS.items() if spec.replaces_on_complete}
+    assert in_macro == guarded == {"place", "mtfcc"}
+    assert LISTING_SHRINK_FLOOR == 0.9
+
+
+def test_the_last_complete_size_counts_only_that_listings_data_rows():
+    connection = FakeConnection([(73470,)])
+    assert read_last_complete_size(connection, "cat", "src", "place") == 73470
+    sql = connection._cursor.executed[-1][0]
+    assert "raw.extracted_at = last.at" in sql and "raw.payload IS NOT NULL" in sql
+    assert read_last_complete_size(FakeConnection([]), "cat", "src", "place") is None

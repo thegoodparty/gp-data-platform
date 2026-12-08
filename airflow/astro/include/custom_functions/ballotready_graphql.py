@@ -997,6 +997,9 @@ class EntitySpec:
     # A list entity with no change filter is re-listed whole; this skips a run that lands
     # within this long of the previous landing, unless full_reload.
     refresh_every: timedelta | None = None
+    # Staging reads only the latest complete listing of a whole-listed entity, so a run that lists
+    # far fewer rows than the last one must not count as complete. See LISTING_SHRINK_FLOOR.
+    replaces_on_complete: bool = False
 
 
 def landing_table(catalog: str, schema: str, entity: str) -> str:
@@ -1691,10 +1694,24 @@ _SPECS: tuple[EntitySpec, ...] = (
     ),
     EntitySpec("race", "Race", RACE_SELECTION, 100, None, list_root="races", list_filters=race_list_filters),
     EntitySpec(
-        "place", "Place", PLACE_SELECTION, 100, None, list_root="places", refresh_every=timedelta(days=7)
+        "place",
+        "Place",
+        PLACE_SELECTION,
+        100,
+        None,
+        list_root="places",
+        refresh_every=timedelta(days=7),
+        replaces_on_complete=True,
     ),
     EntitySpec(
-        "mtfcc", "Mtfcc", MTFCC_SELECTION, 100, None, list_root="mtfcc", refresh_every=timedelta(days=7)
+        "mtfcc",
+        "Mtfcc",
+        MTFCC_SELECTION,
+        100,
+        None,
+        list_root="mtfcc",
+        refresh_every=timedelta(days=7),
+        replaces_on_complete=True,
     ),
 )
 
@@ -1927,6 +1944,27 @@ REFRESH_SLACK = timedelta(hours=12)
 PASS_COMPLETE_ID = 0
 
 
+# A listing below this share of the previous complete one fails the task rather than replacing it.
+LISTING_SHRINK_FLOOR = 0.9
+
+
+def read_last_complete_size(connection, catalog: str, schema: str, entity: str) -> int | None:
+    """Rows in the latest complete listing, which shares its marker's extracted_at."""
+    table = landing_table(
+        validate_identifier("catalog", catalog), validate_identifier("schema", schema), entity
+    )
+    with contextlib.closing(connection.cursor()) as cursor:
+        execute_with_retry(
+            cursor,
+            f"WITH last AS (SELECT max(extracted_at) AS at FROM {table} "
+            f"WHERE requested_id = {PASS_COMPLETE_ID} AND payload IS NULL) "
+            f"SELECT count(raw.requested_id) FROM {table} raw JOIN last ON raw.extracted_at = last.at "
+            "WHERE raw.payload IS NOT NULL",
+        )
+        row = cursor.fetchone()
+        return int(row[0]) if row and row[0] else None
+
+
 def read_last_completed(connection, catalog: str, schema: str, entity: str) -> datetime | None:
     """Start time of the last run that listed every pass to the end, or None when none has."""
     table = landing_table(
@@ -1953,8 +1991,8 @@ def extract_list(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
     """Extract a list-mode entity: page the root to the end, once per filter, and land every node.
 
     No id worklist: each pass lands its whole filtered listing, and staging keeps the newest row
-    per requested_id exactly as it does for the other entities, so a node two passes both list is
-    landed twice and resolved there. requested_id is the node's own databaseId, since nothing
+    per requested_id exactly as it does for the other entities. A node two passes list into one
+    buffer lands once, as the later fetch. requested_id is the node's own databaseId, since nothing
     requested it by id. Rows are inserted in WINDOW_SIZE buffers so a history pull never holds
     the listing.
     """
@@ -2018,6 +2056,14 @@ def extract_list(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
                     flush()
     if buffer:
         flush()
+    if spec.replaces_on_complete:
+        previous = read_last_complete_size(connection, config.catalog, config.source_schema, spec.name)
+        if previous and rows_written < previous * LISTING_SHRINK_FLOOR:
+            # No marker, so staging keeps the last complete listing and the next run tries again.
+            raise RuntimeError(
+                f"{spec.name} listed {rows_written} rows against {previous} in the last complete "
+                f"listing, under {LISTING_SHRINK_FLOOR:.0%}; refusing to mark it complete"
+            )
     # Reached only when every pass paged to the end. A raise above leaves the last completed run
     # where it was, so the retry lists the same window again.
     marker = LandedRow(
