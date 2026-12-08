@@ -18,10 +18,11 @@ union with these:
     extract_election   extract_position   extract_position_to_place   extract_race
     extract_place      extract_mtfcc
 
-election, position and position_to_place list what changed since the newest landed row (from
-the Airbyte freeze on a first run). race does that and also re-lists every race with an election
-in a window around the run date, because a candidacy added to a race does not move the race's
-updatedAt. place and mtfcc have no change filter and are re-listed whole once a week.
+position and position_to_place list what changed since the last completed run (from the Airbyte
+freeze on a first run). race does that and also re-lists every race with an election in a window
+around the run date, because a candidacy added to a race does not move the race's updatedAt.
+election is re-listed whole daily, since raceCount moves without its updatedAt. place and mtfcc
+have no change filter and are re-listed whole once a week.
 
 Every task is independent except two: `extract_stance -> extract_issue`, because the issue
 worklist reads issue ids out of landed stance payloads (see `issue_worklist_sql`), and
@@ -109,8 +110,8 @@ t_log = logging.getLogger("airflow.task")
             description=(
                 "Ignore the cursor and re-sweep. No effect on `issue`: its worklist has no "
                 "cursor and always fetches only what is not yet landed. For `measure`: drop "
-                "the election-day floor and list all history. For election, position, "
-                "position_to_place and race: list everything, not just what changed. For "
+                "the election-day floor and list all history. For position, position_to_place "
+                "and race: list everything, not just what changed. For "
                 "place and mtfcc: list now even if the weekly refresh is not yet due."
             ),
         ),

@@ -1659,9 +1659,9 @@ _SPECS: tuple[EntitySpec, ...] = (
         list_root="measures",
         list_filters=measure_list_filters,
     ),
-    # The former Airbyte streams. election, position and race filter on updatedAt; the other
-    # three roots have no change filter and are small or slow-moving, so they are re-listed
-    # whole once a week.
+    # The former Airbyte streams. position, position_to_place and race filter on updatedAt.
+    # election is re-listed whole daily (about 18s): raceCount moves without its updatedAt.
+    # place and mtfcc take no change filter and are re-listed whole once a week.
     EntitySpec(
         "election",
         "Election",
@@ -1669,7 +1669,6 @@ _SPECS: tuple[EntitySpec, ...] = (
         100,
         None,
         list_root="elections",
-        list_filters=updated_since_list_filters,
     ),
     EntitySpec(
         "position",
@@ -1978,6 +1977,9 @@ def extract_list(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
 
     def flush() -> None:
         nonlocal rows_written, buffer
+        # Two passes can list one node into the same buffer, and rows in one INSERT share a
+        # loaded_at, so keep only the later fetch rather than leave staging an arbitrary pick.
+        buffer = list({row.requested_id: row for row in buffer}.values())
         insert_rows(connection, config.catalog, config.source_schema, spec.name, buffer)
         rows_written += len(buffer)
         buffer = []

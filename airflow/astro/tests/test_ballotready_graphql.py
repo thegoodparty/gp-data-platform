@@ -2452,9 +2452,9 @@ def test_extract_list_runs_one_pass_per_filter_and_lands_both(monkeypatch):
     summary = extract_entity(ENTITY_SPECS["race"], FakeConnection([]), _config())
 
     assert [f and next(iter(f)) for f in sent] == ["updatedAt", "electionDay"]
-    # A race both passes list lands twice; staging keeps the newest row per id.
-    assert [r.requested_id for r in inserted.call_args_list[0].args[4]] == [1, 1, 2]
-    assert summary["rows_written"] == 3
+    # A race both passes list lands once per buffer, as the later fetch.
+    assert [r.requested_id for r in inserted.call_args_list[0].args[4]] == [1, 2]
+    assert summary["rows_written"] == 2
 
 
 def test_extract_list_floors_at_the_last_completed_run(monkeypatch):
@@ -2463,12 +2463,12 @@ def test_extract_list_floors_at_the_last_completed_run(monkeypatch):
 
     def post(payload, *a, **k):
         sent.append(payload["variables"]["filterBy"])
-        return {"data": {"elections": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
+        return {"data": {"positions": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
 
     monkeypatch.setattr("include.custom_functions.ballotready_graphql._post_graphql", post)
     monkeypatch.setattr("include.custom_functions.ballotready_graphql.insert_rows", MagicMock())
 
-    extract_entity(ENTITY_SPECS["election"], FakeConnection([(_micros(landed),)]), _config())
+    extract_entity(ENTITY_SPECS["position"], FakeConnection([(_micros(landed),)]), _config())
 
     assert sent == [{"updatedAt": {"gte": (landed - UPDATED_AT_OVERLAP).isoformat() + "Z"}}]
 
@@ -2530,7 +2530,7 @@ def test_a_list_run_marks_completion_only_after_every_pass_pages_to_the_end(monk
         [
             {
                 "data": {
-                    "elections": {"nodes": [recent], "pageInfo": {"hasNextPage": True, "endCursor": "c1"}}
+                    "positions": {"nodes": [recent], "pageInfo": {"hasNextPage": True, "endCursor": "c1"}}
                 }
             },
             RuntimeError("429 retries exhausted"),
@@ -2546,7 +2546,7 @@ def test_a_list_run_marks_completion_only_after_every_pass_pages_to_the_end(monk
     monkeypatch.setattr("include.custom_functions.ballotready_graphql._post_graphql", post)
 
     with pytest.raises(RuntimeError, match="429"):
-        extract_entity(ENTITY_SPECS["election"], FakeConnection([]), _config())
+        extract_entity(ENTITY_SPECS["position"], FakeConnection([]), _config())
 
     # The recent row flushed, but no completion marker followed it.
     assert [r.requested_id for batch in inserted for r in batch] == [1]
@@ -2557,11 +2557,11 @@ def test_a_list_run_marks_completion_only_after_every_pass_pages_to_the_end(monk
 
     def post_ok(payload, *a, **k):
         sent.append(payload["variables"]["filterBy"])
-        return {"data": {"elections": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
+        return {"data": {"positions": {"nodes": [], "pageInfo": {"hasNextPage": False}}}}
 
     monkeypatch.setattr("include.custom_functions.ballotready_graphql._post_graphql", post_ok)
     inserted.clear()
-    extract_entity(ENTITY_SPECS["election"], FakeConnection([]), _config())
+    extract_entity(ENTITY_SPECS["position"], FakeConnection([]), _config())
 
     assert sent == [{"updatedAt": {"gte": AIRBYTE_FREEZE_AT.isoformat() + "Z"}}]
     marker = inserted[-1][0]
@@ -2582,3 +2582,33 @@ def test_the_completed_run_is_read_as_utc_epoch_micros():
     got = read_last_completed(FakeConnection([(micros,)]), "cat", "src", "election")
     assert got == datetime(2026, 12, 8, tzinfo=UTC)
     assert read_last_completed(FakeConnection([(None,)]), "cat", "src", "election") is None
+
+
+def test_election_is_relisted_whole_because_race_count_moves_without_updated_at():
+    """1,245 of 4,437 elections changed raceCount after the Airbyte freeze with the same updatedAt."""
+    assert ENTITY_SPECS["election"].list_filters is None
+    assert ENTITY_SPECS["election"].refresh_every is None
+
+
+def test_a_node_two_passes_list_into_one_buffer_lands_once_as_the_later_fetch(monkeypatch):
+    early = {**_measure(1), "updatedAt": "2026-12-01T00:00:00Z"}
+    late = {**_measure(1), "updatedAt": "2026-12-07T00:00:00Z"}
+    bodies = iter(
+        [
+            {"data": {"races": {"nodes": [early], "pageInfo": {"hasNextPage": False}}}},
+            {"data": {"races": {"nodes": [late, _measure(2)], "pageInfo": {"hasNextPage": False}}}},
+        ]
+    )
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql._post_graphql", lambda *a, **k: next(bodies)
+    )
+    inserted = MagicMock()
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql.insert_rows", inserted)
+
+    extract_entity(ENTITY_SPECS["race"], FakeConnection([]), _config())
+
+    rows = inserted.call_args_list[0].args[4]
+    assert [(r.requested_id, r.source_changed_at) for r in rows] == [
+        (1, "2026-12-07 00:00:00.000000"),
+        (2, "2026-09-01 12:00:00.000000"),
+    ]

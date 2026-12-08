@@ -102,15 +102,39 @@
         )
         is not none
     ) %}
+    {#- Re-listed whole, so once a listing completes it is the full set and anything missing from
+        it was deleted upstream, as Airbyte's overwrite sync used to reflect. -#}
+    {% set whole_listed = stream in ["place", "mtfcc"] %}
     {% if has_landed %}
+        {% if whole_listed %}
+            last_complete as (
+                -- The completion marker extract_list lands after every pass pages to
+                -- the end.
+                select max(extracted_at) as extracted_at
+                from {{ landed_source }}
+                where requested_id = 0 and payload is null
+            ),
+        {% endif %}
         landed_current as (
             -- The newest landing per object, by the same rule br_current_rows applies.
-            select *
-            from {{ landed_source }}
-            where payload is not null
+            select raw.*
+            from {{ landed_source }} as raw
+            {% if whole_listed %} cross join last_complete {% endif %}
+            where
+                raw.payload is not null
+                {% if whole_listed %}
+                    and (
+                        last_complete.extracted_at is null
+                        or raw.extracted_at = last_complete.extracted_at
+                    )
+                {% endif %}
             qualify
                 row_number() over (
-                    partition by requested_id order by loaded_at desc, dag_run_id desc
+                    partition by raw.requested_id
+                    order by
+                        raw.loaded_at desc,
+                        raw.dag_run_id desc,
+                        raw.source_changed_at desc nulls last
                 )
                 = 1
         ),
@@ -134,8 +158,11 @@
             select *, 1 as _layer_rank
             from landed
             union all
-            select *, 2 as _layer_rank
+            select frozen.*, 2 as _layer_rank
             from frozen
+            {% if whole_listed %}
+                cross join last_complete where last_complete.extracted_at is null
+            {% endif %}
         ),
         source as (
             select * except (_layer_rank)
@@ -144,7 +171,12 @@
             qualify
                 row_number() over (
                     partition by databaseid
-                    order by _layer_rank asc, _airbyte_extracted_at desc
+                    order by
+                        _layer_rank asc,
+                        _airbyte_extracted_at desc,
+                        {% if "updatedAt" in cols %}
+                            updatedat desc nulls last,
+                        {% endif %} _airbyte_raw_id desc nulls last
                 )
                 = 1
         ),
@@ -154,7 +186,11 @@
             from frozen
             qualify
                 row_number() over (
-                    partition by databaseid order by _airbyte_extracted_at desc
+                    partition by databaseid
+                    order by
+                        _airbyte_extracted_at desc,
+                        {% if "updatedAt" in cols %} updatedat desc nulls last,
+                        {% endif %} _airbyte_raw_id desc nulls last
                 )
                 = 1
         ),

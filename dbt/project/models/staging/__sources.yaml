@@ -1663,7 +1663,7 @@ sources:
         columns: *ballotready_raw_columns
       # The six below replace the paused Airbyte BallotReady connection; 43 models read them.
       - name: ballotready_election_raw
-        description: Raw CivicEngine GraphQL Election nodes landed by the extract_ballotready DAG, listed by updatedAt
+        description: Raw CivicEngine GraphQL Election nodes landed by the extract_ballotready DAG, re-listed whole daily
         config: &ballotready_listed_freshness
           freshness:
             warn_after: { count: 3, period: day }
