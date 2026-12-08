@@ -233,6 +233,22 @@ models:
           - unique
           - not_null
 
+  - name: int__hubspot_contact_company_snapshot
+    description: >
+      The companion loader's company list for each contact it may apply to: the
+      newest row from a marked run, for a contact still live and named by no other
+      row as merged into itself.
+
+      A snapshot may only add links, so this model decides who gets one rather than
+      what it contains. Ephemeral, so a dev build without the landing tables never
+      materialises it and a unit test can run the SQL over fixtures.
+    columns:
+      - name: contact_id
+        description: The HubSpot contact the snapshot applies to.
+        data_tests:
+          - not_null
+          - unique
+
   - name: int__hubspot_activity_contact_associations
     description: >
       The newest companion snapshot of each activity's linked contact ids, one row
@@ -499,3 +515,111 @@ unit_tests:
       # now carries. The unchanged contact is absent, so the watermark still works.
       rows:
         - {contact_id: "changed_set", company_id: "c2"}
+
+  # The snapshot-selection SQL, run over fixtures. Each case is one of the ways a
+  # wrong predicate would silently apply a snapshot it should not.
+  - name: contact_company_snapshot_skips_a_contact_another_row_merged_away
+    model: int__hubspot_contact_company_snapshot
+    given:
+      - input: source('lakeflow_source', 'contacts')
+        rows:
+          - {hs_object_id: "survivor", hs_merged_object_ids: "absorbed"}
+          - {hs_object_id: "absorbed", hs_merged_object_ids: null}
+      - input: source('hubspot_companion', 'companion_contact_company_associations')
+        rows:
+          - {contact_id: "survivor", company_ids_json: '["c2"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
+          - {contact_id: "absorbed", company_ids_json: '["c3"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
+      - input: source('hubspot_companion', 'companion_contact_company_associations_runs')
+        rows:
+          - {run_id: "r2", completed_at: "2026-12-02 00:00:00"}
+      - input: ref('stg_source_dsar__suppressed_identifiers')
+        rows: []
+      - input: ref('hubspot_contact_property_columns')
+        rows: []
+    expect:
+      rows:
+        - {contact_id: "survivor", company_ids: '["c2"]'}
+
+  - name: contact_company_snapshot_keeps_a_survivor_that_lists_its_own_id
+    model: int__hubspot_contact_company_snapshot
+    given:
+      - input: source('lakeflow_source', 'contacts')
+        rows:
+          - {hs_object_id: "self_lister", hs_merged_object_ids: "self_lister"}
+      - input: source('hubspot_companion', 'companion_contact_company_associations')
+        rows:
+          - {contact_id: "self_lister", company_ids_json: '["c2"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
+      - input: source('hubspot_companion', 'companion_contact_company_associations_runs')
+        rows:
+          - {run_id: "r2", completed_at: "2026-12-02 00:00:00"}
+      - input: ref('stg_source_dsar__suppressed_identifiers')
+        rows: []
+      - input: ref('hubspot_contact_property_columns')
+        rows: []
+    expect:
+      rows:
+        - {contact_id: "self_lister", company_ids: '["c2"]'}
+
+  - name: contact_company_snapshot_takes_the_newest_marked_row_only
+    model: int__hubspot_contact_company_snapshot
+    given:
+      - input: source('lakeflow_source', 'contacts')
+        rows:
+          - {hs_object_id: "c1", hs_merged_object_ids: null}
+      - input: source('hubspot_companion', 'companion_contact_company_associations')
+        rows:
+          - {contact_id: "c1", company_ids_json: '["older"]', run_id: "r1", loaded_at: "2026-12-01 00:00:00"}
+          - {contact_id: "c1", company_ids_json: '["newer"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
+          - {contact_id: "c1", company_ids_json: '["unmarked"]', run_id: "r9", loaded_at: "2026-12-03 00:00:00"}
+      - input: source('hubspot_companion', 'companion_contact_company_associations_runs')
+        rows:
+          - {run_id: "r1", completed_at: "2026-12-01 00:00:00"}
+          - {run_id: "r2", completed_at: "2026-12-02 00:00:00"}
+      - input: ref('stg_source_dsar__suppressed_identifiers')
+        rows: []
+      - input: ref('hubspot_contact_property_columns')
+        rows: []
+    expect:
+      rows:
+        - {contact_id: "c1", company_ids: '["newer"]'}
+
+  - name: contact_company_snapshot_keeps_an_explicit_empty_snapshot
+    model: int__hubspot_contact_company_snapshot
+    given:
+      - input: source('lakeflow_source', 'contacts')
+        rows:
+          - {hs_object_id: "c1", hs_merged_object_ids: null}
+      - input: source('hubspot_companion', 'companion_contact_company_associations')
+        rows:
+          - {contact_id: "c1", company_ids_json: '[]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
+      - input: source('hubspot_companion', 'companion_contact_company_associations_runs')
+        rows:
+          - {run_id: "r2", completed_at: "2026-12-02 00:00:00"}
+      - input: ref('stg_source_dsar__suppressed_identifiers')
+        rows: []
+      - input: ref('hubspot_contact_property_columns')
+        rows: []
+    expect:
+      rows:
+        - {contact_id: "c1", company_ids: "[]"}
+
+  - name: contact_company_snapshot_skips_a_contact_not_in_the_lakeflow_relation
+    model: int__hubspot_contact_company_snapshot
+    given:
+      - input: source('lakeflow_source', 'contacts')
+        rows:
+          - {hs_object_id: "live", hs_merged_object_ids: null}
+      - input: source('hubspot_companion', 'companion_contact_company_associations')
+        rows:
+          - {contact_id: "live", company_ids_json: '["c1"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
+          - {contact_id: "gone", company_ids_json: '["c2"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
+      - input: source('hubspot_companion', 'companion_contact_company_associations_runs')
+        rows:
+          - {run_id: "r2", completed_at: "2026-12-02 00:00:00"}
+      - input: ref('stg_source_dsar__suppressed_identifiers')
+        rows: []
+      - input: ref('hubspot_contact_property_columns')
+        rows: []
+    expect:
+      rows:
+        - {contact_id: "live", company_ids: '["c1"]'}

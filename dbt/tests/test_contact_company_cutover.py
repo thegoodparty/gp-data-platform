@@ -94,3 +94,32 @@ def test_the_guard_compares_a_share_not_a_count():
 
 def test_the_guard_passes_a_flat_day():
     assert not share_is_low(333184, 62144, 333178, 62143)
+
+
+def snapshot_usable(rows, model_name="model"):
+    """`snapshot_usable`, with `run_query` stubbed to the given marker rows."""
+
+    class _Result:
+        def __init__(self, rows):
+            self.rows = rows
+
+    return call(
+        "companion_contact_company_links_snapshot_usable",
+        model_name,
+        "runs_table",
+        run_query=lambda _sql: _Result(rows),
+        log=lambda *a, **k: None,
+        companion_contact_company_links_share_is_low=lambda *a: False,
+    )
+
+
+def test_the_snapshot_applies_with_no_completed_run():
+    """No marker means no read finished, so nothing applies."""
+    assert snapshot_usable([]) is False
+
+
+def test_the_snapshot_applies_on_exactly_one_run():
+    """One run is enough; there is no previous share to compare against."""
+    one = [("r1", "2026-12-08 11:30:00", 300000, 60000)]
+
+    assert snapshot_usable(one) is True
