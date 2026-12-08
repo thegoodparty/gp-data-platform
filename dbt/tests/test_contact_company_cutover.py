@@ -1,16 +1,27 @@
-"""The guard arithmetic and structure behind the contact-to-company cutover.
+"""The guard arithmetic and the CASE's arm order behind the contact-to-company cutover.
 
-The branch selection and the incremental predicate are covered by dbt unit tests
-in `stg_airbyte_source__hubspot_api.yaml` and `int__hubspot.yaml`, which run the
-models' own SQL over fixture relations. This file covers what those cannot reach:
-the link-share comparison, which is Jinja rather than SQL, and the structural
-rules that a fixture would not distinguish, such as the constant that decides
-which sources a contact's company set comes from.
+**A dbt unit test cannot reach `stg_airbyte_source__hubspot_api_contacts`.** Its
+registry loop calls `hubspot_generated_contact_properties()`, which runs a
+`run_query` against the `hubspot_contact_property_columns` seed while the model
+compiles. dbt does not execute a query while compiling a unit test, so the rows
+come back empty and the compile dies with `'NoneType' object has no attribute
+'lower'`. Supplying the seed as a `given` input satisfies the dependency but not
+the `run_query`; overriding the macro to `[]` does not take either. That is why
+this repo carries no unit test on this staging model, and
+`int__hubspot_contacts_w_companies` does carry one: nothing there calls
+`run_query`.
+
+So the CASE is covered two ways here, neither of which is the model running:
+
+- `resolved_companies` mirrors the branches, one test per branch, so a change to
+  what an arm computes shows up as a mismatch.
+- `test_the_case_arms_are_in_the_order_the_model_branches_on` reads the model's
+  own SQL and pins the arm order, so swapping two arms fails a test rather than
+  passing silently. That is the mutation the mirror alone could not catch.
 
 A collapsed link share replaces every company set in the warehouse with an empty
-one, which looks like a real answer, so the arithmetic that detects it is tested
-directly. The macro is rendered with a stub for dbt's `return`, so the comparison
-under test is the shipped one rather than a copy of it.
+one, which looks like a real answer, so the arithmetic that detects it is tested by
+rendering the shipped macro with a stub for dbt's `return`.
 """
 
 import importlib.util
@@ -249,14 +260,12 @@ def test_the_guard_floor_is_ninety_percent():
     assert floor() == 90
 
 
-# ── the branches, over fixtures ─────────────────────────────────────────────
+# ── the branches ────────────────────────────────────────────────────────────
 #
-# These evaluate the model's CASE in Python because a dbt unit test cannot reach
-# this model: its first line is `-- depends_on` on the registry seed, which dbt
-# resolves as a dependency node that a unit test fixture cannot supply. That is
-# why the repo carries no unit test on this staging model. The CASE itself is
-# small enough that mirroring it is cheap, and each test names the branch it
-# pins so a drift in the model shows up as a mismatch here.
+# `resolved_companies` mirrors the model's CASE, so each test pins what one arm
+# computes. A mirror cannot catch the arms being swapped, because it does not read
+# the model, so the arm-order test below does that against the model's own SQL.
+# The module docstring says why a dbt unit test cannot run this model instead.
 
 
 def resolved_companies(history_companies, source, frozen, snapshot, live=True, merged_away=False):
@@ -332,3 +341,87 @@ def test_a_survivor_that_lists_its_own_id_still_gets_its_snapshot():
         live=True,
         merged_away=False,
     ) == ["primary", "second"]
+
+
+# ── the model's own arm order ───────────────────────────────────────────────
+#
+# The mirror above cannot catch two arms being swapped, because it never reads the
+# model. These do. Each one fails on a specific mutation of the CASE.
+
+
+def case_arms() -> list:
+    """The `when`/`else` arms of the companies CASE, in the order the model has them.
+
+    Read from the model's SQL rather than rebuilt, so a change to the SQL's
+    branching is what these assertions see.
+    """
+    sql = MODEL.read_text()
+    # The file carries two CASEs: the snapshot branch, and the fallback the model
+    # emits when no snapshot is usable. Only the first is the three-branch rule.
+    start = sql.index("        case")
+    end = sql.index("end as companies")
+    case = sql[start:end]
+
+    arms = []
+    for line in case.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("when applicable_snapshot"):
+            arms.append("snapshot")
+        elif stripped.startswith("when history._source"):
+            arms.append("frozen")
+        elif stripped.startswith("else"):
+            arms.append("history")
+    return arms
+
+
+def test_the_case_arms_are_in_the_order_the_model_branches_on():
+    """Snapshot first, then the frozen union, then history unchanged.
+
+    Swapping the snapshot arm below the frozen arm makes a live contact with a
+    snapshot take the frozen union instead, which loses the whole point of the
+    loader and every link added since 2026-11-17.
+    """
+    assert case_arms() == ["snapshot", "frozen", "history"]
+
+
+def test_the_snapshot_arm_is_the_first_when():
+    """Stated separately, because it is the arm that carries the new behaviour."""
+    assert case_arms()[0] == "snapshot"
+
+
+def test_the_snapshot_arm_is_guarded_on_the_applicable_snapshot_not_on_history():
+    """The guard is what keeps a merged-away contact off the snapshot branch."""
+    sql = re.sub(r"\s+", " ", MODEL.read_text())
+
+    assert "when applicable_snapshot.contact_id is not null" in sql
+
+
+def test_the_frozen_arm_requires_a_lakeflow_row():
+    """A frozen-only row must not enter the frozen union arm a second time."""
+    sql = re.sub(r"\s+", " ", MODEL.read_text())
+
+    assert "when history._source = 'lakeflow' and frozen_associations.id is not null" in sql
+
+
+def test_the_applicable_snapshot_joins_on_both_liveness_conditions():
+    """Dropping either the live join or the merged-away filter widens the arm."""
+    sql = re.sub(r"\s+", " ", MODEL.read_text())
+    start = sql.index("applicable_snapshot as (")
+    body = (
+        sql[start : sql.index("published_snapshot as (", start + 1)]
+        if "published_snapshot as (" in sql[start + 1 :]
+        else sql[start:]
+    )
+
+    assert "inner join live_contacts on live_contacts.id = published_snapshot.contact_id" in body
+    assert "not in (select id from merged_away_ids where id is not null)" in body
+    assert "not in (select contact_id from suppressed_snapshot)" in body
+
+
+def test_the_published_snapshot_requires_a_completed_run_marker():
+    """Dropping the marker join publishes an attempt that died partway."""
+    sql = re.sub(r"\s+", " ", MODEL.read_text())
+    start = sql.index("published_snapshot as (")
+    body = sql[start : sql.index("suppressed_snapshot as (", start)]
+
+    assert "inner join {{ runs }} as runs_marker" in body
