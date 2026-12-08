@@ -19,6 +19,11 @@
 -- history layer is never-delete, so a merged-away contact's last snapshot would
 -- otherwise apply forever. A contact failing either test keeps the frozen union,
 -- which is what it has today.
+--
+-- A feed with no completed run, or one whose link share collapsed, applies no
+-- snapshot at all and warns. Roughly seventeen models read this view, including the
+-- reverse-ETL send, and the loader DAG promises a contacts failure delays no build,
+-- so this degrades to the pre-loader behaviour instead of failing the lineage.
 {%- set landing = source(
     "hubspot_companion", "companion_contact_company_associations"
 ) -%}
@@ -53,9 +58,7 @@
 {%- endif -%}
 {%- set snapshot_applies = (
     landed
-    and companion_contact_company_links_require_completed_run(
-        this.name, runs
-    )
+    and companion_contact_company_links_snapshot_usable(this.name, runs)
 ) -%}
 
 {% if snapshot_applies %}

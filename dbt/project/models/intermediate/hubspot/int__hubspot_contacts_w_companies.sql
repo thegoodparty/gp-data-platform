@@ -21,15 +21,11 @@ with
         -- the other counts: a contact that gained its first link has an
         -- incremental row with no extra_companies and a source row that has one.
         changed_company_set as (
-            select current_row.contact_id
-            from {{ this }} as current_row
-            inner join
-                {{ ref("int__hubspot_contacts") }} as source_row
-                on source_row.id = current_row.contact_id
-            where
-                array_sort(array_distinct(source_row.companies))
-                <=> array_sort(array_distinct(current_row.extra_companies))
-                = false
+            {{
+                hubspot_contacts_company_set_changed(
+                    this, ref("int__hubspot_contacts")
+                )
+            }}
         ),
     {% endif %}
 

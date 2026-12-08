@@ -458,3 +458,50 @@ models:
       - name: email
         databricks_tags:
           sensitive: identifier
+
+unit_tests:
+  # The incremental predicate's second half. A contact whose company set changed
+  # while its updated_at stayed put is filtered out by the watermark alone, so the
+  # loader would land a correct list that this model never re-reads.
+  #
+  # `overrides` reaches the is_incremental() branch, the pattern int__analytics.yaml
+  # uses for int__user_hubspot_note_summary. The whole model runs, so the fixture
+  # carries only the columns this model reads, and the assertion is on which
+  # contact comes back rather than on how many rows a company set produces.
+  - name: contacts_w_companies_reprocesses_a_company_set_change_at_a_stale_watermark
+    model: int__hubspot_contacts_w_companies
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: ref('int__hubspot_contacts')
+        format: sql
+        rows: |
+          select * from values
+                        ('changed_set', cast(null as string), cast(null as string), cast(null as string), cast(null as string), array('c2'), 'Ann Example', 'Ann', 'Example', cast(null as date), 'ann@example.com', cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as boolean), cast(null as string), cast(null as string), 'Council', cast(null as string), cast(null as string), 'Independent', cast(null as boolean), 'NE', cast(null as string), cast(null as string), cast(null as string), cast(null as boolean), cast(null as int), cast(null as date), cast(null as date), date '2026-11-03', cast(null as date), cast(null as boolean), cast(null as boolean), cast(null as int), cast(null as boolean), cast(null as boolean), cast(null as boolean), cast(null as boolean), timestamp '2026-10-01 00:00:00', timestamp '2026-11-01 00:00:00'),
+                        ('unchanged_set', cast(null as string), cast(null as string), cast(null as string), cast(null as string), array('c1'), 'Bo Example', 'Bo', 'Example', cast(null as date), 'bo@example.com', cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as boolean), cast(null as string), cast(null as string), 'Council', cast(null as string), cast(null as string), 'Independent', cast(null as boolean), 'NE', cast(null as string), cast(null as string), cast(null as string), cast(null as boolean), cast(null as int), cast(null as date), cast(null as date), date '2026-11-03', cast(null as date), cast(null as boolean), cast(null as boolean), cast(null as int), cast(null as boolean), cast(null as boolean), cast(null as boolean), cast(null as boolean), timestamp '2026-10-01 00:00:00', timestamp '2026-11-01 00:00:00')
+                      as t(id, br_position_id, br_candidacy_id, br_race_id, effective_br_position_id, companies, full_name, first_name, last_name, birth_date, email, email_contacts, phone_number, website_url, instagram_handle, linkedin_url, twitter_handle, facebook_url, street_address, candidate_id_source, candidate_id_tier, is_pledged, verified_candidate_status, official_office_name, candidate_office, office_level, office_type, party_affiliation, is_partisan, state, city, district, seat, is_open_seat, population, filing_deadline, primary_election_date, general_election_date, runoff_election_date, is_incumbent, is_uncontested, number_of_opponents, icp_win, icp_serve, icp_win_supersize, is_serve_priority_segment, created_at, updated_at)
+      - input: this
+        format: sql
+        rows: |
+          select 'changed_set' as contact_id, 'c1' as company_id,
+                 array('c1') as extra_companies,
+                 timestamp '2026-11-15 00:00:00' as updated_at
+          union all
+          select 'unchanged_set', 'c1', array('c1'), timestamp '2026-11-15 00:00:00'
+      - input: ref('stg_airbyte_source__hubspot_api_companies')
+        rows:
+          - {id: "c1", candidate_name: "Campaign One", candidate_email: "one@example.com", state: "NE"}
+          - {id: "c2", candidate_name: "Campaign Two", candidate_email: "two@example.com", state: "NE"}
+      - input: ref('clean_states')
+        rows:
+          - {state_raw: "NE", state_cleaned_postal_code: "NE"}
+      - input: ref('stg_airbyte_source__gp_api_db_campaign')
+        rows: []
+      - input: ref('stg_airbyte_source__gp_api_db_path_to_victory')
+        rows: []
+    expect:
+      # The changed contact is re-processed and lands on the company its source row
+      # now carries. The unchanged contact is absent, so the watermark still works.
+      rows:
+        - {contact_id: "changed_set", company_id: "c2"}

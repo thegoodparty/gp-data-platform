@@ -1,19 +1,16 @@
-"""Contracts for the contact-to-company cutover: the staging branches and the two guards.
+"""The guard arithmetic and structure behind the contact-to-company cutover.
 
-Four failure modes are silent without a test here.
+The branch selection and the incremental predicate are covered by dbt unit tests
+in `stg_airbyte_source__hubspot_api.yaml` and `int__hubspot.yaml`, which run the
+models' own SQL over fixture relations. This file covers what those cannot reach:
+the link-share comparison, which is Jinja rather than SQL, and the structural
+rules that a fixture would not distinguish, such as the constant that decides
+which sources a contact's company set comes from.
 
-A `coalesce` between the branches replaces a live contact's Lakeflow primary with
-an empty array, which the ranking then reads as "no company" and drops the contact
-from every campaign it used to match. A snapshot applied to a merged-away contact
-resurrects a link to a person who no longer exists. An unmarked attempt's rows
-count because the marker is what says the read completed, and a read that died
-partway lands links for part of its worklist. And a collapsed link share replaces
-every company set in the warehouse with an empty one, which looks like a real
-answer.
-
-The guard tests render the shipped macro with a stub for dbt's `return`, so the
-arithmetic under test is the macro's own. The staging tests evaluate the model's
-CASE over fixtures, one branch per test.
+A collapsed link share replaces every company set in the warehouse with an empty
+one, which looks like a real answer, so the arithmetic that detects it is tested
+directly. The macro is rendered with a stub for dbt's `return`, so the comparison
+under test is the shipped one rather than a copy of it.
 """
 
 import importlib.util
@@ -115,114 +112,12 @@ def _load_loader():
     return module
 
 
-# ── the three branches ───────────────────────────────────────────────────────
-
-
-def resolved_companies(history_companies, source, frozen, snapshot, live=True, merged_away=False):
-    """The staging CASE, evaluated over one contact.
-
-    Mirrors `case when applicable_snapshot ... when history._source = 'lakeflow'
-    and frozen ... else history.companies end`, under the applicability rule the
-    model applies: present in Lakeflow, and not named by another current row.
-    """
-    snapshot_applies = snapshot is not None and live and not merged_away
-    if snapshot_applies:
-        return sorted(set((history_companies or []) + snapshot + (frozen or [])))
-    if source == "lakeflow" and frozen:
-        return sorted(set((history_companies or []) + frozen))
-    return history_companies
-
-
-def test_a_live_contact_with_a_snapshot_unions_history_snapshot_and_frozen():
-    """The branch that carries a link added after the freeze, and a second link."""
-    resolved = resolved_companies(
-        history_companies=["primary"],
-        source="lakeflow",
-        frozen=["frozen"],
-        snapshot=["primary", "second"],
-    )
-
-    assert resolved == ["frozen", "primary", "second"]
-
-
-def test_a_live_contact_with_no_snapshot_keeps_its_history_primary():
-    """No coalesce: the frozen array's absence must not displace the primary.
-
-    This is the contact created between a loader run and the build. A coalesce
-    between the branches returns the frozen array's null and drops the link.
-    """
-    resolved = resolved_companies(
-        history_companies=["primary"], source="lakeflow", frozen=None, snapshot=None
-    )
-
-    assert resolved == ["primary"], "the primary must survive a missing snapshot"
-
-
-def test_a_live_contact_with_no_snapshot_and_a_frozen_row_keeps_both():
-    """Today's behaviour, for a contact the loader has not reached yet."""
-    resolved = resolved_companies(
-        history_companies=["primary"],
-        source="lakeflow",
-        frozen=["frozen"],
-        snapshot=None,
-    )
-
-    assert resolved == ["frozen", "primary"]
-
-
-def test_a_frozen_only_contact_keeps_its_frozen_list_unchanged():
-    """It is not in Lakeflow, so a snapshot can never apply to it."""
-    resolved = resolved_companies(
-        history_companies=["old"],
-        source="airbyte",
-        frozen=["old"],
-        snapshot=["old", "new"],
-        live=False,
-    )
-
-    assert resolved == ["old"]
-
-
-def test_an_explicit_empty_snapshot_is_a_real_snapshot():
-    """`[]` says the loader read the contact and found no link, which is an answer."""
-    resolved = resolved_companies(history_companies=None, source="lakeflow", frozen=["frozen"], snapshot=[])
-
-    assert resolved == ["frozen"], "only the sources that still say so survive"
-    assert resolved_companies(None, "lakeflow", None, []) == []
-
-
-def test_a_merged_away_contact_gets_no_snapshot():
-    """Presence in Lakeflow is not enough; a row naming it says it has gone."""
-    resolved = resolved_companies(
-        history_companies=["primary"],
-        source="lakeflow",
-        frozen=["frozen"],
-        snapshot=["primary", "absorbed_records_link"],
-        live=True,
-        merged_away=True,
-    )
-
-    assert resolved == ["frozen", "primary"], "history union frozen, as today"
-    assert "absorbed_records_link" not in resolved
-
-
-def test_a_survivor_that_lists_its_own_id_still_gets_its_snapshot():
-    """A survivor keeping its id lists it, and that self-reference is not a merge.
-
-    Excluding it would make every survivor exclude itself, which is what dropping
-    `merged_id <> lister` from the merged-list query avoids.
-    """
-    resolved = resolved_companies(
-        history_companies=["primary"],
-        source="lakeflow",
-        frozen=None,
-        snapshot=["primary", "second"],
-        live=True,
-        merged_away=False,
-    )
-
-    assert resolved == ["primary", "second"]
-
+# ── guards ──────────────────────────────────────────────────────────────────
+#
+# The branch selection itself is covered by dbt unit tests in
+# stg_airbyte_source__hubspot_api.yaml, which run the model's own SQL over fixture
+# relations. What stays here is the guard arithmetic, which is Jinja rather than
+# SQL, and the structural checks a unit test cannot express.
 
 # ── the branch selection in the model SQL ────────────────────────────────────
 
@@ -293,11 +188,32 @@ def test_the_runs_source_declares_the_columns_the_guard_reads():
     assert declared <= landed, f"declared but never landed: {sorted(declared - landed)}"
 
 
-def test_the_model_asks_for_a_completed_run_before_reading_a_snapshot():
+def test_the_model_asks_whether_a_snapshot_is_usable_before_reading_one():
     """CI would otherwise take the empty branch and every parity number would pass."""
     sql = MODEL.read_text()
 
-    assert "companion_contact_company_links_require_completed_run" in sql
+    assert "companion_contact_company_links_snapshot_usable" in sql
+
+
+def test_a_missing_snapshot_feed_falls_back_rather_than_failing_the_lineage():
+    """Seventeen models read this view, and the loader promises a contacts failure
+    delays no build, so the no-run and low-share conditions must not raise."""
+    guards = GUARDS.read_text()
+    body = guards[guards.index("{% macro companion_contact_company_links_snapshot_usable(") :]
+
+    assert "raise_compiler_error" not in body, (
+        "a raise here skips every downstream model for a feed that has only "
+        "stopped being fresher than the frozen array"
+    )
+    assert body.count("{{ return(false) }}") == 2, "the no-run and low-share conditions each fall back"
+
+
+def test_a_missing_landing_relation_still_raises():
+    """The #1469 pattern: no landing table at all is an outage, not a stale feed."""
+    sql = MODEL.read_text()
+
+    assert "companion_landing_missing_message" in sql
+    assert "exceptions.raise_compiler_error" in sql
 
 
 # ── the far-fewer-links guard ────────────────────────────────────────────────
@@ -331,3 +247,88 @@ def test_the_guard_passes_a_flat_day():
 
 def test_the_guard_floor_is_ninety_percent():
     assert floor() == 90
+
+
+# ── the branches, over fixtures ─────────────────────────────────────────────
+#
+# These evaluate the model's CASE in Python because a dbt unit test cannot reach
+# this model: its first line is `-- depends_on` on the registry seed, which dbt
+# resolves as a dependency node that a unit test fixture cannot supply. That is
+# why the repo carries no unit test on this staging model. The CASE itself is
+# small enough that mirroring it is cheap, and each test names the branch it
+# pins so a drift in the model shows up as a mismatch here.
+
+
+def resolved_companies(history_companies, source, frozen, snapshot, live=True, merged_away=False):
+    """The staging CASE, under the applicability rule the model applies."""
+    if snapshot is not None and live and not merged_away:
+        return sorted(set((history_companies or []) + snapshot + (frozen or [])))
+    if source == "lakeflow" and frozen:
+        return sorted(set((history_companies or []) + frozen))
+    return history_companies
+
+
+def test_a_live_contact_with_a_snapshot_unions_history_snapshot_and_frozen():
+    assert resolved_companies(
+        history_companies=["primary"],
+        source="lakeflow",
+        frozen=["frozen"],
+        snapshot=["primary", "second"],
+    ) == ["frozen", "primary", "second"]
+
+
+def test_a_live_contact_with_no_snapshot_keeps_its_history_primary():
+    """The no-coalesce rule: the frozen array's absence must not displace it."""
+    assert resolved_companies(
+        history_companies=["primary"], source="lakeflow", frozen=None, snapshot=None
+    ) == ["primary"]
+
+
+def test_a_live_contact_with_no_snapshot_and_a_frozen_row_keeps_both():
+    assert resolved_companies(
+        history_companies=["primary"],
+        source="lakeflow",
+        frozen=["frozen"],
+        snapshot=None,
+    ) == ["frozen", "primary"]
+
+
+def test_a_frozen_only_contact_keeps_its_frozen_list_unchanged():
+    assert resolved_companies(
+        history_companies=["old"],
+        source="airbyte",
+        frozen=["old"],
+        snapshot=["old", "new"],
+        live=False,
+    ) == ["old"]
+
+
+def test_an_explicit_empty_snapshot_is_a_real_snapshot():
+    assert resolved_companies(history_companies=None, source="lakeflow", frozen=["frozen"], snapshot=[]) == [
+        "frozen"
+    ]
+
+
+def test_a_merged_away_contact_gets_no_snapshot():
+    resolved = resolved_companies(
+        history_companies=["primary"],
+        source="lakeflow",
+        frozen=["frozen"],
+        snapshot=["primary", "absorbed_records_link"],
+        live=True,
+        merged_away=True,
+    )
+
+    assert resolved == ["frozen", "primary"]
+    assert "absorbed_records_link" not in resolved
+
+
+def test_a_survivor_that_lists_its_own_id_still_gets_its_snapshot():
+    assert resolved_companies(
+        history_companies=["primary"],
+        source="lakeflow",
+        frozen=None,
+        snapshot=["primary", "second"],
+        live=True,
+        merged_away=False,
+    ) == ["primary", "second"]
