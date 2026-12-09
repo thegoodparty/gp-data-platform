@@ -1,8 +1,6 @@
 -- User-week model for Win product engagement (campaign sends + dashboard views).
 -- Weekly analog of int__amplitude_win_activity. Weeks are UTC ISO-Monday-anchored,
 -- so activity is bucketed by UTC week, not the user's local week.
--- Win only: a shared `Outreach -` event sent from the Serve product carries the
--- Win name, so the intake reads the resolved product too.
 with
     win_events as (
         select
@@ -40,27 +38,27 @@ with
                 then null
                 else cast(raw_recipient_count as int)
             end as recipient_count
-        from {{ ref("int__amplitude_events_classified") }}
+        from {{ ref("stg_amplitude__events") }}
         where
-            user_id is not null
-            and try_cast(user_id as bigint) is not null
-            -- Recurrent-activity events come from the single-source catalog
-            -- instead of a hardcoded list. That allowlist is itself derived from
-            -- the anchor declarations of the metrics this model feeds, so a leg
-            -- added to a metric cannot be dropped by this intake filter. It is
-            -- the event-name candidate set only: the same names are sent by both
-            -- products, so the resolved product is what makes a row Win.
+            try_cast(user_id as bigint) is not null
+            -- The events the two Win metrics are built on, compiled from their
+            -- anchored_on legs, so a leg added to a metric reaches this model
+            -- without a second edit. Self-reported outreach is kept: the metric
+            -- excludes it, but it is still the user working in the product.
             and (
-                (is_recurrent and event_product = 'win')
-                -- Page-path leg of the dashboard-view union, which an event_type
-                -- allowlist cannot express: 'Viewed' is site-wide and only its
-                -- '/dashboard' rows are dashboard views. It carries no product
-                -- of its own, so it is admitted on its own terms. Keeps this
-                -- model's intake aligned with is_dashboard_view_event below.
-                or (
-                    event_type = 'Viewed'
-                    and event_properties:path::string = '/dashboard'
-                )
+                {{
+                    is_dashboard_view_event(
+                        "event_type", "event_properties:path::string"
+                    )
+                }}
+                or {{
+                    is_outreach_activation_event(
+                        "event_type",
+                        "event_properties:method::string",
+                        "event_properties:product::string",
+                        self_report=true,
+                    )
+                }}
             )
     ),
 

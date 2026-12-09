@@ -341,11 +341,12 @@ models:
 
       Grain: One row per user_id x activity_month_year.
 
-      Win activity only: the intake admits the recurrent allowlist where the
-      resolved product is Win, so a shared `Outreach -` event sent from Serve
-      stays out of total_events and the activity dates.
+      Admits only the events the Win metrics are built on: the anchored_on legs
+      of win_active_candidates_30d and win_activated_users, with the metrics'
+      exclusion of Serve outreach. Self-reported outreach is kept, so it counts
+      in total_events and the activity dates but not in the campaign columns.
 
-      Source: int__amplitude_events_classified.
+      Source: stg_amplitude__events.
     columns:
       - name: user_id
         description: User identifier (BIGINT, cast from Amplitude string user_id).
@@ -494,11 +495,12 @@ models:
       not the user's local Monday. Fine for retention modeling at weekly
       cadence; flagged so reviewers don't second-guess edge-of-week boundaries.
 
-      Win activity only: the intake admits the recurrent allowlist where the
-      resolved product is Win, so a shared `Outreach -` event sent from Serve
-      stays out of total_events and the activity dates.
+      Admits only the events the Win metrics are built on: the anchored_on legs
+      of win_active_candidates_30d and win_activated_users, with the metrics'
+      exclusion of Serve outreach. Self-reported outreach is kept, so it counts
+      in total_events and the activity dates but not in the campaign columns.
 
-      Source: int__amplitude_events_classified.
+      Source: stg_amplitude__events.
     columns:
       - name: user_id
         description: User identifier (BIGINT, cast from Amplitude string user_id).
@@ -766,20 +768,6 @@ models:
         data_tests:
           - not_null
 
-      - name: is_recurrent
-        description: >
-          The recurrent-activity candidate set: true for the event names the
-          amplitude_event_is_recurrent allowlist admits, false for one-off
-          lifecycle milestones. Event-level flag, not a pattern.
-
-          Product-neutral by construction: an event_type has no product, and the
-          same name can be sent by either product (the shared `Outreach -`
-          events). Scoping to Win happens at row grain, where the product is
-          resolved: mart_analytics.amplitude_events.is_recurrent and the Win
-          activity rollups' intake both combine this flag with event_product.
-        data_tests:
-          - not_null
-
       - name: is_machine_emitted
         description: >
           True where the system emitted the event on its own behalf and no user
@@ -861,15 +849,12 @@ models:
     tests:
       - dbt_utils.expression_is_true:
           arguments:
-            expression: "is_win or not is_recurrent"
-      - dbt_utils.expression_is_true:
-          arguments:
             expression: "not (is_win and is_serve)"
 
   - name: int__amplitude_events_classified
     description: >
       Event-grain view: every Amplitude event with its catalog classification
-      (family, product_area, is_machine_emitted, is_recurrent) and the product it
+      (family, product_area, is_machine_emitted) and the product it
       was used from. Shared features take the profile they were used from: an
       explicit product property, then activeProduct, then the user's only
       product, else Win for a logged-in user (assumed_win, because Serve users
@@ -909,11 +894,11 @@ unit_tests:
       - input: ref('int__amplitude_event_catalog')
         format: sql
         rows: |
-          select 'Dictation - Started' as event_type, 'shared' as name_rule_family, 'other' as family, cast(null as string) as product_area, false as is_win, false as is_serve, true as is_shared, false as is_machine_emitted, false as is_recurrent
-          union all select 'Dashboard - Viewed', 'win_dashboard', 'win_dashboard', 'Dashboard', true, false, false, false, false
-          union all select 'Win - Opponent Viewed', 'other', 'win_declared', 'know-your-opponent', true, false, false, false, false
-          union all select 'Navigation - Clicked', 'navigation', 'navigation', null, false, false, false, false, false
-          union all select 'Outreach - Campaign Created', 'win_outreach_planning', 'win_outreach_planning', 'win_outreach_planning', true, false, false, false, false
+          select 'Dictation - Started' as event_type, 'shared' as name_rule_family, 'other' as family, cast(null as string) as product_area, false as is_win, false as is_serve, true as is_shared, false as is_machine_emitted
+          union all select 'Dashboard - Viewed', 'win_dashboard', 'win_dashboard', 'Dashboard', true, false, false, false
+          union all select 'Win - Opponent Viewed', 'other', 'win_declared', 'know-your-opponent', true, false, false, false
+          union all select 'Navigation - Clicked', 'navigation', 'navigation', null, false, false, false, false
+          union all select 'Outreach - Campaign Created', 'win_outreach_planning', 'win_outreach_planning', 'win_outreach_planning', true, false, false, false
       - input: ref('users')
         format: sql
         rows: |
@@ -962,10 +947,6 @@ unit_tests:
   # The Govern tag fills gaps only: it never moves an event the name rules place.
   - name: event_catalog_tag_fills_gaps_only
     model: int__amplitude_event_catalog
-    # The real macro reads graph.metrics, which a unit test's graph does not carry.
-    overrides:
-      macros:
-        amplitude_event_is_recurrent: "false"
     given:
       - input: ref('stg_amplitude__events')
         rows:
@@ -1056,9 +1037,6 @@ unit_tests:
   # A product label outside win/serve/shared is a typo, so it places nothing.
   - name: event_catalog_out_of_set_product_tag_is_ignored
     model: int__amplitude_event_catalog
-    overrides:
-      macros:
-        amplitude_event_is_recurrent: "false"
     given:
       - input: ref('stg_amplitude__events')
         rows:
