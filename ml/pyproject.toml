@@ -26,5 +26,6 @@ pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.mypy]
-python_version = "3.14"
+# The job runs on serverless 3.12, so the type check targets the floor, not local 3.14.
+python_version = "3.12"
 ignore_missing_imports = true

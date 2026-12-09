@@ -6,9 +6,11 @@
 # leave `alias` as production. `promote_models.py` copies it into
 # goodparty_data_catalog.model_predictions and moves the alias.
 #
-# To roll back: set `version` back to the version that was serving and run the job
-# again. Copies are matched on the `promoted_from` tag, so a version already in
-# the target is re-aliased, never copied twice.
+# To roll back: restore the previous entry for that model, `source` and `version`
+# both, and run the job again. Version numbers belong to the model they came
+# from, so an old `version` under a new `source` selects a different artifact.
+# Copies are matched on the `promoted_from` tag, so a version already in the
+# target is re-aliased, never copied twice.
 #
 # A model registered directly in the target keeps `source` equal to `name`; there
 # is nothing to copy, and the alias moves to the version named here.

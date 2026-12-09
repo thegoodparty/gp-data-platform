@@ -3,9 +3,16 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 from mlflow.exceptions import MlflowException
 from mlflow.protos.databricks_pb2 import RESOURCE_DOES_NOT_EXIST
+
+
+class Paged(list):
+    """mlflow's PagedList: a list that carries the next page's token."""
+
+    token: str | None = None
 
 
 def not_found(message: str) -> MlflowException:
@@ -17,6 +24,7 @@ class Version:
     version: str
     tags: dict[str, str] = field(default_factory=dict)
     source: str = ""
+    status: str = "READY"
 
 
 @dataclass
@@ -30,9 +38,10 @@ class Model:
 class FakeRegistry:
     """Only the calls promote_models makes; every write appends to `writes`."""
 
-    def __init__(self, models: dict[str, Model] | None = None) -> None:
+    def __init__(self, models: dict[str, Model] | None = None, page_size: int | None = None) -> None:
         self.models = models or {}
         self.writes: list[tuple[str, tuple[object, ...]]] = []
+        self.page_size = page_size
 
     def _model(self, name: str) -> Model:
         if name not in self.models:
@@ -48,10 +57,19 @@ class FakeRegistry:
             raise not_found(f"Version '{version}' of model '{name}' does not exist")
         return model.versions[str(version)]
 
-    def search_model_versions(self, filter_string: str) -> list[Version]:
-        # Unity Catalog supports only `name = '...'`, and returns no tags; mirror both.
+    # Unity Catalog supports only `name = '...'`, returns no tags, and pages its
+    # answers. `page_size` forces a second page the tests can exercise.
+    def search_model_versions(self, filter_string: str, page_token: str | None = None) -> Any:
         name = filter_string.split("'")[1]
-        return [Version(v.version) for v in self._model(name).versions.values()]
+        found = sorted(
+            (Version(v.version) for v in self._model(name).versions.values()), key=lambda v: int(v.version)
+        )
+        if self.page_size is None:
+            return found
+        start = int(page_token or 0)
+        page = Paged(found[start : start + self.page_size])
+        page.token = str(start + self.page_size) if start + self.page_size < len(found) else None
+        return page
 
     def create_registered_model(self, name: str) -> Model:
         self.writes.append(("create_registered_model", (name,)))

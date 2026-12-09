@@ -21,8 +21,11 @@ controls updates.
 4. Run it again with `--dry-run` first if you want to see the plan.
 
 A version already in the target is found by its `promoted_from` tag and only
-re-aliased, so re-running is safe. Rolling back is setting `version` back to the
-version that was serving and running the job again.
+re-aliased, so re-running is safe. Rolling back is restoring the previous entry,
+`source` and `version` both, and running the job again: version numbers belong
+to the model they came from, so an old number under a new source selects a
+different artifact. The turnout and openness scorers follow the alias, so that
+restores what they load.
 
 ## Running locally
 
@@ -35,6 +38,14 @@ uv run python promote_models.py --dry-run
 Both commands use the ambient Databricks auth, so no token or host goes in the
 environment. `--manifest` points at another file; it defaults to `models.yaml`
 beside the script.
+
+## Viability
+
+`int__civics_viability_scoring` loads the newest version of the five viability
+models and ignores the alias, so setting `production` on them changes nothing
+that scorer reads. Rolling one back needs that scorer to load `production`
+first, which is a change to the scorer. The alias is set anyway so the manifest
+describes what prod serves, and so a later scorer change has something to read.
 
 ## Tags
 

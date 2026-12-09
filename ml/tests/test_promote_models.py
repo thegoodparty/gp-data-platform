@@ -151,6 +151,77 @@ def test_interrupted_copy_is_finished_rather_than_copied_again():
     assert copied.aliases["production"] == "3"
 
 
+def test_interrupted_copy_that_never_finished_is_reported_not_repeated():
+    """Aliasing a copy whose registration never finished would point a scorer at an unusable version."""
+    source_uri = f"models:/{SANDBOX}.viability/4"
+    registry = FakeRegistry(
+        {
+            f"{SANDBOX}.viability": Model(f"{SANDBOX}.viability", versions={"4": Version("4")}),
+            f"{TARGET}.viability": Model(
+                f"{TARGET}.viability",
+                versions={"1": Version("1", source=source_uri, status="PENDING_REGISTRATION")},
+            ),
+        }
+    )
+    with pytest.raises(pm.PromoteError):
+        pm.run([entry("viability", f"{SANDBOX}.viability", 4)], registry, dry_run=False)
+    assert registry.writes == []
+
+
+def test_target_missing_model_tags_gets_them_back():
+    """A run that created the model and died before tagging would leave a turnout scorer unable to read it."""
+    registry = FakeRegistry(
+        {
+            f"{SANDBOX}.viability": Model(
+                f"{SANDBOX}.viability", tags={"model_family": "f"}, versions={"4": Version("4")}
+            ),
+            f"{TARGET}.viability": Model(f"{TARGET}.viability", versions={}),
+        }
+    )
+    pm.run([entry("viability", f"{SANDBOX}.viability", 4)], registry, dry_run=False)
+    assert registry.models[f"{TARGET}.viability"].tags == {"model_family": "f"}
+    assert registry.models[f"{TARGET}.viability"].aliases["production"] == "1"
+
+
+def test_duplicate_copies_of_one_source_pick_the_highest_version():
+    """Aliasing whichever copy the registry listed first would let the alias move between runs."""
+    source_uri = f"models:/{SANDBOX}.viability/4"
+    registry = FakeRegistry(
+        {
+            f"{SANDBOX}.viability": Model(f"{SANDBOX}.viability", versions={"4": Version("4")}),
+            f"{TARGET}.viability": Model(
+                f"{TARGET}.viability",
+                versions={
+                    "2": Version("2", {pm.PROMOTED_FROM: source_uri}, source_uri),
+                    "7": Version("7", {pm.PROMOTED_FROM: source_uri}, source_uri),
+                },
+            ),
+        }
+    )
+    pm.run([entry("viability", f"{SANDBOX}.viability", 4)], registry, dry_run=False)
+    assert registry.models[f"{TARGET}.viability"].aliases["production"] == "7"
+    assert [w for w in registry.writes if w[0] == "copy_model_version"] == []
+
+
+def test_a_copy_beyond_the_first_page_is_found():
+    """Reading only the first page of search results would copy a version that already exists."""
+    source_uri = f"models:/{SANDBOX}.viability/4"
+    registry = FakeRegistry(
+        {
+            f"{SANDBOX}.viability": Model(f"{SANDBOX}.viability", versions={"4": Version("4")}),
+            f"{TARGET}.viability": Model(
+                f"{TARGET}.viability",
+                versions={str(n): Version(str(n)) for n in range(1, 5)}
+                | {"5": Version("5", {pm.PROMOTED_FROM: source_uri}, source_uri)},
+            ),
+        },
+        page_size=2,
+    )
+    pm.run([entry("viability", f"{SANDBOX}.viability", 4)], registry, dry_run=False)
+    assert registry.models[f"{TARGET}.viability"].aliases["production"] == "5"
+    assert [w for w in registry.writes if w[0] == "copy_model_version"] == []
+
+
 def test_unregistered_source_version_fails_before_any_write():
     """Copying from a version that is not there would fail mid-run, after earlier entries applied."""
     registry = FakeRegistry(
