@@ -29,7 +29,7 @@ repos:
     rev: v1.15.0
     hooks:
     -   id: mypy
-        exclude: ^(matcha|gold-match|analytics|airflow|dbt|reverse-etl|hubspot-merge)/
+        exclude: ^(matcha|gold-match|analytics|airflow|dbt|reverse-etl|hubspot-merge|ml)/
         additional_dependencies: [
             'types-requests',  # Add specific type stubs as needed
             'types-psycopg2',
@@ -108,6 +108,13 @@ repos:
         entry: bash -c 'cd hubspot-merge && uv run pytest'
         language: system
         files: ^hubspot-merge/
+        pass_filenames: false
+        stages: [pre-push]
+    -   id: pytest-ml
+        name: ml tests (pre-push)
+        entry: bash -c 'cd ml && uv run pytest'
+        language: system
+        files: ^ml/
         pass_filenames: false
         stages: [pre-push]
     # Governance guard: semantic_models:/metrics: content must live in a

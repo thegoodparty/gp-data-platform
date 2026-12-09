@@ -1,0 +1,30 @@
+[project]
+name = "ml"
+version = "0.1.0"
+description = "Promote registered MLflow models into the production models schema from a reviewed manifest."
+# Local dev is on 3.14; the promote job's serverless runtime is 3.12, so the
+# floor stays there and the code keeps to 3.12 syntax.
+requires-python = ">=3.12"
+dependencies = [
+    "mlflow-skinny[databricks]>=3.18.1",
+    "pyyaml>=6.0.4",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "types-pyyaml>=6.0.12.20261206",
+]
+
+[tool.uv]
+# Plain modules beside this file; nothing to build or install.
+package = false
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.mypy]
+python_version = "3.14"
+ignore_missing_imports = true
