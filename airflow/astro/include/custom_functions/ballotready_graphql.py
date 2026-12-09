@@ -944,6 +944,42 @@ POSITION_TO_PLACE_SELECTION = """
 }
 """
 
+# One position's geofences, with validity, so a candidacy's geofence can be picked by election day.
+POSITION_GEOFENCE_SELECTION = """
+... on Position {
+    databaseId
+    geofences(first: 20) { nodes { databaseId validFrom validTo } }
+    id
+    updatedAt
+}
+"""
+
+# One row per office-holder term. Person names come inline so the office-holder model needs no
+# separate person fetch; mailing address, contacts and urls are what the S3 file carried.
+OFFICE_HOLDER_SELECTION = """
+... on OfficeHolder {
+    addresses { addressLine1 addressLine2 city state type zip }
+    contacts { email fax phone type }
+    createdAt
+    databaseId
+    endAt
+    id
+    isAppointed
+    isCurrent
+    isOffCycle
+    isVacant
+    officeTitle
+    parties { name shortName }
+    person { databaseId firstName lastName middleName nickname suffix }
+    position { databaseId }
+    specificity
+    startAt
+    totalYearsInOffice
+    updatedAt
+    urls { type url }
+}
+"""
+
 # `candidacies` stays certified-only, as Airbyte landed it; uncertified ones go in the alias.
 RACE_SELECTION = """
 ... on Race {
@@ -1000,6 +1036,12 @@ class EntitySpec:
     # Staging reads only the latest complete listing of a whole-listed entity, so a run that lists
     # far fewer rows than the last one must not count as complete. See LISTING_SHRINK_FLOOR.
     replaces_on_complete: bool = False
+    # List only ids from the root, then fetch the full selection by id through nodes(), max_workers
+    # at a time. For a root whose list page is slow: officeHolders' parties and urls cost about a
+    # second a page, so 6,000 sequential pages ran over two hours, against minutes in parallel.
+    fetch_by_id: bool = False
+    # Task execution_timeout; None leaves the DAG default (no limit).
+    execution_timeout: timedelta | None = None
 
 
 def landing_table(catalog: str, schema: str, entity: str) -> str:
@@ -1168,6 +1210,11 @@ def _dbt_model(catalog: str, dbt_schema: str, model: str) -> str:
     return f"`{catalog}`.`{dbt_schema}`.`{model}`"
 
 
+# Current candidacies are refetched once their newest landing is this old, because BallotReady
+# can move a candidacy to a new candidate without bumping its updatedAt.
+CANDIDACY_REFRESH_AFTER_DAYS = 7
+
+
 def candidacy_worklist_sql(
     catalog: str,
     dbt_schema: str,
@@ -1177,63 +1224,60 @@ def candidacy_worklist_sql(
     after_source_id: int | None = None,
     own_landing_table: str | None = None,
 ) -> str:
-    """Candidacy ids from the S3 feed plus the upcoming-race roster.
+    """Candidacy ids from the landed race rosters, certified and uncertified, plus a weekly
+    refetch of candidacies whose election has not passed.
 
-    The S3 feed omits many upcoming general-stage rosters that the API race
-    object already carries, and without them those candidacies are never
-    fetched. The upcoming-roster query is inlined from what used to be a dbt
-    intermediate model (an explode of two staging models), so this reads only
-    staging rather than reaching into dbt's intermediate layer.
+    Rosters are read out of the race landing table rather than a staging model so that this run
+    sees what extract_race just landed and uncertified ids, which staging does not project.
     """
-    races = _dbt_model(catalog, dbt_schema, "stg_airbyte_source__ballotready_api_race")
+    if source_schema is None:
+        raise ValueError("source_schema is required: candidacy ids are read out of the landed race table")
+    race = landing_table(
+        validate_identifier("catalog", catalog), validate_identifier("source_schema", source_schema), "race"
+    )
     elections = _dbt_model(catalog, dbt_schema, "stg_airbyte_source__ballotready_api_election")
-    candidacies = _dbt_model(catalog, dbt_schema, "stg_airbyte_source__ballotready_s3_candidacies_v3")
+    landed = own_landing_table or landing_table(catalog, source_schema, "candidacy")
 
     def scan(floor_changed_at: str | None, floor_source_id: int | None) -> str:
-        upcoming = (
-            "SELECT cast(candidacy.databaseId AS bigint) AS br_candidacy_id, "
-            "max(r.updated_at) AS race_updated_at "
-            f"FROM {races} r "
-            "LATERAL VIEW explode(r.candidacies) AS candidacy "
-            "WHERE r.election.databaseId IN (SELECT database_id "
-            f"FROM {elections} "
-            "WHERE election_day >= current_date()) "
-            "AND candidacy.databaseId IS NOT NULL"
-            # Keeps the keyed page cheap: the floor stops it exploding the candidacies array of
-            # every upcoming race. The unseen branch pays that full explode once per run on
-            # purpose; see the scan(None, None) call below.
-            f"{_cursor_floor(floor_changed_at, floor_source_id, 'r.updated_at')} "
-            "GROUP BY cast(candidacy.databaseId AS bigint)"
+        roster = (
+            "SELECT cast(member.databaseId AS bigint) AS source_id, max(raw.source_changed_at) AS source_changed_at "
+            f"FROM {race} raw "
+            "LATERAL VIEW explode(concat("
+            "coalesce(from_json(get_json_object(raw.payload, '$.candidacies'), 'array<struct<databaseId:bigint>>'), array()), "
+            "coalesce(from_json(get_json_object(raw.payload, '$.candidaciesIncludingUncertified'), "
+            "'array<struct<databaseId:bigint>>'), array()))) AS member "
+            "WHERE raw.payload IS NOT NULL AND member.databaseId IS NOT NULL"
+            f"{_cursor_floor(floor_changed_at, floor_source_id, 'raw.source_changed_at')} "
+            "GROUP BY cast(member.databaseId AS bigint)"
         )
-        return (
-            "SELECT source_id, source_changed_at FROM ("
-            "SELECT try_cast(br_candidacy_id AS bigint) AS source_id, "
-            # Cast each argument, never the result. The live staging schema (`dbt`) types
-            # candidacy_created_at as TIMESTAMP while candidacy_updated_at is STRING, and
-            # greatest() rejects mixed input types outright (DATATYPE_MISMATCH) rather than
-            # coercing, so casting the result is applied too late to help. Per-argument casts
-            # work whichever way either column is typed, and keep both UNION branches TIMESTAMP.
-            "greatest(cast(candidacy_created_at AS timestamp), cast(candidacy_updated_at AS timestamp)) "
-            "AS source_changed_at "
-            f"FROM {candidacies} "
-            "WHERE br_candidacy_id IS NOT NULL"
-            # try_cast plus a post-cast guard, as in _derived_worklist_sql: the feed marks a
-            # missing id with '' rather than NULL, and the unseen scan has no floor to hide it.
-            ") feed WHERE source_id IS NOT NULL "
-            "UNION ALL "
-            "SELECT br_candidacy_id AS source_id, race_updated_at AS source_changed_at "
-            f"FROM ({upcoming}) upcoming"
-        )
+        return f"SELECT source_id, source_changed_at FROM ({roster}) roster"
 
-    return _keyed_worklist(
+    # Stamped with the run's clock rather than a source time, so a refetch sorts above the cursor
+    # and lands as ordinary worklist rows; the 7-day gate keeps it to about a seventh a day.
+    stale = (
+        "SELECT cast(landed.requested_id AS bigint) AS source_id, current_timestamp() AS source_changed_at "
+        f"FROM {landed} landed "
+        "WHERE landed.payload IS NOT NULL "
+        "AND cast(get_json_object(landed.payload, '$.election.databaseId') AS int) IN ("
+        f"SELECT database_id FROM {elections} WHERE election_day >= current_date()) "
+        "GROUP BY landed.requested_id "
+        f"HAVING max(landed.loaded_at) < current_timestamp() - INTERVAL {CANDIDACY_REFRESH_AFTER_DAYS} DAYS"
+    )
+    keyed = _keyed_worklist(
         scan(after_changed_at, after_source_id),
         after_changed_at=after_changed_at,
         after_source_id=after_source_id,
         own_landing_table=own_landing_table,
-        # The roster floor is a page optimisation; the unseen branch needs the whole roster,
-        # because a race row that reaches Airbyte after the cursor has passed its updated_at
-        # strands its new candidacies exactly like a late feed row.
+        # The roster floor is a page optimisation; the unseen branch needs the whole roster.
         unseen_inner_sql=scan(None, None),
+    )
+    return (
+        f"WITH keyed AS ({keyed}), stale AS ({stale}) "
+        "SELECT source_id, source_changed_at FROM keyed "
+        "UNION ALL "
+        "SELECT source_id, source_changed_at FROM stale "
+        "WHERE source_id NOT IN (SELECT source_id FROM keyed WHERE source_id IS NOT NULL) "
+        "ORDER BY source_changed_at ASC, source_id ASC"
     )
 
 
@@ -1286,16 +1330,24 @@ def geofence_worklist_sql(
     after_source_id: int | None = None,
     own_landing_table: str | None = None,
 ) -> str:
-    """Geofence ids referenced by candidacies; geofences carry no update feed of their own."""
-    return _derived_worklist_sql(
-        catalog,
-        dbt_schema,
-        model="stg_airbyte_source__ballotready_s3_candidacies_v3",
-        id_expr="br_geofence_id",
-        # candidacy_updated_at is STRING in this staging model; cast it so source_changed_at
-        # is always a real timestamp, matching every other worklist builder.
-        changed_at_expr="cast(candidacy_updated_at AS timestamp)",
-        explode=None,
+    """Geofence ids carried on the landed position_geofence rows; geofences have no feed of their own."""
+    if source_schema is None:
+        raise ValueError("source_schema is required: geofence ids are read out of the landed position table")
+    table = landing_table(
+        validate_identifier("catalog", catalog),
+        validate_identifier("source_schema", source_schema),
+        "position_geofence",
+    )
+    scanned = (
+        "SELECT cast(geofence.databaseId AS bigint) AS source_id, raw.source_changed_at "
+        f"FROM {table} raw "
+        "LATERAL VIEW explode(from_json(get_json_object(raw.payload, '$.geofences.nodes'), "
+        "'array<struct<databaseId:bigint>>')) AS geofence "
+        "WHERE raw.payload IS NOT NULL"
+    )
+    inner = f"SELECT source_id, source_changed_at FROM ({scanned}) scanned WHERE source_id IS NOT NULL"
+    return _keyed_worklist(
+        inner,
         after_changed_at=after_changed_at,
         after_source_id=after_source_id,
         own_landing_table=own_landing_table,
@@ -1626,11 +1678,23 @@ def race_list_filters(
 # Four entities share candidacy_worklist_sql: their selections are all inline
 # fragments on Candidacy, keyed off the same candidacy id set from the same feed.
 _SPECS: tuple[EntitySpec, ...] = (
-    EntitySpec("candidacy", "Candidacy", CANDIDACY_SELECTION, 100, candidacy_worklist_sql),
-    EntitySpec("party", "Candidacy", PARTY_SELECTION, 100, candidacy_worklist_sql),
-    EntitySpec("stance", "Candidacy", STANCE_SELECTION, 100, candidacy_worklist_sql),
-    EntitySpec("endorsement", "Candidacy", ENDORSEMENT_SELECTION, 100, candidacy_worklist_sql),
-    EntitySpec("geofence", "Geofence", GEOFENCE_SELECTION, 100, geofence_worklist_sql),
+    # The candidacy-keyed four read the landed race rosters, so they run after extract_race.
+    EntitySpec(
+        "candidacy", "Candidacy", CANDIDACY_SELECTION, 100, candidacy_worklist_sql, reads_tables=("race",)
+    ),
+    EntitySpec("party", "Candidacy", PARTY_SELECTION, 100, candidacy_worklist_sql, reads_tables=("race",)),
+    EntitySpec("stance", "Candidacy", STANCE_SELECTION, 100, candidacy_worklist_sql, reads_tables=("race",)),
+    EntitySpec(
+        "endorsement", "Candidacy", ENDORSEMENT_SELECTION, 100, candidacy_worklist_sql, reads_tables=("race",)
+    ),
+    EntitySpec(
+        "geofence",
+        "Geofence",
+        GEOFENCE_SELECTION,
+        100,
+        geofence_worklist_sql,
+        reads_tables=("position_geofence",),
+    ),
     EntitySpec("filing_period", "FilingPeriod", FILING_PERIOD_SELECTION, 100, filing_period_worklist_sql),
     EntitySpec(
         "normalized_position",
@@ -1693,6 +1757,32 @@ _SPECS: tuple[EntitySpec, ...] = (
         list_filters=updated_since_list_filters,
     ),
     EntitySpec("race", "Race", RACE_SELECTION, 100, None, list_root="races", list_filters=race_list_filters),
+    # Replaces the S3 file's geofence ids. Positions are listed by updatedAt like position.
+    EntitySpec(
+        "position_geofence",
+        "Position",
+        POSITION_GEOFENCE_SELECTION,
+        100,
+        None,
+        list_root="positions",
+        list_filters=updated_since_list_filters,
+    ),
+    # Replaces the S3 office-holder file. The root has no updatedAt filter, so the set is re-listed
+    # whole weekly and staging reads only the latest complete listing, as for place.
+    EntitySpec(
+        "office_holder",
+        "OfficeHolder",
+        OFFICE_HOLDER_SELECTION,
+        100,
+        None,
+        list_root="officeHolders",
+        refresh_every=timedelta(days=7),
+        replaces_on_complete=True,
+        fetch_by_id=True,
+        # About 2 hours at 4 workers: listing 617k ids takes 15 minutes, then the fetch runs at
+        # roughly 210 rows/s, the rate CivicEngine sustains before "Too many active requests".
+        execution_timeout=timedelta(hours=4),
+    ),
     EntitySpec(
         "place",
         "Place",
@@ -2022,14 +2112,31 @@ def extract_list(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
         rows_written += len(buffer)
         buffer = []
 
-    # Paging is sequential on one cursor, so one connection is all the session needs.
-    with contextlib.closing(make_session(1)) as session:
+    def land(node: dict[str, Any]) -> None:
+        database_id = int(node["databaseId"])
+        updated_at = node.get("updatedAt")
+        buffer.append(
+            LandedRow(
+                requested_id=database_id,
+                node_id=node.get("id"),
+                database_id=database_id,
+                payload=json.dumps(node, default=str),
+                source_changed_at=format_cursor_ts(updated_at) if updated_at else None,
+                extracted_at=config.extracted_at,
+                dag_run_id=config.dag_run_id,
+            )
+        )
+
+    selection = f"... on {spec.node_type} {{ databaseId }}" if spec.fetch_by_id else spec.selection
+    listed_ids: list[int] = []
+    # Paging is sequential on one cursor, so one connection is all the listing needs.
+    with contextlib.closing(make_session(max(1, config.max_workers))) as session:
         limiter = RateLimiter(config.requests_per_second)
         for filter_by in filters:
             pages = fetch_list(
                 spec.list_root,
                 spec.node_type,
-                spec.selection,
+                selection,
                 filter_by,
                 config.api_token,
                 limiter,
@@ -2038,22 +2145,46 @@ def extract_list(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
             )
             for nodes, nulls in pages:
                 null_nodes += nulls
+                if spec.fetch_by_id:
+                    listed_ids.extend(int(node["databaseId"]) for node in nodes)
+                    continue
                 for node in nodes:
-                    database_id = int(node["databaseId"])
-                    updated_at = node.get("updatedAt")
-                    buffer.append(
-                        LandedRow(
-                            requested_id=database_id,
-                            node_id=node.get("id"),
-                            database_id=database_id,
-                            payload=json.dumps(node, default=str),
-                            source_changed_at=format_cursor_ts(updated_at) if updated_at else None,
-                            extracted_at=config.extracted_at,
-                            dag_run_id=config.dag_run_id,
-                        )
-                    )
+                    land(node)
                 if len(buffer) >= WINDOW_SIZE:
                     flush()
+        if spec.fetch_by_id:
+            # dict.fromkeys dedups while keeping listing order, so two passes never fetch an id twice.
+            ids = list(dict.fromkeys(listed_ids))
+            for start in range(0, len(ids), WINDOW_SIZE):
+                window = ids[start : start + WINDOW_SIZE]
+                fetched: list[FetchedNode] = []
+                with ThreadPoolExecutor(max_workers=config.max_workers) as executor:
+                    futures = [
+                        executor.submit(
+                            fetch_nodes,
+                            batch,
+                            spec.node_type,
+                            spec.selection,
+                            config.api_token,
+                            limiter,
+                            session,
+                        )
+                        for batch in batched(window, spec.batch_size)
+                    ]
+                    try:
+                        for future in as_completed(futures):
+                            fetched.extend(future.result())
+                    except Exception:
+                        executor.shutdown(wait=False, cancel_futures=True)
+                        raise
+                for item in fetched:
+                    # A term deleted between listing and fetch comes back null; skip it, as the
+                    # listing would have had it not run first.
+                    if item.node is None:
+                        null_nodes += 1
+                        continue
+                    land(item.node)
+                flush()
     if buffer:
         flush()
     if spec.replaces_on_complete:

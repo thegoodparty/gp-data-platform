@@ -123,7 +123,7 @@ def test_extract_ballotready_has_a_task_per_entity():
     assert _BR_DAG is not None, f"extract_ballotready failed to load from {_BR_DAG_FILE}"
     assert {t.task_id for t in _BR_DAG.tasks} == {f"extract_{name}" for name in ENTITY_SPECS}
     # The registry is the authority; a shrunk one would otherwise make this vacuously true.
-    assert len(ENTITY_SPECS) == 17
+    assert len(ENTITY_SPECS) == 19
 
 
 def test_person_is_addressed_under_the_candidate_id_namespace():
@@ -185,3 +185,9 @@ def test_extract_ballotready_bounds_concurrent_tasks():
     """The concurrency budget is max_active_tasks times max_workers, so this must stay pinned."""
     assert _BR_DAG is not None
     assert _BR_DAG.max_active_tasks == 4
+
+
+def test_extract_ballotready_tasks_take_their_execution_timeout_from_the_registry():
+    assert _BR_DAG is not None
+    for name, spec in ENTITY_SPECS.items():
+        assert _BR_DAG.get_task(f"extract_{name}").execution_timeout == spec.execution_timeout

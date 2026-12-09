@@ -1693,6 +1693,14 @@ sources:
         description: Raw CivicEngine GraphQL Race nodes landed by the extract_ballotready DAG, listed by updatedAt plus every race with an election in the roster window
         config: *ballotready_listed_freshness
         columns: *ballotready_raw_columns
+      - name: ballotready_position_geofence_raw
+        description: Raw CivicEngine GraphQL Position nodes landed by the extract_ballotready DAG, selected for the nested `geofences` connection, listed by updatedAt. Replaces the S3 file's geofence ids.
+        config: *ballotready_listed_freshness
+        columns: *ballotready_raw_columns
+      - name: ballotready_office_holder_raw
+        description: Raw CivicEngine GraphQL OfficeHolder nodes landed by the extract_ballotready DAG, re-listed whole weekly. Replaces the S3 office-holder file.
+        config: *ballotready_weekly_freshness
+        columns: *ballotready_raw_columns
       - name: bifrost_request_log
         description: >
           One row per Bifrost gateway request, landed from the workbench
