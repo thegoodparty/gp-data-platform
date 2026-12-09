@@ -223,6 +223,37 @@ role.
 5. Repeat in prod. Watch the first prod run through the swap. A failed run
    leaves the 11-19 copy in place, but five failures auto-pause the DAG again.
 
+### Revision after human review: a launcher function per environment
+
+Added after review of the Terraform PR. `ecs:RunTask` has no IAM condition
+key for subnets or security groups, so the original design, where Astro's
+role called `RunTask` with network settings from `vpc_ecs_config`, let the dev
+identity launch a task with the prod jobs security group and reach the prod
+database over the network. It also copied the family's newest revision, so a
+bad revision persisted through an empty Terraform apply.
+
+What ships instead:
+
+- Each environment has a Lambda launcher (`data-platform-jobs-launcher-<env>`)
+  holding its own cluster, private subnets, security group and Terraform's
+  base revision ARN. It accepts only the image sha, command, non-credential
+  environment and `startedBy`, pins the image on a copy of the base revision,
+  and calls `RunTask`.
+- Astro's role (`airflow-ecs-launcher-<env>`) can invoke only its own
+  launcher, plus describe, list and stop tasks on its cluster and read logs.
+  It has no `RunTask`, `RegisterTaskDefinition` or `PassRole`.
+- `VpcEcsTaskOperator` overrides only the provider's task start, so reattach,
+  deferral, stop on failure and the last-line XCom are unchanged. The DAG
+  no longer has a `register_task_definition` task.
+- `vpc_ecs_config` is `cluster`, `launcher_function`, `log_group` and `region`.
+  It has no network settings.
+- Prod election DB ingress (omni) waits until this is applied and re-reviewed.
+  Dev ingress goes first, so the dev rehearsal can run on it.
+
+The sections above are the original design, kept as the record of the
+decision. Where they describe network settings in `vpc_ecs_config` or the
+`register_task_definition` task, this section supersedes them.
+
 ## Confirmed in AWS (2026-12-08)
 
 Checked read-only in account 333022194791, us-west-2:

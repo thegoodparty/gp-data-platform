@@ -15,6 +15,24 @@ Do not use it for a step Astro can already reach, such as Databricks, dbt
 Cloud or a public API. A Fargate launch costs 30 to 90 seconds of startup,
 and the image is one more thing to keep current.
 
+## How a step starts
+
+Airflow never calls `ecs:RunTask`. IAM has no condition key for a task's
+subnets or security groups, so an identity allowed to run tasks could attach
+another environment's security group and reach that environment's database.
+Each environment has a launcher function instead (`data-platform-jobs-launcher-<env>`,
+gp-terraform-dataplatform `vpc_ecs_jobs.tf`). It holds its own cluster,
+private subnets, security group and Terraform-managed base task definition.
+Astro's role can invoke only its own environment's launcher. After the start,
+Airflow watches, stops and reads the task directly.
+
+The launcher accepts four things and refuses anything else: the image sha, the
+command, non-credential environment variables, and the `startedBy` key a retry
+reattaches by. It pins the image by copying Terraform's own revision with only
+the image changed. It reuses that copy for later steps on the same sha, and
+never copies whatever revision is newest, so a Terraform apply is always the
+recovery from a bad revision.
+
 ## What a DAG writes
 
 ```python
@@ -22,46 +40,27 @@ from include.operators.vpc_ecs import VpcEcsTaskOperator
 
 VpcEcsTaskOperator(
     task_id="build_staging",
-    task_definition="{{ ti.xcom_pull(task_ids='register_task_definition') }}",
     command=["build-staging", "--table", "district"],
     environment={"AIRFLOW_VAR_DATABRICKS_CATALOG": "{{ var.value.databricks_catalog }}"},
 )
 ```
 
 `command` is the container's command, passed to its entry point.
-`environment` adds environment variables for this run, and both are
-templated.
+`environment` adds environment variables for this run (not `AIRFLOW_CONN_*`,
+which the launcher refuses). `image_tag` defaults to
+`{{ var.value.vpc_ecs_image_tag }}` and must be a full 40-hex commit sha. All
+three are templated.
 
-Everything else is fixed by the operator:
+Everything else is fixed:
 
-- Fargate in the private subnets, `assignPublicIp` `DISABLED`
+- Fargate in the private subnets, `assignPublicIp` `DISABLED`, set by the
+  launcher
 - deferrable, so no worker is held while the step runs
 - `reattach`: a retry picks up a task that is still running instead of starting
   a second one next to it
 - the task stops if the Airflow task fails
 - a step that has not finished after three hours fails (`waiter_max_attempts`, which a step can raise)
 - the container's last log line is pushed as the task's XCom
-
-### Pinning the image
-
-ECS cannot override a container's image per run. Terraform owns the task
-definition family (`data-platform-jobs-<env>`) with a placeholder image. A DAG
-starts with one task that registers a revision for the image it runs:
-
-```python
-@task(task_id="register_task_definition")
-def register() -> str:
-    return register_task_definition(Variable.get(IMAGE_TAG_VARIABLE, default=""))
-```
-
-It reuses the latest revision if that already runs the image. Before copying,
-it checks that the revision is one this environment produced: the family's own
-execution role and no task role. Anything else (another environment's launcher,
-a hand edit) fails the run rather than being copied into every later run, and
-re-applying gp-terraform-dataplatform registers a clean revision. Register once
-per run, never once per step, or parallel steps race each other into duplicate
-revisions. The tag must be a full 40-hex commit sha, because the repository's
-tags are immutable and CI pushes nothing else.
 
 ### The last-line contract
 
@@ -125,20 +124,18 @@ In the Environment Manager:
   ExternalId as the deployment's other AWS roles.
 
 - **Variable `vpc_ecs_config`**, JSON, from gp-terraform-dataplatform's
-  `vpc_ecs_jobs` output and omni's `dataPlatformJobsSecurityGroupId`:
+  `vpc_ecs_jobs` output:
 
   ```json
   {
     "cluster": "data-platform-jobs-<env>",
-    "subnets": ["subnet-053357b931f0524d4", "subnet-0bb591861f72dcb7f"],
-    "security_group": "<dataPlatformJobsSecurityGroupId>",
-    "task_definition_family": "data-platform-jobs-<env>",
+    "launcher_function": "data-platform-jobs-launcher-<env>",
     "log_group": "/ecs/data-platform-jobs-<env>",
-    "region": "us-west-2",
-    "image_repository": "333022194791.dkr.ecr.us-west-2.amazonaws.com/data-platform-jobs",
-    "execution_role_arn": "arn:aws:iam::333022194791:role/data-platform-jobs-execution-<env>"
+    "region": "us-west-2"
   }
   ```
+
+  No network settings: the launcher holds those, and Airflow cannot pass them.
 
 - **Variable `vpc_ecs_image_tag`**: the commit sha of the image to run. It is
   printed in the summary of the `vpc-jobs container` workflow run that pushed
@@ -156,12 +153,12 @@ task id is the end of the `ecs_task_arn` XCom.
 | What | Where |
 | --- | --- |
 | Cluster, task security group, election DB ingress | omni, `packages/gp-api/deploy/components/data-platform-jobs.ts` |
-| Task definition family, ECR repository, log group, secrets, launcher and execution roles | gp-terraform-dataplatform, `vpc_ecs_jobs.tf` |
+| Launcher function, task definition family, ECR repository, log group, secrets, Astro and execution roles | gp-terraform-dataplatform, `vpc_ecs_jobs.tf`, `lambdas/vpc_ecs_launcher/` |
 | The role CI pushes the image with | ops, `deploy/components/ci-roles.ts` |
 | Image | `airflow/vpc-jobs/`, built by `.github/workflows/vpc-jobs-container.yml` |
 
 Today the image runs only the election sync's steps
 (`include/custom_functions/election_api_steps.py`). A second job can share the
 image by adding its own entry module, and the entry point then becomes part of
-`command`. Or it can get a task definition family of its own. Choose when
-that job arrives.
+`command`. A job that needs a different network or other secrets gets its own
+family and launcher. Choose when that job arrives.

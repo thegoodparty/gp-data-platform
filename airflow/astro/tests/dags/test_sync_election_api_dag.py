@@ -18,7 +18,6 @@ logging.getLogger("airflow").disabled = False
 assert _DAG is not None, f"sync_election_api failed to load from {_DAG_FILE}"
 
 STEPS = ("build_staging", "load_staging", "build_indexes_and_fk", "quality_checks")
-REGISTER = "register_task_definition"
 
 
 def _task(task_id):
@@ -26,7 +25,7 @@ def _task(task_id):
 
 
 def test_task_count():
-    assert len(_DAG.tasks) == 16 * 4 + 4
+    assert len(_DAG.tasks) == 16 * 4 + 3
 
 
 def test_every_step_is_a_vpc_ecs_task():
@@ -35,8 +34,7 @@ def test_every_step_is_a_vpc_ecs_task():
             assert isinstance(_task(f"{table.group_id}.{step}"), VpcEcsTaskOperator)
     for task_id in ("swap", "drop_old"):
         assert isinstance(_task(task_id), VpcEcsTaskOperator)
-    for task_id in ("cutover_enabled", REGISTER):
-        assert not isinstance(_task(task_id), VpcEcsTaskOperator)
+    assert not isinstance(_task("cutover_enabled"), VpcEcsTaskOperator)
 
 
 def test_each_step_runs_its_own_cli_step():
@@ -87,13 +85,10 @@ def test_rehearsal_skips_swap_and_drop(value, expected):
         assert _task("cutover_enabled").python_callable() is expected
 
 
-def test_register_runs_before_any_step():
+def test_every_step_runs_the_pinned_image():
     for t in _DAG.tasks:
         if isinstance(t, VpcEcsTaskOperator):
-            assert REGISTER in t.upstream_task_ids or any(
-                REGISTER in _task(u).get_flat_relative_ids(upstream=True) for u in t.upstream_task_ids
-            ), t.task_id
-            assert t.task_definition == "{{ ti.xcom_pull(task_ids='register_task_definition') }}"
+            assert t.image_tag == "{{ var.value.vpc_ecs_image_tag }}", t.task_id
 
 
 def test_no_task_uses_the_old_load_queue():
@@ -101,10 +96,7 @@ def test_no_task_uses_the_old_load_queue():
 
 
 def test_run_settings_reach_every_step():
-    env = {
-        e["name"]: e["value"]
-        for e in _task("district.load_staging").overrides["containerOverrides"][0]["environment"]
-    }
+    env = _task("district.load_staging").environment
     assert env["AIRFLOW_VAR_DATABRICKS_CATALOG"] == "{{ var.value.databricks_catalog }}"
     assert "election_api_source_schema" in env["AIRFLOW_VAR_ELECTION_API_SOURCE_SCHEMA"]
     assert "databricks_scopes" in env["AIRFLOW_VAR_DATABRICKS_SCOPES"]
@@ -121,5 +113,4 @@ def test_every_step_carries_the_dags_code_fingerprint():
 
     for t in _DAG.tasks:
         if isinstance(t, VpcEcsTaskOperator):
-            env = {e["name"]: e["value"] for e in t.overrides["containerOverrides"][0]["environment"]}
-            assert env[FINGERPRINT_ENV] == code_fingerprint(), t.task_id
+            assert t.environment[FINGERPRINT_ENV] == code_fingerprint(), t.task_id

@@ -2,19 +2,22 @@
 
 Astro's workers sit outside our VPC. A step that has to reach a private
 resource there (the election database, say) runs as a Fargate task in the
-VPC's private subnets instead, and Airflow only launches and watches it.
-`VpcEcsTaskOperator` is `EcsRunTaskOperator` with those network defaults
-baked in. A DAG passes a command, and the rest comes from Astro:
+VPC's private subnets instead, and Airflow only starts and watches it.
+
+Airflow cannot start the task itself. IAM has no condition key for a task's
+subnets or security groups, so an identity allowed `ecs:RunTask` could attach
+any environment's security group. Each environment has a launcher function
+(gp-terraform-dataplatform, `vpc_ecs_jobs.tf`) that holds its own cluster,
+network placement and Terraform-managed base revision, and pins the image.
+`VpcEcsTaskOperator` is `EcsRunTaskOperator` with only the start replaced by a
+call to that function. Reattaching, deferring, stopping on failure and
+returning the last log line are the provider's, unchanged.
+
+A DAG passes a command and the image tag. The rest comes from Astro:
 
 - the `aws_vpc_ecs` connection, which assumes the launcher role in our account
-- the `vpc_ecs_config` Variable: cluster, subnets, security group, task
-  definition family, log group, region and image repository
+- the `vpc_ecs_config` Variable: cluster, launcher function, log group, region
 - the `vpc_ecs_image_tag` Variable: the image commit to run
-
-The task definition family is Terraform's, with a placeholder image. ECS cannot
-override an image per run, so `register_task_definition` copies the family's
-latest revision with the pinned image, once per DAG run, and every step uses
-that revision.
 
 See `docs/vpc_ecs_task_operator.md`.
 """
@@ -24,13 +27,14 @@ import re
 from dataclasses import dataclass, fields
 from typing import Any
 
-from airflow.providers.amazon.aws.hooks.ecs import EcsHook
+from airflow.providers.amazon.aws.hooks.lambda_function import LambdaHook
 from airflow.providers.amazon.aws.operators.ecs import EcsRunTaskOperator
 from airflow.sdk import Variable
 
 AWS_CONN_ID = "aws_vpc_ecs"
 CONFIG_VARIABLE = "vpc_ecs_config"
 IMAGE_TAG_VARIABLE = "vpc_ecs_image_tag"
+IMAGE_TAG_TEMPLATE = f"{{{{ var.value.{IMAGE_TAG_VARIABLE} }}}}"
 
 # The one container in every data-platform-jobs task definition. Its awslogs
 # stream prefix is also `job`, so streams are named job/job/<task id>.
@@ -39,30 +43,13 @@ STREAM_PREFIX = f"{CONTAINER_NAME}/{CONTAINER_NAME}"
 
 _SHA = re.compile(r"[0-9a-f]{40}")
 
-# Returned by DescribeTaskDefinition, refused by RegisterTaskDefinition.
-_READ_ONLY_FIELDS = (
-    "taskDefinitionArn",
-    "revision",
-    "status",
-    "requiresAttributes",
-    "compatibilities",
-    "registeredAt",
-    "registeredBy",
-    "deregisteredAt",
-)
-
 
 @dataclass(frozen=True)
 class VpcEcsConfig:
     cluster: str
-    subnets: list[str]
-    security_group: str
-    task_definition_family: str
+    launcher_function: str
     log_group: str
     region: str
-    image_repository: str
-    # The only execution role a revision of this family may carry.
-    execution_role_arn: str
 
 
 def _read_config_variable() -> str:
@@ -70,67 +57,12 @@ def _read_config_variable() -> str:
 
 
 def load_config() -> VpcEcsConfig:
-    """The deployment's VPC settings, from the `vpc_ecs_config` Variable's JSON."""
+    """The deployment's settings, from the `vpc_ecs_config` Variable's JSON."""
     raw = json.loads(_read_config_variable())
     missing = [f.name for f in fields(VpcEcsConfig) if f.name not in raw]
     if missing:
         raise ValueError(f"Variable {CONFIG_VARIABLE} is missing: {', '.join(missing)}")
     return VpcEcsConfig(**{f.name: raw[f.name] for f in fields(VpcEcsConfig)})
-
-
-def _ecs_client(aws_conn_id: str, region: str):
-    return EcsHook(aws_conn_id=aws_conn_id, region_name=region).conn
-
-
-def register_task_definition(image_tag: str | None, aws_conn_id: str = AWS_CONN_ID) -> str:
-    """The ARN of a revision of the family that runs `image_tag`.
-
-    Reuses the latest revision when it already runs that image, and otherwise
-    registers a copy of it that changes only the image. The tag must be a full
-    40-hex commit sha, so a mutable or partial tag never reaches ECS.
-    """
-    if not isinstance(image_tag, str) or not _SHA.fullmatch(image_tag):
-        raise ValueError(
-            f"{IMAGE_TAG_VARIABLE} must be a 40-hex commit sha (the image tag CI pushes), got {image_tag!r}"
-        )
-    config = load_config()
-    image = f"{config.image_repository}:{image_tag}"
-    client = _ecs_client(aws_conn_id, config.region)
-
-    latest = client.describe_task_definition(taskDefinition=config.task_definition_family)["taskDefinition"]
-    _check_revision(latest, config)
-    containers = latest["containerDefinitions"]
-    if all(c["image"] == image for c in containers if c["name"] == CONTAINER_NAME):
-        return latest["taskDefinitionArn"]
-
-    payload = {k: v for k, v in latest.items() if k not in _READ_ONLY_FIELDS}
-    payload["containerDefinitions"] = [
-        {**c, "image": image} if c["name"] == CONTAINER_NAME else c for c in containers
-    ]
-    registered = client.register_task_definition(**payload)
-    return registered["taskDefinition"]["taskDefinitionArn"]
-
-
-def _check_revision(revision: dict[str, Any], config: VpcEcsConfig) -> None:
-    """Refuse to copy a revision this environment did not produce.
-
-    Every run copies the family's newest revision, so one registered by anyone
-    else (another environment's launcher, a hand edit) would otherwise carry
-    into every run that follows. Terraform's revisions and this function's own
-    copies always carry the family's execution role and no task role.
-    """
-    problems = []
-    if revision.get("family") != config.task_definition_family:
-        problems.append(f"family {revision.get('family')!r}")
-    if revision.get("executionRoleArn") != config.execution_role_arn:
-        problems.append(f"execution role {revision.get('executionRoleArn')!r}")
-    if revision.get("taskRoleArn"):
-        problems.append(f"task role {revision['taskRoleArn']!r}")
-    if problems:
-        raise ValueError(
-            f"refusing to copy {revision.get('taskDefinitionArn')}: unexpected {', '.join(problems)}. "
-            "Re-apply gp-terraform-dataplatform to register a clean revision."
-        )
 
 
 class VpcEcsTaskOperator(EcsRunTaskOperator):
@@ -141,17 +73,21 @@ class VpcEcsTaskOperator(EcsRunTaskOperator):
     a still-running task instead of starting a second one beside it.
     """
 
+    # command and environment carry the upstream counts and per-run Variables,
+    # so they are rendered before the launcher sees them.
+    template_fields = (*EcsRunTaskOperator.template_fields, "image_tag", "command", "environment")
+
     def __init__(
         self,
         *,
         command: list[str],
-        task_definition: str,
+        image_tag: str = IMAGE_TAG_TEMPLATE,
         environment: dict[str, str] | None = None,
         **kwargs: Any,
     ) -> None:
-        container: dict[str, Any] = {"name": CONTAINER_NAME, "command": command}
-        if environment:
-            container["environment"] = [{"name": k, "value": v} for k, v in environment.items()]
+        self.image_tag = image_tag
+        self.command = command
+        self.environment = environment or {}
         kwargs.setdefault("aws_conn_id", AWS_CONN_ID)
         kwargs.setdefault("waiter_delay", 15)
         # The provider waits a million polls (months) by default, so a hung
@@ -160,11 +96,14 @@ class VpcEcsTaskOperator(EcsRunTaskOperator):
         # job needs longer.
         kwargs.setdefault("waiter_max_attempts", 3 * 60 * 60 // kwargs["waiter_delay"])
         super().__init__(
-            task_definition=task_definition,
+            # The launcher chooses the revision; the provider only logs this.
+            task_definition="data-platform-jobs (pinned by the launcher)",
             # Filled from the Variable at execute time, so parsing reads nothing.
             cluster="",
             launch_type="FARGATE",
-            overrides={"containerOverrides": [container]},
+            # Shown in the task's rendered fields; what the launcher receives
+            # is built from command and environment in _start_task.
+            overrides={"containerOverrides": [{"name": CONTAINER_NAME, "command": command}]},
             container_name=CONTAINER_NAME,
             awslogs_stream_prefix=STREAM_PREFIX,
             deferrable=True,
@@ -180,13 +119,39 @@ class VpcEcsTaskOperator(EcsRunTaskOperator):
         self.region_name = config.region
         self.awslogs_group = config.log_group
         self.awslogs_region = config.region
-        self.network_configuration = {
-            "awsvpcConfiguration": {
-                "subnets": config.subnets,
-                "securityGroups": [config.security_group],
-                "assignPublicIp": "DISABLED",
+        self._launcher_function = config.launcher_function
+
+    def _invoke_launcher(self, payload: dict[str, Any]) -> dict[str, Any]:
+        hook = LambdaHook(aws_conn_id=self.aws_conn_id, region_name=self.region_name)
+        response = hook.invoke_lambda(
+            function_name=self._launcher_function,
+            invocation_type="RequestResponse",
+            payload=json.dumps(payload),
+        )
+        body = json.loads(response["Payload"].read() or b"null")
+        if response.get("FunctionError"):
+            message = body.get("errorMessage") if isinstance(body, dict) else body
+            raise RuntimeError(f"launcher {self._launcher_function} failed: {message}")
+        return body
+
+    def _start_task(self) -> None:
+        """Replaces the provider's RunTask call: the launcher starts the task."""
+        if not isinstance(self.image_tag, str) or not _SHA.fullmatch(self.image_tag):
+            raise ValueError(
+                f"{IMAGE_TAG_VARIABLE} must be a 40-hex commit sha (the image tag CI pushes), "
+                f"got {self.image_tag!r}"
+            )
+        result = self._invoke_launcher(
+            {
+                "image_tag": self.image_tag,
+                # The same key reattach looks the task up by on a retry.
+                "started_by": self._started_by,
+                "command": self.command,
+                "environment": dict(self.environment),
             }
-        }
+        )
+        self.arn = result["task_arn"]
+        self.log.info("ECS task started by %s: %s", self._launcher_function, self.arn)
 
     def execute(self, context):
         self._apply_config()

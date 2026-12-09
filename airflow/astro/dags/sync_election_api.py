@@ -10,8 +10,8 @@ Every step runs as its own Fargate task inside our AWS VPC, through
 database is private and Astro's workers are outside the VPC. Each task runs the
 matching command of `include/custom_functions/election_api_steps.py`; a step's
 row count is the last line of its log, so it reaches the next step as XCom.
-`register_task_definition` runs first and pins the image for the whole run.
-Each step also checks that the image's copy of the sync code is this DAG's,
+Every step starts through its environment's launcher function, which pins the
+image from `vpc_ecs_image_tag` and chooses the network. Each step also checks that the image's copy of the sync code is this DAG's,
 and refuses to run otherwise: after a merge that changes it, bump
 `vpc_ecs_image_tag` to that merge's sha before the next run.
 
@@ -137,15 +137,13 @@ import logging
 from airflow.sdk import Variable, dag, task, task_group
 from include.custom_functions.election_api_steps import FINGERPRINT_ENV, code_fingerprint
 from include.custom_functions.election_api_tables import TABLES, MartSync
-from include.operators.vpc_ecs import IMAGE_TAG_VARIABLE, VpcEcsTaskOperator, register_task_definition
+from include.operators.vpc_ecs import VpcEcsTaskOperator
 from pendulum import datetime as pendulum_datetime
 from pendulum import duration
 
 t_log = logging.getLogger("airflow.task")
 
 SWAP_GATE_VARIABLE = "election_api_swap_enabled"
-REGISTER_TASK_ID = "register_task_definition"
-TASK_DEFINITION = f"{{{{ ti.xcom_pull(task_ids='{REGISTER_TASK_ID}') }}}}"
 
 # Per-run settings the steps read as Airflow Variables. Templated from this
 # deployment's Variables, so Astro stays the place to change them; the
@@ -167,7 +165,6 @@ def _xcom(task_id: str) -> str:
 def _step(task_id: str, command: list[str]) -> VpcEcsTaskOperator:
     return VpcEcsTaskOperator(
         task_id=task_id,
-        task_definition=TASK_DEFINITION,
         command=command,
         environment=RUN_ENV,
     )
@@ -233,16 +230,8 @@ def _build_group(table: MartSync) -> dict:
     is_paused_upon_creation=True,
 )
 def sync_election_api():
-    @task(task_id=REGISTER_TASK_ID)
-    def register() -> str:
-        """One task definition revision for the whole run, so parallel steps
-        never race each other registering it."""
-        return register_task_definition(Variable.get(IMAGE_TAG_VARIABLE, default=""))
-
-    registered = register()
     handles = {table.group_id: _build_group(table) for table in TABLES}
     for table in TABLES:
-        registered >> handles[table.group_id]["build_staging"]
         # Self-references need no edge: the PK lands in the same transaction,
         # before the FK.
         for parent in table.parents:
