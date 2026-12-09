@@ -1,38 +1,42 @@
 """
 ## Extract BallotReady (CivicEngine)
 
-Pulls seventeen BallotReady GraphQL entities and lands their raw node payloads in
-Databricks. Ten are fetched by id, replacing the direct-API dbt Python models those tables
-used to come from:
+Pulls nineteen BallotReady GraphQL entities and lands their raw node payloads in
+Databricks. Ten are fetched by id:
 
     extract_candidacy       extract_endorsement   extract_filing_period
     extract_geofence         extract_issue         extract_normalized_position
     extract_party             extract_person        extract_position_election_frequency
     extract_stance
 
-The other seven page a root query rather than fetching by id. `extract_measure` lists upcoming
-measures (election day on or after the run date) every run. Six replace the paused Airbyte
-BallotReady GraphQL connection, whose tables the `stg_airbyte_source__ballotready_api_*` models
-union with these:
+The other nine page a root query rather than fetching by id. `extract_measure` lists upcoming
+measures every run. Six replace the paused Airbyte BallotReady GraphQL connection, whose tables
+the `stg_airbyte_source__ballotready_api_*` models union with these:
 
     extract_election   extract_position   extract_position_to_place   extract_race
     extract_place      extract_mtfcc
 
-position and position_to_place list what changed since the last completed run (from the Airbyte
-freeze on a first run). race does that and also re-lists every race with an election in a window
-around the run date, because a candidacy added to a race does not move the race's updatedAt.
-election is re-listed whole daily, since raceCount moves without its updatedAt. place and mtfcc
-have no change filter and are re-listed whole once a week.
+Two replace what the BallotReady S3 files supplied: `extract_position_geofence` (the geofences
+each position carries, with validity dates) and `extract_office_holder` (every office-holder term).
 
-Every task is independent except two: `extract_stance -> extract_issue`, because the issue
-worklist reads issue ids out of landed stance payloads (see `issue_worklist_sql`), and
-`extract_candidacy -> extract_person`, because person has no update feed of its own and its
-worklist reads person ids out of landed candidacy payloads instead (see `person_worklist_sql`).
-The other three Candidacy-keyed entities (`party`, `endorsement`, `stance`) share
-`candidacy_worklist_sql` with `extract_candidacy`, and `geofence` builds its own worklist
-(`geofence_worklist_sql`) straight off the S3 candidacies feed. None of them wait on
-`extract_candidacy` -- each builds its own worklist independently rather than from another
-task's output.
+position, position_to_place and position_geofence list what changed since the last completed run
+(from the Airbyte freeze on a first run). race does that and also re-lists every race with an
+election in a window around the run date, because a candidacy added to a race does not move the
+race's updatedAt. election is re-listed whole daily, since raceCount moves without its updatedAt.
+place, mtfcc and office_holder have no change filter and are re-listed whole once a week.
+office_holder lists ids only, then fetches each term by id in parallel, because the list page is
+about a second (parties and urls); a full refresh is about 2 hours and holds one task slot.
+
+Ordering comes from `reads_tables`, so an entity runs after the ones whose landing tables its
+worklist reads:
+
+- `race -> candidacy, party, stance, endorsement`: candidacy ids come from the landed race
+  rosters, certified and uncertified, plus a weekly refetch of every candidacy whose election
+  has not passed, because BallotReady can change a candidacy's candidate without bumping its
+  updatedAt (see `candidacy_worklist_sql`).
+- `position_geofence -> geofence`: geofence ids come from the landed position geofences.
+- `stance -> issue` and `candidacy -> person`: issue and person ids are read out of the landed
+  stance and candidacy payloads.
 
 Concurrency against the CivicEngine GraphQL endpoint is bounded by `max_active_tasks` (how many
 of the tasks can run at once) times each task's own `max_workers` param (how many API calls
@@ -56,7 +60,7 @@ Variables:
 
 ### Params
 
-`entities` narrows a manual run to a subset of the seventeen (empty runs all). An entity not in the
+`entities` narrows a manual run to a subset of the nineteen (empty runs all). An entity not in the
 list still runs its task, but as a cheap no-op rather than being removed from the graph — the
 task graph is fixed at parse time, and both `extract_stance -> extract_issue` and
 `extract_candidacy -> extract_person` must keep working when only one side is requested (e.g.
@@ -128,6 +132,7 @@ def extract_ballotready():
         @task(
             task_id=f"extract_{name}",
             trigger_rule="all_done" if spec.reads_tables else "all_success",
+            execution_timeout=spec.execution_timeout,
         )
         def _extract(spec=spec) -> dict:
             context = get_current_context()

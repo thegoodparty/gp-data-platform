@@ -11,6 +11,7 @@ import requests
 import yaml
 from include.custom_functions.ballotready_graphql import (
     AIRBYTE_FREEZE_AT,
+    CANDIDACY_REFRESH_AFTER_DAYS,
     CANDIDACY_SELECTION,
     ELECTION_SELECTION,
     ENDORSEMENT_SELECTION,
@@ -25,10 +26,12 @@ from include.custom_functions.ballotready_graphql import (
     MEASURE_SELECTION,
     MTFCC_SELECTION,
     NORMALIZED_POSITION_SELECTION,
+    OFFICE_HOLDER_SELECTION,
     PARTY_SELECTION,
     PERSON_SELECTION,
     PLACE_SELECTION,
     POSITION_ELECTION_FREQUENCY_SELECTION,
+    POSITION_GEOFENCE_SELECTION,
     POSITION_SELECTION,
     POSITION_TO_PLACE_SELECTION,
     RACE_SELECTION,
@@ -530,6 +533,8 @@ ALL_SELECTIONS = {
     "Position": POSITION_SELECTION,
     "PositionToPlace": POSITION_TO_PLACE_SELECTION,
     "Race": RACE_SELECTION,
+    "OfficeHolder": OFFICE_HOLDER_SELECTION,
+    "PositionGeofence": POSITION_GEOFENCE_SELECTION,
 }
 
 
@@ -767,6 +772,31 @@ EXPECTED_TOP_LEVEL_FIELDS = {
         }
     ),
     "PositionToPlace": frozenset({"createdAt", "databaseId", "id", "places", "updatedAt"}),
+    "PositionGeofence": frozenset({"databaseId", "geofences", "id", "updatedAt"}),
+    # Every field the S3 office-holder file carried that the API has, plus the term flags.
+    "OfficeHolder": frozenset(
+        {
+            "addresses",
+            "contacts",
+            "createdAt",
+            "databaseId",
+            "endAt",
+            "id",
+            "isAppointed",
+            "isCurrent",
+            "isOffCycle",
+            "isVacant",
+            "officeTitle",
+            "parties",
+            "person",
+            "position",
+            "specificity",
+            "startAt",
+            "totalYearsInOffice",
+            "updatedAt",
+            "urls",
+        }
+    ),
     "Race": frozenset(
         {
             "candidacies",
@@ -906,7 +936,16 @@ KEYED_BUILDERS = [
 
 @pytest.fixture(params=KEYED_BUILDERS, ids=lambda builder: builder.__name__)
 def keyed_builder(request):
-    return request.param
+    """Every builder takes the same call; candidacy and geofence need source_schema, since they read
+    landing tables, and the rest accept and ignore it."""
+    builder = request.param
+
+    def call(catalog, dbt_schema, **kwargs):
+        kwargs.setdefault("source_schema", "src")
+        return builder(catalog, dbt_schema, **kwargs)
+
+    call.__name__ = builder.__name__
+    return call
 
 
 def test_keyed_worklist_orders_by_the_keyset_pair(keyed_builder):
@@ -944,6 +983,8 @@ def test_keyed_worklist_pushes_the_cursor_floor_below_the_group_by(keyed_builder
     [("cat; drop table x", "dbt", "catalog"), ("cat", "dbt; drop table x", "dbt_schema")],
 )
 def test_keyed_worklist_rejects_an_injected_identifier(keyed_builder, catalog, dbt_schema, expected):
+    if keyed_builder.__name__ == "geofence_worklist_sql" and expected == "dbt_schema":
+        pytest.skip("geofence reads only its landing table, so no dbt schema is interpolated")
     with pytest.raises(ValueError, match=expected):
         keyed_builder(catalog, dbt_schema, after_changed_at=None, after_source_id=None)
 
@@ -1020,110 +1061,6 @@ def test_keyed_worklist_omits_the_unseen_branch_on_a_full_sweep(keyed_builder):
         after_source_id=None,
     )
     assert "unseen AS (" not in sql
-
-
-def test_candidacy_worklist_unions_the_upcoming_ids_source():
-    """The S3 feed omits many upcoming general-stage rosters the API race object carries."""
-    sql = candidacy_worklist_sql("cat", "dbt_staging", after_changed_at=None, after_source_id=None)
-    assert "`dbt_staging`.`stg_airbyte_source__ballotready_s3_candidacies_v3`" in sql
-    assert "`dbt_staging`.`stg_airbyte_source__ballotready_api_race`" in sql
-    assert "`dbt_staging`.`stg_airbyte_source__ballotready_api_election`" in sql
-
-
-def test_candidacy_worklist_no_longer_reads_the_dbt_intermediate_layer():
-    """The upcoming-ids source used to live in an int_ model; it is now inlined from staging only."""
-    sql = candidacy_worklist_sql("cat", "dbt", after_changed_at=None, after_source_id=None)
-    assert "int__ballotready_upcoming_candidacy_ids" not in sql
-
-
-def test_candidacy_worklist_accepts_and_ignores_source_schema():
-    """A later builder (issues) needs source_schema; this one takes it for a uniform call site."""
-    sql = candidacy_worklist_sql(
-        "cat",
-        "dbt",
-        source_schema="zzz_marker_schema",
-        after_changed_at=None,
-        after_source_id=None,
-    )
-    assert "zzz_marker_schema" not in sql
-
-
-def test_candidacy_worklist_casts_each_greatest_argument_not_the_result():
-    """The live staging schema types candidacy_created_at as TIMESTAMP and
-    candidacy_updated_at as STRING. greatest() rejects mixed input types outright rather
-    than coercing, so casting its result is too late and the query fails to compile. This
-    pins the per-argument form, which works whichever way either column is typed.
-    """
-    sql = candidacy_worklist_sql("cat", "dbt", after_changed_at=None, after_source_id=None)
-    assert "greatest(cast(candidacy_created_at AS timestamp), cast(candidacy_updated_at AS timestamp))" in sql
-    assert "AS source_changed_at" in sql
-    # The regressed form: a single cast wrapped around greatest's result.
-    assert "cast(greatest(" not in sql
-
-
-def test_candidacy_worklist_both_union_branches_produce_a_timestamp():
-    sql = candidacy_worklist_sql("cat", "dbt", after_changed_at=None, after_source_id=None)
-    assert "cast(candidacy_updated_at AS timestamp)" in sql
-    # race_updated_at (from stg_airbyte_source__ballotready_api_race) is already TIMESTAMP
-    # there via to_timestamp(), so this branch needs no cast of its own.
-    assert "race_updated_at AS source_changed_at" in sql
-
-
-def test_candidacy_worklist_skips_a_feed_id_that_does_not_cast():
-    """The feed marks missing ids with '' rather than NULL (seen on geofence ids), and the unseen
-    branch scans every feed row with no floor, so a single blank candidacy id would fail the four
-    candidacy-keyed tasks under ANSI mode. Same try_cast and post-cast guard as the derived builders.
-    """
-    sql = candidacy_worklist_sql(
-        "cat",
-        "dbt",
-        source_schema="src",
-        own_landing_table="`cat`.`src`.`ballotready_candidacy_raw`",
-        after_changed_at=CURSOR_TS,
-        after_source_id=99,
-    )
-    assert "try_cast(br_candidacy_id AS bigint) AS source_id" in sql
-    assert ") feed WHERE source_id IS NOT NULL" in sql
-
-
-def test_candidacy_worklist_pushes_the_cursor_floor_into_the_upcoming_roster_scan():
-    """Without it, every run explodes the candidacies array of every upcoming race."""
-    sql = candidacy_worklist_sql(
-        "cat", "dbt", after_changed_at="2026-08-01 12:00:00.000000", after_source_id=99
-    )
-    assert "r.updated_at >= TIMESTAMP '2026-08-01 12:00:00.000000'" in sql
-
-
-def test_geofence_worklist_reads_geofence_ids_off_the_candidacies_table():
-    """Many candidacies share one geofence; the freshest of them decides its due time."""
-    sql = geofence_worklist_sql("cat", "dbt", after_changed_at=None, after_source_id=None)
-    assert "stg_airbyte_source__ballotready_s3_candidacies_v3" in sql
-    assert "br_geofence_id" in sql
-    assert "LATERAL VIEW" not in sql
-
-
-def test_geofence_worklist_casts_source_changed_at_to_timestamp():
-    """candidacy_updated_at is STRING in staging; the worklist must produce a real timestamp."""
-    sql = geofence_worklist_sql("cat", "dbt", after_changed_at=None, after_source_id=None)
-    assert "cast(candidacy_updated_at AS timestamp) AS source_changed_at" in sql
-
-
-def test_geofence_worklist_skips_a_feed_id_that_does_not_cast():
-    """The feed marks a missing geofence with '' rather than NULL, which a plain cast rejects under
-    ANSI mode. The keyed page only survived that because the cursor floor dropped those rows before
-    the cast ran; the unseen branch scans every row, so without try_cast and a post-cast guard the
-    whole geofence task fails on the first blank id.
-    """
-    sql = geofence_worklist_sql(
-        "cat",
-        "dbt",
-        source_schema="src",
-        own_landing_table="`cat`.`src`.`ballotready_geofence_raw`",
-        after_changed_at=CURSOR_TS,
-        after_source_id=99,
-    )
-    assert "try_cast(br_geofence_id AS bigint) AS source_id" in sql
-    assert "WHERE source_id IS NOT NULL" in sql
 
 
 def test_filing_period_worklist_explodes_filing_periods():
@@ -1337,11 +1274,13 @@ EXPECTED_ENTITIES = {
     "measure",
     "mtfcc",
     "normalized_position",
+    "office_holder",
     "party",
     "person",
     "place",
     "position",
     "position_election_frequency",
+    "position_geofence",
     "position_to_place",
     "race",
     "stance",
@@ -1358,11 +1297,11 @@ def test_registry_covers_exactly_the_expected_entities():
 # entity added here without a reads_tables decision fails loudly instead of silently
 # defaulting to ().
 EXPECTED_READS_TABLES: dict[str, tuple[str, ...]] = {
-    "candidacy": (),
-    "party": (),
-    "stance": (),
-    "endorsement": (),
-    "geofence": (),
+    "candidacy": ("race",),
+    "party": ("race", "candidacy"),
+    "stance": ("race", "candidacy"),
+    "endorsement": ("race", "candidacy"),
+    "geofence": ("position_geofence",),
     "filing_period": (),
     "normalized_position": (),
     "person": ("candidacy",),
@@ -1375,6 +1314,8 @@ EXPECTED_READS_TABLES: dict[str, tuple[str, ...]] = {
     "position": (),
     "position_to_place": (),
     "race": (),
+    "position_geofence": (),
+    "office_holder": (),
 }
 
 
@@ -1395,7 +1336,17 @@ def test_every_spec_ships_at_a_proven_page_size():
     assert set(sizes.values()) == {100}
 
 
-LIST_ENTITIES = {"measure", "election", "mtfcc", "place", "position", "position_to_place", "race"}
+LIST_ENTITIES = {
+    "measure",
+    "election",
+    "mtfcc",
+    "office_holder",
+    "place",
+    "position",
+    "position_geofence",
+    "position_to_place",
+    "race",
+}
 WORKLIST_ENTITIES = EXPECTED_ENTITIES - LIST_ENTITIES
 
 
@@ -2052,9 +2003,9 @@ def test_extract_entity_with_no_reads_tables_creates_only_its_own_table(monkeypa
     )
     connection = _SchemaAwareConnection()
 
-    extract_entity(ENTITY_SPECS["candidacy"], connection, _config())
+    extract_entity(ENTITY_SPECS["filing_period"], connection, _config())
 
-    assert connection.known_tables == {_ALL_LANDING_TABLES["candidacy"]}
+    assert connection.known_tables == {_ALL_LANDING_TABLES["filing_period"]}
 
 
 def test_extract_entity_for_issue_against_an_existing_empty_stance_table_does_not_raise():
@@ -2659,7 +2610,10 @@ def test_the_shrink_guard_covers_exactly_the_entities_staging_replaces_on_comple
     listed = re.search(r"whole_listed = stream in \[([^\]]*)\]", macro.read_text()).group(1)
     in_macro = {name.strip().strip('"') for name in listed.split(",")}
     guarded = {name for name, spec in ENTITY_SPECS.items() if spec.replaces_on_complete}
-    assert in_macro == guarded == {"place", "mtfcc"}
+    assert guarded == {"place", "mtfcc", "office_holder"}
+    # office_holder has no staging model on the union macro yet; its model reads the latest
+    # complete listing directly.
+    assert in_macro == guarded - {"office_holder"}
     assert LISTING_SHRINK_FLOOR == 0.9
 
 
@@ -2669,3 +2623,219 @@ def test_the_last_complete_size_counts_only_that_listings_data_rows():
     sql = connection._cursor.executed[-1][0]
     assert "raw.extracted_at = last.at" in sql and "raw.payload IS NOT NULL" in sql
     assert read_last_complete_size(FakeConnection([]), "cat", "src", "place") is None
+
+
+def test_candidacy_ids_come_from_landed_race_rosters_not_the_s3_feed():
+    """The S3 file stops at the contract end; the rosters, certified and uncertified, replace it."""
+    sql = candidacy_worklist_sql(
+        "cat", "dbt", source_schema="src", after_changed_at=None, after_source_id=None
+    )
+    assert "ballotready_s3" not in sql
+    assert "`cat`.`src`.`ballotready_race_raw`" in sql
+    assert "'$.candidacies'" in sql and "'$.candidaciesIncludingUncertified'" in sql
+
+
+def test_candidacy_worklist_refetches_current_candidacies_weekly():
+    """BallotReady can move a candidacy to a new candidate without bumping its updatedAt; a weekly
+    refetch of candidacies whose election has not passed is what catches it."""
+    sql = candidacy_worklist_sql(
+        "cat",
+        "dbt",
+        source_schema="src",
+        own_landing_table="`cat`.`src`.`ballotready_party_raw`",
+        after_changed_at=CURSOR_TS,
+        after_source_id=99,
+    )
+    stale = sql[sql.index("stale AS (") :]
+    assert f"INTERVAL {CANDIDACY_REFRESH_AFTER_DAYS} DAYS" in stale
+    assert "election_day >= current_date()" in stale
+    # Aged by the calling entity's own landings, so party refetches what party last landed...
+    assert "FROM `cat`.`src`.`ballotready_party_raw` own" in stale
+    # ...but the election comes from candidacy's payload: party, stance and endorsement select none.
+    assert "FROM `cat`.`src`.`ballotready_candidacy_raw` WHERE payload IS NOT NULL" in stale
+    assert CANDIDACY_REFRESH_AFTER_DAYS == 7
+    assert sql.rstrip().endswith("ORDER BY source_changed_at ASC, source_id ASC")
+
+
+def test_the_stale_refetch_never_moves_the_cursor_or_ignores_empty_landings():
+    """Stamped with the id's newest landed source time, not the run clock: a wall-clock stamp
+    would land as the cursor and floor out race updates older than it. Aged over every landing,
+    so a deleted candidacy is not refetched daily just to land another empty row."""
+    sql = candidacy_worklist_sql(
+        "cat", "dbt", source_schema="src", own_landing_table="`cat`.`src`.`ballotready_party_raw`"
+    )
+    stale = sql[sql.index("stale AS (") : sql.index(") SELECT source_id, source_changed_at FROM keyed")]
+    assert "current_timestamp() AS source_changed_at" not in stale
+    assert "max(own.source_changed_at) AS source_changed_at" in stale
+    aged = stale[stale.index("FROM `cat`.`src`.`ballotready_party_raw` own") : stale.index("HAVING")]
+    # The only payload filter is inside the candidacy subquery, never on the rows being aged.
+    assert "own.payload" not in aged
+
+
+@pytest.mark.parametrize("entity", ["candidacy", "party", "stance", "endorsement"])
+def test_every_candidacy_keyed_entity_can_find_its_election(entity):
+    """The refetch's election comes from candidacy's payload, which is the only one that selects it."""
+    assert "election {" in CANDIDACY_SELECTION
+    sql = ENTITY_SPECS[entity].worklist_sql(
+        "cat", "dbt", source_schema="src", own_landing_table=landing_table("cat", "src", entity)
+    )
+    assert "`cat`.`src`.`ballotready_candidacy_raw`" in sql
+
+
+def test_position_geofence_lists_everything_on_a_first_run():
+    """No frozen table carries position geofences, so the Airbyte-freeze floor would leave every
+    position untouched since the freeze out of the geofence worklist for good."""
+    spec = ENTITY_SPECS["position_geofence"]
+    assert spec.list_filters(_config(), None) == (None,)
+    landed = datetime(2026, 12, 7, 12, 0, 0)
+    assert spec.list_filters(_config(), landed) == (
+        {"updatedAt": {"gte": (landed - UPDATED_AT_OVERLAP).isoformat() + "Z"}},
+    )
+
+
+def test_candidacy_and_geofence_worklists_require_source_schema():
+    for builder in (candidacy_worklist_sql, geofence_worklist_sql):
+        with pytest.raises(ValueError, match="source_schema is required"):
+            builder("cat", "dbt", after_changed_at=None, after_source_id=None)
+
+
+def test_geofence_ids_come_from_landed_position_geofences_not_the_s3_feed():
+    sql = geofence_worklist_sql(
+        "cat", "dbt", source_schema="src", after_changed_at=None, after_source_id=None
+    )
+    assert "ballotready_s3" not in sql
+    assert "`cat`.`src`.`ballotready_position_geofence_raw`" in sql
+    assert "'$.geofences.nodes'" in sql
+
+
+def test_office_holder_is_a_weekly_whole_listing_with_the_shrink_guard():
+    spec = ENTITY_SPECS["office_holder"]
+    assert (spec.list_root, spec.list_filters) == ("officeHolders", None)
+    assert spec.refresh_every == timedelta(days=7)
+    assert spec.replaces_on_complete
+
+
+def test_a_fetch_by_id_listing_lists_only_ids_then_fetches_the_selection_by_id(monkeypatch):
+    """officeHolders' parties and urls make a list page about a second; listing ids alone and
+    fetching the full selection through nodes() in parallel is what keeps the weekly pull short."""
+    listed = []
+
+    def post(payload, *a, **k):
+        listed.append(payload["query"])
+        nodes = [{"databaseId": i} for i in (1, 2, 3)]
+        return {"data": {"officeHolders": {"nodes": nodes, "pageInfo": {"hasNextPage": False}}}}
+
+    fetched = []
+
+    def fake_fetch_nodes(ids, node_type, selection, *a, **k):
+        fetched.append((list(ids), node_type, selection))
+        return [
+            FetchedNode(
+                i, None if i == 2 else {"databaseId": i, "id": f"g{i}", "updatedAt": "2026-12-01T00:00:00Z"}
+            )
+            for i in ids
+        ]
+
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql._post_graphql", post)
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql.fetch_nodes", fake_fetch_nodes)
+    inserted = []
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql.insert_rows",
+        lambda conn, cat, sch, ent, rows: inserted.append(list(rows)),
+    )
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql.read_last_complete_size", lambda *a: None
+    )
+
+    summary = extract_entity(ENTITY_SPECS["office_holder"], FakeConnection([]), _config())
+
+    # The listing asks for ids only, never the slow fields.
+    assert "parties" not in listed[0] and "urls" not in listed[0]
+    assert fetched == [([1, 2, 3], "OfficeHolder", OFFICE_HOLDER_SELECTION)]
+    # A term deleted between listing and fetch comes back null and is skipped, not landed empty.
+    data_rows = [r for batch in inserted for r in batch if r.requested_id != 0]
+    assert [r.requested_id for r in data_rows] == [1, 3]
+    assert summary["null_nodes"] == 1
+    assert inserted[-1][0].requested_id == 0
+
+
+def test_only_office_holder_fetches_by_id():
+    assert {name for name, spec in ENTITY_SPECS.items() if spec.fetch_by_id} == {"office_holder"}
+
+
+def test_only_office_holder_sets_an_execution_timeout():
+    assert {
+        name: spec.execution_timeout for name, spec in ENTITY_SPECS.items() if spec.execution_timeout
+    } == {"office_holder": timedelta(hours=4)}
+
+
+def test_fetch_nodes_tolerates_null_propagation_only_when_asked():
+    """One office-holder term nulled for a missing non-null field must not fail the weekly fetch."""
+    body = {
+        "data": {"nodes": [{"databaseId": 1}, None]},
+        "errors": [{"message": "Cannot return null for non-nullable field OfficeHolder.position"}],
+    }
+    strict = FakeSession([FakeResponse(body=body)])
+    with pytest.raises(RuntimeError):
+        fetch_nodes([1, 2], "OfficeHolder", SELECTION, "tok", _limiter(), strict)
+
+    tolerant = FakeSession([FakeResponse(body=body)])
+    got = fetch_nodes(
+        [1, 2], "OfficeHolder", SELECTION, "tok", _limiter(), tolerant, allow_null_propagation=True
+    )
+    assert got == [FetchedNode(1, {"databaseId": 1}), FetchedNode(2, None)]
+
+    other = {"data": {"nodes": [{"databaseId": 1}]}, "errors": [{"message": "Query complexity exceeded"}]}
+    with pytest.raises(RuntimeError, match="complexity"):
+        fetch_nodes(
+            [1],
+            "OfficeHolder",
+            SELECTION,
+            "tok",
+            _limiter(),
+            FakeSession([FakeResponse(body=other)]),
+            allow_null_propagation=True,
+        )
+
+
+def test_the_fetch_by_id_path_asks_fetch_nodes_to_tolerate_null_propagation(monkeypatch):
+    seen = {}
+
+    def fake_fetch_nodes(ids, *a, **k):
+        seen.update(k)
+        return [FetchedNode(i, {"databaseId": i}) for i in ids]
+
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql._post_graphql",
+        lambda *a, **k: {
+            "data": {"officeHolders": {"nodes": [{"databaseId": 1}], "pageInfo": {"hasNextPage": False}}}
+        },
+    )
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql.fetch_nodes", fake_fetch_nodes)
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql.insert_rows", MagicMock())
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql.read_last_complete_size", lambda *a: None
+    )
+
+    extract_entity(ENTITY_SPECS["office_holder"], FakeConnection([]), _config())
+
+    assert seen.get("allow_null_propagation") is True
+
+
+@pytest.mark.parametrize("entity", ["party", "stance", "endorsement"])
+def test_a_candidacy_keyed_entity_creates_every_table_its_worklist_reads(monkeypatch, entity):
+    """The stale refetch reads candidacy's landing table; on a fresh schema or an entities-filtered
+    run that skips candidacy, it would raise TABLE_OR_VIEW_NOT_FOUND unless created here."""
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql.read_worklist", lambda *a, **k: ([], [])
+    )
+    connection = _SchemaAwareConnection()
+
+    extract_entity(ENTITY_SPECS[entity], connection, _config())
+
+    assert {_ALL_LANDING_TABLES[name] for name in (entity, "race", "candidacy")} <= connection.known_tables
+    sql = candidacy_worklist_sql(
+        "cat", "src", source_schema="src", own_landing_table=_ALL_LANDING_TABLES[entity]
+    )
+    for table in ("race", "candidacy"):
+        assert _ALL_LANDING_TABLES[table] in sql
