@@ -138,7 +138,8 @@ with
     -- positions).
     file_tier as (
         select
-            try_cast(id as int) as office_holder_id, max(try_cast(tier as int)) as tier
+            try_cast(office_holder_id as int) as office_holder_id,
+            max(try_cast(tier as int)) as tier
         from {{ ballotready_office_holders_both_layers_with_tier() }}
         group by 1
     ),

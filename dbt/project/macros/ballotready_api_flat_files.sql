@@ -67,10 +67,10 @@
 {% macro ballotready_office_holders_both_layers_with_tier() %}
     {#- The S3 office-holder file's term id and position tier, frozen and landed. -#}
     (
-        select id, tier
+        select office_holder_id, tier
         from {{ source("airbyte_source", "ballotready_s3_office_holders_v3") }}
         union all
-        select id, tier
+        select office_holder_id, tier
         from {{ source("ballotready", "office_holders_v3") }}
     )
 {% endmacro %}
