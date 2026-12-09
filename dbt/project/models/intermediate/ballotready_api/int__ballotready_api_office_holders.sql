@@ -24,18 +24,13 @@ with
         select * from {{ ref("stg_airflow_source__ballotready_position_geofence_raw") }}
     ),
 
-    candidacy as (select * from {{ ref("int__ballotready_candidacy") }}),
-
     election as (
         select * from {{ ref("stg_airbyte_source__ballotready_api_election") }}
     ),
 
     -- The API term carries no candidacy; the file linked a term to the one that won
-    -- it. The file's
-    -- link is kept for every term it carried: 239k of its 426k linked candidacies
-    -- predate what
-    -- extract_ballotready has landed, so a rebuilt link would drop them, and Win's
-    -- ICP gate reads it.
+    -- it, and
+    -- that link is kept for every term the file carried, since Win's ICP gate reads it.
     file_candidacy as (
         select
             try_cast(office_holder_id as int) as office_holder_id,
@@ -45,17 +40,44 @@ with
         group by 1
     ),
 
+    -- Candidacies before suppression, so a suppressed winning candidacy still links
+    -- and the
+    -- staging view's DSAR filter on br_candidacy_id drops the term, rather than the
+    -- link
+    -- silently falling to an older candidacy.
+    unfiltered_candidacy as (
+        select
+            requested_id as database_id,
+            cast(
+                get_json_object(payload, '$.candidate.databaseId') as int
+            ) as candidate_database_id,
+            cast(
+                get_json_object(payload, '$.position.databaseId') as int
+            ) as position_database_id,
+            cast(
+                get_json_object(payload, '$.election.databaseId') as int
+            ) as election_database_id,
+            get_json_object(payload, '$.result') as result
+        from {{ source("airflow_source", "ballotready_candidacy_raw") }}
+        where payload is not null
+        qualify
+            row_number() over (
+                partition by requested_id order by loaded_at desc, dag_run_id desc
+            )
+            = 1
+    ),
+
     -- For a term the file never carried: the person's latest won candidacy for the
-    -- position on or
-    -- before the term start, which reproduces the file's link for 171k of the 177k
-    -- current terms
-    -- both can link.
+    -- position
+    -- on or before the term start, which reproduces the file's link for 171k of the
+    -- 177k
+    -- current terms both can link.
     won_candidacy as (
         select
             term.database_id as office_holder_id, candidacy.database_id as candidacy_id
         from term
         inner join
-            candidacy
+            unfiltered_candidacy as candidacy
             on term.person_database_id = candidacy.candidate_database_id
             and term.position_database_id = candidacy.position_database_id
         inner join election on candidacy.election_database_id = election.database_id

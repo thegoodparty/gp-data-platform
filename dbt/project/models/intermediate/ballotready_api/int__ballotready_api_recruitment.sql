@@ -132,6 +132,13 @@ with
 -- Every column the file had is text and never null: an empty value is '', as the file
 -- wrote it.
 select
+    -- The file's raw-source columns, so the S3-named view keeps the file's schema.
+    cast(null as string) as _airbyte_raw_id,
+    race._airbyte_extracted_at,
+    '{"sync_id":null,"changes":[]}' as _airbyte_meta,
+    cast(0 as bigint) as _airbyte_generation_id,
+    cast(null as string) as _ab_source_file_url,
+    cast(null as string) as _ab_source_file_last_modified,
     coalesce(cast(race.database_id as string), '') as br_id,
     coalesce(cast(position.tier as string), '') as tier,
     coalesce(lower(position.level), '') as level,
