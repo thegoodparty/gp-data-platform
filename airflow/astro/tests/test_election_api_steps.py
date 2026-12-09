@@ -151,3 +151,30 @@ def test_open_pg_connects_directly(monkeypatch):
     with steps.open_pg():
         pass
     assert seen == {"bastion": None, "pg": "election_api_db"}
+
+
+def test_logs_and_the_result_share_one_stream():
+    """awslogs reads stdout and stderr on separate pipes with no relative order,
+    and the operator takes the newest line as the result. Run as the container
+    does, a step must write nothing to stderr, so the result's place as the
+    last line is decided by write order alone."""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    probe = (
+        "import logging, sys\n"
+        "from include.custom_functions import election_api_steps as s\n"
+        "s.configure_logging()\n"
+        "logging.getLogger('airflow.task').info('PostgreSQL connection closed')\n"
+        "print('1234', flush=True)\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", probe],
+        cwd=Path(__file__).resolve().parents[1],
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stderr == ""
+    assert result.stdout.strip().splitlines()[-1] == "1234"

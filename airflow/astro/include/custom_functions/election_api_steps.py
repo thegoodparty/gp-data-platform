@@ -13,9 +13,9 @@ needed.
 
 The last line on stdout is the step's result, which the operator pushes as
 XCom: a row count for `load-staging` and `build-indexes-and-fk`, `ok` for the
-rest. The Airflow SDK writes its log lines to stdout too, so what keeps the
-result last is order: it is printed only after every connection has closed,
-the last thing that logs.
+rest. Logs go to stdout too (`configure_logging`), because awslogs keeps no
+order between stdout and stderr; on one stream, the result is last because it
+is printed only after every connection has closed, the last thing that logs.
 """
 
 import argparse
@@ -146,10 +146,22 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-if __name__ == "__main__":
+def configure_logging() -> None:
+    """Log to stdout, the stream the result is printed on.
+
+    The awslogs driver reads stdout and stderr on separate pipes with no
+    order between them, and the operator takes the newest line as the
+    result, so a log line on stderr could land after it. On one stream, write
+    order is read order. `force` replaces any handler already installed.
+    """
     logging.basicConfig(
-        stream=sys.stderr,
+        stream=sys.stdout,
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+        force=True,
     )
+
+
+if __name__ == "__main__":
+    configure_logging()
     sys.exit(main())
