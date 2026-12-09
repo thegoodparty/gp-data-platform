@@ -2649,10 +2649,48 @@ def test_candidacy_worklist_refetches_current_candidacies_weekly():
     stale = sql[sql.index("stale AS (") :]
     assert f"INTERVAL {CANDIDACY_REFRESH_AFTER_DAYS} DAYS" in stale
     assert "election_day >= current_date()" in stale
-    # Read from the calling entity's own landing table, so party refetches what party landed.
-    assert "FROM `cat`.`src`.`ballotready_party_raw` landed" in stale
+    # Aged by the calling entity's own landings, so party refetches what party last landed...
+    assert "FROM `cat`.`src`.`ballotready_party_raw` own" in stale
+    # ...but the election comes from candidacy's payload: party, stance and endorsement select none.
+    assert "FROM `cat`.`src`.`ballotready_candidacy_raw` WHERE payload IS NOT NULL" in stale
     assert CANDIDACY_REFRESH_AFTER_DAYS == 7
     assert sql.rstrip().endswith("ORDER BY source_changed_at ASC, source_id ASC")
+
+
+def test_the_stale_refetch_never_moves_the_cursor_or_ignores_empty_landings():
+    """Stamped with the id's newest landed source time, not the run clock: a wall-clock stamp
+    would land as the cursor and floor out race updates older than it. Aged over every landing,
+    so a deleted candidacy is not refetched daily just to land another empty row."""
+    sql = candidacy_worklist_sql(
+        "cat", "dbt", source_schema="src", own_landing_table="`cat`.`src`.`ballotready_party_raw`"
+    )
+    stale = sql[sql.index("stale AS (") : sql.index(") SELECT source_id, source_changed_at FROM keyed")]
+    assert "current_timestamp() AS source_changed_at" not in stale
+    assert "max(own.source_changed_at) AS source_changed_at" in stale
+    aged = stale[stale.index("FROM `cat`.`src`.`ballotready_party_raw` own") : stale.index("HAVING")]
+    # The only payload filter is inside the candidacy subquery, never on the rows being aged.
+    assert "own.payload" not in aged
+
+
+@pytest.mark.parametrize("entity", ["candidacy", "party", "stance", "endorsement"])
+def test_every_candidacy_keyed_entity_can_find_its_election(entity):
+    """The refetch's election comes from candidacy's payload, which is the only one that selects it."""
+    assert "election {" in CANDIDACY_SELECTION
+    sql = ENTITY_SPECS[entity].worklist_sql(
+        "cat", "dbt", source_schema="src", own_landing_table=landing_table("cat", "src", entity)
+    )
+    assert "`cat`.`src`.`ballotready_candidacy_raw`" in sql
+
+
+def test_position_geofence_lists_everything_on_a_first_run():
+    """No frozen table carries position geofences, so the Airbyte-freeze floor would leave every
+    position untouched since the freeze out of the geofence worklist for good."""
+    spec = ENTITY_SPECS["position_geofence"]
+    assert spec.list_filters(_config(), None) == (None,)
+    landed = datetime(2026, 12, 7, 12, 0, 0)
+    assert spec.list_filters(_config(), landed) == (
+        {"updatedAt": {"gte": (landed - UPDATED_AT_OVERLAP).isoformat() + "Z"}},
+    )
 
 
 def test_candidacy_and_geofence_worklists_require_source_schema():
@@ -2729,3 +2767,56 @@ def test_only_office_holder_sets_an_execution_timeout():
     assert {
         name: spec.execution_timeout for name, spec in ENTITY_SPECS.items() if spec.execution_timeout
     } == {"office_holder": timedelta(hours=4)}
+
+
+def test_fetch_nodes_tolerates_null_propagation_only_when_asked():
+    """One office-holder term nulled for a missing non-null field must not fail the weekly fetch."""
+    body = {
+        "data": {"nodes": [{"databaseId": 1}, None]},
+        "errors": [{"message": "Cannot return null for non-nullable field OfficeHolder.position"}],
+    }
+    strict = FakeSession([FakeResponse(body=body)])
+    with pytest.raises(RuntimeError):
+        fetch_nodes([1, 2], "OfficeHolder", SELECTION, "tok", _limiter(), strict)
+
+    tolerant = FakeSession([FakeResponse(body=body)])
+    got = fetch_nodes(
+        [1, 2], "OfficeHolder", SELECTION, "tok", _limiter(), tolerant, allow_null_propagation=True
+    )
+    assert got == [FetchedNode(1, {"databaseId": 1}), FetchedNode(2, None)]
+
+    other = {"data": {"nodes": [{"databaseId": 1}]}, "errors": [{"message": "Query complexity exceeded"}]}
+    with pytest.raises(RuntimeError, match="complexity"):
+        fetch_nodes(
+            [1],
+            "OfficeHolder",
+            SELECTION,
+            "tok",
+            _limiter(),
+            FakeSession([FakeResponse(body=other)]),
+            allow_null_propagation=True,
+        )
+
+
+def test_the_fetch_by_id_path_asks_fetch_nodes_to_tolerate_null_propagation(monkeypatch):
+    seen = {}
+
+    def fake_fetch_nodes(ids, *a, **k):
+        seen.update(k)
+        return [FetchedNode(i, {"databaseId": i}) for i in ids]
+
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql._post_graphql",
+        lambda *a, **k: {
+            "data": {"officeHolders": {"nodes": [{"databaseId": 1}], "pageInfo": {"hasNextPage": False}}}
+        },
+    )
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql.fetch_nodes", fake_fetch_nodes)
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql.insert_rows", MagicMock())
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql.read_last_complete_size", lambda *a: None
+    )
+
+    extract_entity(ENTITY_SPECS["office_holder"], FakeConnection([]), _config())
+
+    assert seen.get("allow_null_propagation") is True

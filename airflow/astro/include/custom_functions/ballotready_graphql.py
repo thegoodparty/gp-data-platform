@@ -421,8 +421,13 @@ def fetch_nodes(
     max_retries: int = 5,
     sleep: Callable[[float], None] = time.sleep,
     bisects: BisectCounter | None = None,
+    allow_null_propagation: bool = False,
 ) -> list[FetchedNode]:
     """Fetch `ids` in one nodes() call, mapping results positionally.
+
+    `allow_null_propagation` tolerates GraphQL's null-propagation error, which nulls a node whose
+    non-null field resolved to null, as fetch_list does; the node then comes back None. Any other
+    error still raises.
 
     A response shorter than the request is how CivicEngine signals that the page
     was too large; it is not an error status. Bisect and retry rather than
@@ -434,8 +439,21 @@ def fetch_nodes(
         "variables": {"ids": [encode_node_id(node_type, i) for i in ids]},
     }
     body = _post_graphql(
-        payload, api_token, limiter, session, timeout, max_retries, sleep, f"{len(ids)} {node_type} ids"
+        payload,
+        api_token,
+        limiter,
+        session,
+        timeout,
+        max_retries,
+        sleep,
+        f"{len(ids)} {node_type} ids",
+        allow_partial=allow_null_propagation,
     )
+    if allow_null_propagation:
+        messages = [str(e.get("message") if isinstance(e, dict) else e) for e in body.get("errors") or []]
+        unexpected = [m for m in messages if not _NULL_PROPAGATION_ERROR.match(m)]
+        if unexpected:
+            raise RuntimeError(f"CivicEngine GraphQL errors on {len(ids)} {node_type} ids: {unexpected}")
     nodes = (body.get("data") or {}).get("nodes") or []
 
     if len(nodes) != len(ids):
@@ -456,9 +474,9 @@ def fetch_nodes(
         if bisects is not None:
             bisects.increment()
         args = (node_type, selection, api_token, limiter, session, timeout, max_retries, sleep)
-        return fetch_nodes(ids[:midpoint], *args, bisects=bisects) + fetch_nodes(
-            ids[midpoint:], *args, bisects=bisects
-        )
+        return fetch_nodes(
+            ids[:midpoint], *args, bisects=bisects, allow_null_propagation=allow_null_propagation
+        ) + fetch_nodes(ids[midpoint:], *args, bisects=bisects, allow_null_propagation=allow_null_propagation)
 
     fetched = [FetchedNode(requested_id=i, node=n) for i, n in zip(ids, nodes, strict=True)]
     _check_positional_mapping(fetched, ids, node_type)
@@ -1236,7 +1254,10 @@ def candidacy_worklist_sql(
         validate_identifier("catalog", catalog), validate_identifier("source_schema", source_schema), "race"
     )
     elections = _dbt_model(catalog, dbt_schema, "stg_airbyte_source__ballotready_api_election")
-    landed = own_landing_table or landing_table(catalog, source_schema, "candidacy")
+    # The election lives only on candidacy's payload, so the refetch picks ids from candidacy's table
+    # and ages them by the calling entity's own landings, so party refetches what party last landed.
+    candidacy = landing_table(catalog, source_schema, "candidacy")
+    landed = own_landing_table or candidacy
 
     def scan(floor_changed_at: str | None, floor_source_id: int | None) -> str:
         roster = (
@@ -1252,16 +1273,21 @@ def candidacy_worklist_sql(
         )
         return f"SELECT source_id, source_changed_at FROM ({roster}) roster"
 
-    # Stamped with the run's clock rather than a source time, so a refetch sorts above the cursor
-    # and lands as ordinary worklist rows; the 7-day gate keeps it to about a seventh a day.
+    # Stamped with the id's newest landed source time, so a refetch sorts at or below the cursor like
+    # an unseen row and never moves it. Aged over every landing, payload or not, so an id deleted
+    # upstream is not refetched daily for landing as an empty row.
     stale = (
-        "SELECT cast(landed.requested_id AS bigint) AS source_id, current_timestamp() AS source_changed_at "
-        f"FROM {landed} landed "
-        "WHERE landed.payload IS NOT NULL "
-        "AND cast(get_json_object(landed.payload, '$.election.databaseId') AS int) IN ("
-        f"SELECT database_id FROM {elections} WHERE election_day >= current_date()) "
-        "GROUP BY landed.requested_id "
-        f"HAVING max(landed.loaded_at) < current_timestamp() - INTERVAL {CANDIDACY_REFRESH_AFTER_DAYS} DAYS"
+        "SELECT cast(own.requested_id AS bigint) AS source_id, max(own.source_changed_at) AS source_changed_at "
+        f"FROM {landed} own "
+        "WHERE own.requested_id IN ("
+        "SELECT requested_id FROM ("
+        "SELECT requested_id, max_by(get_json_object(payload, '$.election.databaseId'), loaded_at) AS election_id "
+        f"FROM {candidacy} WHERE payload IS NOT NULL GROUP BY requested_id) current "
+        "WHERE cast(current.election_id AS int) IN ("
+        f"SELECT database_id FROM {elections} WHERE election_day >= current_date() AND database_id IS NOT NULL)) "
+        "GROUP BY own.requested_id "
+        f"HAVING max(own.loaded_at) < current_timestamp() - INTERVAL {CANDIDACY_REFRESH_AFTER_DAYS} DAYS "
+        "AND max(own.source_changed_at) IS NOT NULL"
     )
     keyed = _keyed_worklist(
         scan(after_changed_at, after_source_id),
@@ -1658,6 +1684,15 @@ def updated_since_list_filters(
     return (_updated_since(config, last_completed),)
 
 
+def full_then_updated_since_list_filters(
+    config: "ExtractConfig", last_completed: datetime | None
+) -> tuple[dict | None]:
+    """Everything on a first run, then what changed. For an entity no frozen table backfills."""
+    if last_completed is None:
+        return (None,)
+    return (_updated_since(config, last_completed),)
+
+
 def race_list_filters(
     config: "ExtractConfig", last_completed: datetime | None
 ) -> tuple[dict[str, Any] | None, ...]:
@@ -1757,7 +1792,8 @@ _SPECS: tuple[EntitySpec, ...] = (
         list_filters=updated_since_list_filters,
     ),
     EntitySpec("race", "Race", RACE_SELECTION, 100, None, list_root="races", list_filters=race_list_filters),
-    # Replaces the S3 file's geofence ids. Positions are listed by updatedAt like position.
+    # Replaces the S3 file's geofence ids. No frozen table carries position geofences, so a first run
+    # lists every position (about 290k, roughly 40 minutes), then follows updatedAt like position.
     EntitySpec(
         "position_geofence",
         "Position",
@@ -1765,7 +1801,7 @@ _SPECS: tuple[EntitySpec, ...] = (
         100,
         None,
         list_root="positions",
-        list_filters=updated_since_list_filters,
+        list_filters=full_then_updated_since_list_filters,
     ),
     # Replaces the S3 office-holder file. The root has no updatedAt filter, so the set is re-listed
     # whole weekly and staging reads only the latest complete listing, as for place.
@@ -2168,6 +2204,7 @@ def extract_list(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
                             config.api_token,
                             limiter,
                             session,
+                            allow_null_propagation=True,
                         )
                         for batch in batched(window, spec.batch_size)
                     ]
@@ -2178,8 +2215,8 @@ def extract_list(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
                         executor.shutdown(wait=False, cancel_futures=True)
                         raise
                 for item in fetched:
-                    # A term deleted between listing and fetch comes back null; skip it, as the
-                    # listing would have had it not run first.
+                    # Null for a term deleted between listing and fetch, or one GraphQL nulled for a
+                    # missing non-null field; skipped and counted, as the listing path does.
                     if item.node is None:
                         null_nodes += 1
                         continue
