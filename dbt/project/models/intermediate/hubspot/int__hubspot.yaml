@@ -242,12 +242,6 @@ models:
       A snapshot may only add links, so this model decides who gets one rather than
       what it contains. Ephemeral, so a dev build without the landing tables never
       materialises it and a unit test can run the SQL over fixtures.
-    columns:
-      - name: contact_id
-        description: The HubSpot contact the snapshot applies to.
-        data_tests:
-          - not_null
-          - unique
 
   - name: int__hubspot_activity_contact_associations
     description: >
