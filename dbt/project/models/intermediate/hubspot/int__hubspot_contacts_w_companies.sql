@@ -13,6 +13,18 @@
 }}
 
 with
+    {% if is_incremental() %}
+        -- A company-set change that leaves `updated_at` alone is filtered out by the
+        -- watermark, so the loader's correct list would never be re-read.
+        changed_company_set as (
+            {{
+                hubspot_contacts_company_set_changed(
+                    this, ref("int__hubspot_contacts")
+                )
+            }}
+        ),
+    {% endif %}
+
     contact_company_pairs as (
         -- HubSpot's real contact->company association, already synced as an
         -- array on the contact. Explode to one row per (contact, company);
@@ -242,7 +254,9 @@ with
             {{ ref("stg_airbyte_source__gp_api_db_path_to_victory") }} as tbl_gp_db_ptv
             on tbl_gp_db_campaign.id = tbl_gp_db_ptv.campaign_id
         {% if is_incremental() %}
-            where tbl_contacts.updated_at >= (select max(updated_at) from {{ this }})
+            where
+                tbl_contacts.updated_at >= (select max(updated_at) from {{ this }})
+                or tbl_contacts.id in (select contact_id from changed_company_set)
         {% endif %}
     ),
     ranked_matches as (

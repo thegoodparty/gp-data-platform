@@ -233,6 +233,16 @@ models:
           - unique
           - not_null
 
+  - name: int__hubspot_contact_company_snapshot
+    description: >
+      The companion loader's company list for each contact it may apply to: the
+      newest row from a marked run, for a contact still live and named by no other
+      row as merged into itself.
+
+      A snapshot may only add links, so this model decides who gets one rather than
+      what it contains. Ephemeral, so a dev build without the landing tables never
+      materialises it and a unit test can run the SQL over fixtures.
+
   - name: int__hubspot_activity_contact_associations
     description: >
       The newest companion snapshot of each activity's linked contact ids, one row
@@ -458,3 +468,157 @@ models:
       - name: email
         databricks_tags:
           sensitive: identifier
+
+unit_tests:
+  # The incremental predicate's second half: a company-set change at a stale watermark
+  # must still re-process. `overrides` reaches the is_incremental() branch.
+  - name: contacts_w_companies_reprocesses_a_company_set_change_at_a_stale_watermark
+    model: int__hubspot_contacts_w_companies
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: ref('int__hubspot_contacts')
+        format: sql
+        rows: |
+          select * from values
+                        ('changed_set', cast(null as string), cast(null as string), cast(null as string), cast(null as string), array('c2'), 'Ann Example', 'Ann', 'Example', cast(null as date), 'ann@example.com', cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as boolean), cast(null as string), cast(null as string), 'Council', cast(null as string), cast(null as string), 'Independent', cast(null as boolean), 'NE', cast(null as string), cast(null as string), cast(null as string), cast(null as boolean), cast(null as int), cast(null as date), cast(null as date), date '2026-11-03', cast(null as date), cast(null as boolean), cast(null as boolean), cast(null as int), cast(null as boolean), cast(null as boolean), cast(null as boolean), cast(null as boolean), timestamp '2026-10-01 00:00:00', timestamp '2026-11-01 00:00:00'),
+                        ('unchanged_set', cast(null as string), cast(null as string), cast(null as string), cast(null as string), array('c1'), 'Bo Example', 'Bo', 'Example', cast(null as date), 'bo@example.com', cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as string), cast(null as boolean), cast(null as string), cast(null as string), 'Council', cast(null as string), cast(null as string), 'Independent', cast(null as boolean), 'NE', cast(null as string), cast(null as string), cast(null as string), cast(null as boolean), cast(null as int), cast(null as date), cast(null as date), date '2026-11-03', cast(null as date), cast(null as boolean), cast(null as boolean), cast(null as int), cast(null as boolean), cast(null as boolean), cast(null as boolean), cast(null as boolean), timestamp '2026-10-01 00:00:00', timestamp '2026-11-01 00:00:00')
+                      as t(id, br_position_id, br_candidacy_id, br_race_id, effective_br_position_id, companies, full_name, first_name, last_name, birth_date, email, email_contacts, phone_number, website_url, instagram_handle, linkedin_url, twitter_handle, facebook_url, street_address, candidate_id_source, candidate_id_tier, is_pledged, verified_candidate_status, official_office_name, candidate_office, office_level, office_type, party_affiliation, is_partisan, state, city, district, seat, is_open_seat, population, filing_deadline, primary_election_date, general_election_date, runoff_election_date, is_incumbent, is_uncontested, number_of_opponents, icp_win, icp_serve, icp_win_supersize, is_serve_priority_segment, created_at, updated_at)
+      - input: this
+        format: sql
+        rows: |
+          select 'changed_set' as contact_id, 'c1' as company_id,
+                 array('c1') as extra_companies,
+                 timestamp '2026-11-15 00:00:00' as updated_at
+          union all
+          select 'unchanged_set', 'c1', array('c1'), timestamp '2026-11-15 00:00:00'
+      - input: ref('stg_airbyte_source__hubspot_api_companies')
+        rows:
+          - {id: "c1", candidate_name: "Campaign One", candidate_email: "one@example.com", state: "NE"}
+          - {id: "c2", candidate_name: "Campaign Two", candidate_email: "two@example.com", state: "NE"}
+      - input: ref('clean_states')
+        rows:
+          - {state_raw: "NE", state_cleaned_postal_code: "NE"}
+      - input: ref('stg_airbyte_source__gp_api_db_campaign')
+        rows: []
+      - input: ref('stg_airbyte_source__gp_api_db_path_to_victory')
+        rows: []
+    expect:
+      # The changed contact is re-processed and lands on the company its source row
+      # now carries. The unchanged contact is absent, so the watermark still works.
+      rows:
+        - {contact_id: "changed_set", company_id: "c2"}
+
+  # The snapshot-selection SQL, run over fixtures. Each case is one of the ways a
+  # wrong predicate would silently apply a snapshot it should not.
+  - name: contact_company_snapshot_skips_a_contact_another_row_merged_away
+    model: int__hubspot_contact_company_snapshot
+    given:
+      - input: source('lakeflow_source', 'contacts')
+        rows:
+          - {hs_object_id: "survivor", hs_merged_object_ids: "absorbed"}
+          - {hs_object_id: "absorbed", hs_merged_object_ids: null}
+      - input: source('hubspot_companion', 'companion_contact_company_associations')
+        rows:
+          - {contact_id: "survivor", company_ids_json: '["c2"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
+          - {contact_id: "absorbed", company_ids_json: '["c3"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
+      - input: source('hubspot_companion', 'companion_contact_company_associations_runs')
+        rows:
+          - {run_id: "r2", completed_at: "2026-12-02 00:00:00"}
+      - input: ref('stg_source_dsar__suppressed_identifiers')
+        rows: []
+      - input: ref('hubspot_contact_property_columns')
+        rows: []
+    expect:
+      format: sql
+      rows: |
+        select 'survivor' as contact_id, array('c2') as company_ids
+
+  - name: contact_company_snapshot_keeps_a_survivor_that_lists_its_own_id
+    model: int__hubspot_contact_company_snapshot
+    given:
+      - input: source('lakeflow_source', 'contacts')
+        rows:
+          - {hs_object_id: "self_lister", hs_merged_object_ids: "self_lister"}
+      - input: source('hubspot_companion', 'companion_contact_company_associations')
+        rows:
+          - {contact_id: "self_lister", company_ids_json: '["c2"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
+      - input: source('hubspot_companion', 'companion_contact_company_associations_runs')
+        rows:
+          - {run_id: "r2", completed_at: "2026-12-02 00:00:00"}
+      - input: ref('stg_source_dsar__suppressed_identifiers')
+        rows: []
+      - input: ref('hubspot_contact_property_columns')
+        rows: []
+    expect:
+      format: sql
+      rows: |
+        select 'self_lister' as contact_id, array('c2') as company_ids
+
+  - name: contact_company_snapshot_takes_the_newest_marked_row_only
+    model: int__hubspot_contact_company_snapshot
+    given:
+      - input: source('lakeflow_source', 'contacts')
+        rows:
+          - {hs_object_id: "c1", hs_merged_object_ids: null}
+      - input: source('hubspot_companion', 'companion_contact_company_associations')
+        rows:
+          - {contact_id: "c1", company_ids_json: '["older"]', run_id: "r1", loaded_at: "2026-12-01 00:00:00"}
+          - {contact_id: "c1", company_ids_json: '["newer"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
+          - {contact_id: "c1", company_ids_json: '["unmarked"]', run_id: "r9", loaded_at: "2026-12-03 00:00:00"}
+      - input: source('hubspot_companion', 'companion_contact_company_associations_runs')
+        rows:
+          - {run_id: "r1", completed_at: "2026-12-01 00:00:00"}
+          - {run_id: "r2", completed_at: "2026-12-02 00:00:00"}
+      - input: ref('stg_source_dsar__suppressed_identifiers')
+        rows: []
+      - input: ref('hubspot_contact_property_columns')
+        rows: []
+    expect:
+      format: sql
+      rows: |
+        select 'c1' as contact_id, array('newer') as company_ids
+
+  - name: contact_company_snapshot_keeps_an_explicit_empty_snapshot
+    model: int__hubspot_contact_company_snapshot
+    given:
+      - input: source('lakeflow_source', 'contacts')
+        rows:
+          - {hs_object_id: "c1", hs_merged_object_ids: null}
+      - input: source('hubspot_companion', 'companion_contact_company_associations')
+        rows:
+          - {contact_id: "c1", company_ids_json: '[]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
+      - input: source('hubspot_companion', 'companion_contact_company_associations_runs')
+        rows:
+          - {run_id: "r2", completed_at: "2026-12-02 00:00:00"}
+      - input: ref('stg_source_dsar__suppressed_identifiers')
+        rows: []
+      - input: ref('hubspot_contact_property_columns')
+        rows: []
+    expect:
+      format: sql
+      rows: |
+        select 'c1' as contact_id, cast(array() as array<string>) as company_ids
+
+  - name: contact_company_snapshot_skips_a_contact_not_in_the_lakeflow_relation
+    model: int__hubspot_contact_company_snapshot
+    given:
+      - input: source('lakeflow_source', 'contacts')
+        rows:
+          - {hs_object_id: "live", hs_merged_object_ids: null}
+      - input: source('hubspot_companion', 'companion_contact_company_associations')
+        rows:
+          - {contact_id: "live", company_ids_json: '["c1"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
+          - {contact_id: "gone", company_ids_json: '["c2"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
+      - input: source('hubspot_companion', 'companion_contact_company_associations_runs')
+        rows:
+          - {run_id: "r2", completed_at: "2026-12-02 00:00:00"}
+      - input: ref('stg_source_dsar__suppressed_identifiers')
+        rows: []
+      - input: ref('hubspot_contact_property_columns')
+        rows: []
+    expect:
+      format: sql
+      rows: |
+        select 'live' as contact_id, array('c1') as company_ids

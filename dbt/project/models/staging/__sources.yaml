@@ -2185,6 +2185,17 @@ sources:
             description: The Airflow attempt id the marker completes.
           - name: completed_at
             description: When the marker was written, and what orders two complete reads.
+          - name: contacts_read
+            description: How many live contacts the attempt read.
+          - name: rows_landed
+            description: >
+              How many contacts the attempt landed, its changed set after the
+              first run rather than its read set.
+          - name: contacts_with_links
+            description: >
+              How many of the contacts read had at least one company link. The
+              guard compares its share, not its count, since merges lower both
+              sides at once.
 
       - name: companion_feedback_submissions
         description: >
