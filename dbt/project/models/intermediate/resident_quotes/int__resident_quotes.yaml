@@ -1,0 +1,98 @@
+version: 2
+
+models:
+  - name: int__resident_quotes_pro_win_campaigns
+    description: >
+      Latest version of every Pro, non-demo Win campaign whose owner is not
+      internal, with its L2 district. These are the campaigns whose districts
+      need resident quotes for the onboarding map. district_id is null when the
+      campaign's office has no matched district.
+    columns:
+      - name: campaign_id
+        data_tests:
+          - not_null
+          - unique
+      - name: user_id
+        data_tests:
+          - not_null
+      - name: district_id
+        description: The user's district override when set, else the matched district.
+
+  - name: int__resident_quotes_points
+    description: >
+      Published map points for resident quotes in Pro Win districts. Each is the
+      mean of the 5 nearest distinct in-district homes at least 20 m from its
+      origin, so it is never a real home. Origins are the speaker's home for a
+      real quote and 9 seeded in-district homes per district for synthetic ones.
+      A point is verified when the nearest registered home of any district to it
+      is in the district; only verified points carry coordinates. This is a voter
+      point test, not a polygon test.
+    columns:
+      - name: point_id
+        description: The gloss id for a real point, district id and seed rank for a synthetic one.
+        data_tests:
+          - not_null
+          - unique
+      - name: point_kind
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["real", "synthetic"]
+      - name: location_status
+        description: >
+          outside_district when a real speaker's own home is not in the district,
+          no_neighbors when no in-district homes are nearby, unverified when the
+          fuzzed point's nearest home belongs to another district.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["verified_in_district", "outside_district", "no_neighbors", "unverified"]
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "(lat is not null) = (location_status = 'verified_in_district')"
+
+  - name: int__resident_quotes_quotes
+    description: >
+      Every included real quote and every synthetic quote for a Pro Win district,
+      with its map point and whether it may go on the map.
+    columns:
+      - name: quote_id
+        data_tests:
+          - not_null
+          - unique
+      - name: district_id
+        data_tests:
+          - not_null
+      - name: is_map_eligible
+        description: >
+          Real: not a bare 311 category, not tier 4 (an applicant asking for their
+          own project), and a verified pin. Synthetic: a verified pin.
+        data_tests:
+          - not_null
+
+  - name: int__resident_quotes_district_coverage
+    description: >
+      One row per Pro Win district: quote counts, the raw material for more, and
+      the next out-of-band step. A district that a newly Pro campaign brings in
+      shows up here on the next build with next_step gloss_real_examples (public
+      comment or 311 data exists but is not glossed) or generate_synthetic.
+    columns:
+      - name: district_id
+        data_tests:
+          - not_null
+          - unique
+      - name: next_step
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["complete", "gloss_real_examples", "generate_synthetic", "no_voter_homes"]
+      - name: n_map_pins
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+                max_value: 6

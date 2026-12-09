@@ -33,6 +33,10 @@ with
             or arrays_overlap(
                 from_json(roles, 'array<string>'), array('admin', 'sales')
             )
+        -- Staff test accounts on personal addresses with no internal role.
+        union
+        select gp_api_user_id
+        from {{ ref("internal_gp_api_user_additions") }}
     )
 
 select distinct ids.gp_person_id

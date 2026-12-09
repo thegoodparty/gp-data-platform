@@ -1,0 +1,85 @@
+version: 2
+
+# Outputs of the out-of-band steps behind the resident quotes map: LLM-tagged
+# public comment from LocalView, 311 requests pulled from city portals, the
+# 12-word glosses of both, and the synthetic quotes. dbt cannot produce these
+# (they need an LLM or a web fetch), so they land as tables and dbt does the
+# rest. They live in a personal schema for now because no ingest schema takes
+# manual uploads; the var lets them move without touching a model.
+sources:
+  - name: resident_quotes
+    schema: "{{ var('resident_quotes_landing_schema', 'private_samuel') }}"
+    description: >
+      Resident quote inputs for the Win-to-Serve onboarding map. Individual-level:
+      speaker LALVOTERIDs, exact speaker points and verbatim comments. Read only
+      through the ephemeral staging models in this folder, so none of it is
+      copied into a schema dbt builds.
+    config:
+      freshness: null
+    tables:
+      - name: pcn_comment_topics
+        description: >
+          One row per public comment at a LocalView meeting, with the LLM's topic
+          tags and the speaker's L2 match. A speaker can comment many times.
+      - name: pcn_speaker_districts
+        description: >
+          Every L2 district a matched public comment speaker lives in, one row per
+          speaker and district.
+      - name: pro_users_examples_311_v2
+        description: >
+          311 requests pulled from city open data portals, one row per request,
+          already assigned to a district. Most rows carry only a request category.
+      - name: pro_users_example_glosses
+        description: >
+          LLM gloss of each real resident example: a first-person quote of 12 words
+          or fewer, an include decision and a quality tier. One row per district
+          and unique example text.
+        columns:
+          - name: gloss_id
+            data_tests:
+              - not_null
+              - unique
+      - name: pro_gloss_points_exact
+        description: >
+          Exact location of the speaker behind each real gloss (their L2 home).
+          Restricted: never publish, only fuzz.
+        columns:
+          - name: gloss_id
+            data_tests:
+              - not_null
+              - unique
+      - name: pro_synthetic_glosses
+        description: >
+          LLM-written synthetic quotes for districts with too few usable real ones,
+          checked by a second model and a reviewer. Must be labeled synthetic
+          wherever they are shown.
+        columns:
+          - name: synth_id
+            data_tests:
+              - not_null
+              - unique
+
+models:
+  - name: stg_resident_quotes__public_comments
+    description: Public comments by matched speakers, one row per comment.
+    columns:
+      - name: comment_id
+        data_tests:
+          - not_null
+      - name: lalvoterid
+        description: The speaker's L2 voter id.
+
+  - name: stg_resident_quotes__public_comment_speaker_districts
+    description: Districts each matched public comment speaker lives in.
+
+  - name: stg_resident_quotes__311_requests
+    description: 311 requests assigned to a district.
+
+  - name: stg_resident_quotes__real_glosses
+    description: Glossed real resident examples, one row per district and example.
+
+  - name: stg_resident_quotes__real_gloss_points
+    description: Exact speaker point for each real gloss. Restricted.
+
+  - name: stg_resident_quotes__synthetic_quotes
+    description: Synthetic quotes, one row per district and slot.
