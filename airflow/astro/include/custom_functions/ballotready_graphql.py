@@ -1713,14 +1713,29 @@ def race_list_filters(
 # Four entities share candidacy_worklist_sql: their selections are all inline
 # fragments on Candidacy, keyed off the same candidacy id set from the same feed.
 _SPECS: tuple[EntitySpec, ...] = (
-    # The candidacy-keyed four read the landed race rosters, so they run after extract_race.
+    # The candidacy-keyed four read the landed race rosters, so they run after extract_race. The
+    # stale refetch reads candidacy's table for the election too, so the other three also list it.
     EntitySpec(
         "candidacy", "Candidacy", CANDIDACY_SELECTION, 100, candidacy_worklist_sql, reads_tables=("race",)
     ),
-    EntitySpec("party", "Candidacy", PARTY_SELECTION, 100, candidacy_worklist_sql, reads_tables=("race",)),
-    EntitySpec("stance", "Candidacy", STANCE_SELECTION, 100, candidacy_worklist_sql, reads_tables=("race",)),
     EntitySpec(
-        "endorsement", "Candidacy", ENDORSEMENT_SELECTION, 100, candidacy_worklist_sql, reads_tables=("race",)
+        "party", "Candidacy", PARTY_SELECTION, 100, candidacy_worklist_sql, reads_tables=("race", "candidacy")
+    ),
+    EntitySpec(
+        "stance",
+        "Candidacy",
+        STANCE_SELECTION,
+        100,
+        candidacy_worklist_sql,
+        reads_tables=("race", "candidacy"),
+    ),
+    EntitySpec(
+        "endorsement",
+        "Candidacy",
+        ENDORSEMENT_SELECTION,
+        100,
+        candidacy_worklist_sql,
+        reads_tables=("race", "candidacy"),
     ),
     EntitySpec(
         "geofence",

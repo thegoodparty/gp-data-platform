@@ -1298,9 +1298,9 @@ def test_registry_covers_exactly_the_expected_entities():
 # defaulting to ().
 EXPECTED_READS_TABLES: dict[str, tuple[str, ...]] = {
     "candidacy": ("race",),
-    "party": ("race",),
-    "stance": ("race",),
-    "endorsement": ("race",),
+    "party": ("race", "candidacy"),
+    "stance": ("race", "candidacy"),
+    "endorsement": ("race", "candidacy"),
     "geofence": ("position_geofence",),
     "filing_period": (),
     "normalized_position": (),
@@ -2820,3 +2820,22 @@ def test_the_fetch_by_id_path_asks_fetch_nodes_to_tolerate_null_propagation(monk
     extract_entity(ENTITY_SPECS["office_holder"], FakeConnection([]), _config())
 
     assert seen.get("allow_null_propagation") is True
+
+
+@pytest.mark.parametrize("entity", ["party", "stance", "endorsement"])
+def test_a_candidacy_keyed_entity_creates_every_table_its_worklist_reads(monkeypatch, entity):
+    """The stale refetch reads candidacy's landing table; on a fresh schema or an entities-filtered
+    run that skips candidacy, it would raise TABLE_OR_VIEW_NOT_FOUND unless created here."""
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql.read_worklist", lambda *a, **k: ([], [])
+    )
+    connection = _SchemaAwareConnection()
+
+    extract_entity(ENTITY_SPECS[entity], connection, _config())
+
+    assert {_ALL_LANDING_TABLES[name] for name in (entity, "race", "candidacy")} <= connection.known_tables
+    sql = candidacy_worklist_sql(
+        "cat", "src", source_schema="src", own_landing_table=_ALL_LANDING_TABLES[entity]
+    )
+    for table in ("race", "candidacy"):
+        assert _ALL_LANDING_TABLES[table] in sql
