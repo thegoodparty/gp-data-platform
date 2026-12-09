@@ -250,6 +250,14 @@ What ships instead:
 - Prod election DB ingress (omni) waits until this is applied and re-reviewed.
   Dev ingress goes first, so the dev rehearsal can run on it.
 
+- The image is content-addressed. Its tag is the sha256 of
+  `airflow/astro/include/` (`include/vpc_jobs/image_tag.py`), which holds
+  the Dockerfile and requirements. CI pushes each new digest on merge to
+  main, and the DAG computes the same digest from the code Astro runs. The
+  `vpc_ecs_image_tag` Variable is gone. A hand-set pin could be left behind
+  by any merge that touched a shared helper, failing the prod sync until
+  someone bumped it. Each step also verifies the digest inside the container.
+
 The sections above are the original design, kept as the record of the
 decision. Where they describe network settings in `vpc_ecs_config` or the
 `register_task_definition` task, this section supersedes them.

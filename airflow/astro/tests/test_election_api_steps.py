@@ -167,7 +167,6 @@ def test_logs_and_the_result_share_one_stream():
     last line is decided by write order alone."""
     import subprocess
     import sys
-    from pathlib import Path
 
     probe = (
         "import logging, sys\n"
@@ -187,17 +186,10 @@ def test_logs_and_the_result_share_one_stream():
     assert result.stdout.strip().splitlines()[-1] == "1234"
 
 
-def test_fingerprint_is_stable_and_tracks_the_sync_code(tmp_path, monkeypatch):
-    first = steps.code_fingerprint()
-    assert first == steps.code_fingerprint()
-    assert len(first) == 64
-    # Any change to a file the steps run changes it.
-    src = Path(steps.__file__).parent
-    for name in steps.FINGERPRINTED_FILES:
-        copy = tmp_path / name
-        copy.write_bytes((src / name).read_bytes() + b"\n# changed\n")
-    monkeypatch.setattr(steps, "_FINGERPRINT_DIR", tmp_path)
-    assert steps.code_fingerprint() != first
+def test_fingerprint_is_the_image_digest():
+    from include.vpc_jobs.image_tag import image_tag
+
+    assert steps.code_fingerprint() == image_tag()
 
 
 def test_a_step_refuses_to_run_code_the_dag_did_not_gate(pg, monkeypatch):
@@ -206,7 +198,7 @@ def test_a_step_refuses_to_run_code_the_dag_did_not_gate(pg, monkeypatch):
     monkeypatch.setenv(steps.FINGERPRINT_ENV, "0" * 64)
     with pytest.raises(SystemExit) as exc:
         steps.main(["swap"])
-    assert "vpc_ecs_image_tag" in str(exc.value.code)
+    assert "not be pushed yet" in str(exc.value.code)
     assert pg.opened == []
 
 

@@ -1,26 +1,29 @@
 name: vpc-jobs container
 
 # Builds the image VpcEcsTaskOperator runs inside our AWS VPC
-# (airflow/vpc-jobs/Dockerfile, the steps in airflow/astro/include). Pull
-# requests build and smoke-test it; main also pushes it to ECR, tagged with the
-# commit sha the DAG's vpc_ecs_image_tag Variable pins. No `latest`: the
-# repository's tags are immutable and the DAG refuses anything but a sha.
+# (airflow/astro/include/vpc_jobs/Dockerfile, with the steps in
+# airflow/astro/include). The tag is the digest of that include/ tree
+# (include/vpc_jobs/image_tag.py), the same value the DAG computes from the
+# code Astro runs, so the image a step gets is always the one built from the
+# DAG's own code and no Variable has to be bumped. Pull requests build and
+# smoke-test it; main also pushes it to ECR unless that digest is already
+# there. The repository's tags are immutable, so a digest is always one image.
 on:
   push:
     branches: [main]
     paths:
-      - 'airflow/vpc-jobs/**'
       - 'airflow/astro/include/**'
       - '.github/workflows/vpc-jobs-container.yml'
   pull_request:
     paths:
-      - 'airflow/vpc-jobs/**'
       - 'airflow/astro/include/**'
       - '.github/workflows/vpc-jobs-container.yml'
 
+# Not cancelled on main: every merge's digest must reach ECR, or the DAG Astro
+# deployed for it has no image to run.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -38,26 +41,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: docker/setup-buildx-action@v3
-
-      - name: Build
-        uses: docker/build-push-action@v6
-        with:
-          context: airflow
-          file: airflow/vpc-jobs/Dockerfile
-          platforms: linux/amd64
-          load: true
-          tags: ${{ env.IMAGE }}:${{ github.sha }}
-          build-args: |
-            GIT_SHA=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-
-      # Imports every module a step needs, without the Astro runtime: a
-      # dependency missing from vpc-jobs/requirements.txt fails here, not at
-      # 22:00 in a Fargate task.
-      - name: Smoke test
-        run: docker run --rm "${IMAGE}:${GITHUB_SHA}" --help
+      - name: Compute the image tag
+        id: tag
+        run: echo "tag=$(python3 -I airflow/astro/include/vpc_jobs/image_tag.py)" >> "$GITHUB_OUTPUT"
 
       # Trusted only for this workflow file on main, with push on the one
       # repository (ops: github-actions-data-platform-ecr-push).
@@ -73,15 +59,68 @@ jobs:
         id: ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Push
+      # A merge that leaves include/ unchanged byte for byte already has its
+      # image; immutable tags would refuse a second push anyway.
+      - name: Check whether this digest is already pushed
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        id: exists
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          if aws ecr describe-images --repository-name "$IMAGE" --image-ids "imageTag=$TAG" >/dev/null 2>&1; then
+            echo "pushed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.exists.outputs.pushed != 'true'
+
+      - name: Build
+        if: steps.exists.outputs.pushed != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: airflow/astro
+          file: airflow/astro/include/vpc_jobs/Dockerfile
+          platforms: linux/amd64
+          load: true
+          tags: ${{ env.IMAGE }}:${{ steps.tag.outputs.tag }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Imports every module a step needs, without the Astro runtime, and
+      # checks the image computes the digest it is tagged with.
+      - name: Smoke test
+        if: steps.exists.outputs.pushed != 'true'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          docker run --rm "${IMAGE}:${TAG}" --help
+          got=$(docker run --rm --entrypoint python "${IMAGE}:${TAG}" -I /app/include/vpc_jobs/image_tag.py)
+          if [ "$got" != "$TAG" ]; then
+            echo "::error::image computes digest $got but is tagged $TAG"
+            exit 1
+          fi
+
+      - name: Push
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.exists.outputs.pushed != 'true'
         env:
           REGISTRY: ${{ steps.ecr.outputs.registry }}
+          TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          docker tag "${IMAGE}:${GITHUB_SHA}" "${REGISTRY}/${IMAGE}:${GITHUB_SHA}"
-          docker push "${REGISTRY}/${IMAGE}:${GITHUB_SHA}"
+          docker tag "${IMAGE}:${TAG}" "${REGISTRY}/${IMAGE}:${TAG}"
+          docker push "${REGISTRY}/${IMAGE}:${TAG}"
+
+      - name: Summary
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          PUSHED: ${{ steps.exists.outputs.pushed }}
+        run: |
           {
             echo "### Image"
             echo
-            echo "Set \`vpc_ecs_image_tag\` to \`${GITHUB_SHA}\` to run it."
+            echo "\`${IMAGE}:${TAG}\`"
+            if [ "$PUSHED" = "true" ]; then echo; echo "Already in ECR; nothing built."; fi
           } >> "$GITHUB_STEP_SUMMARY"

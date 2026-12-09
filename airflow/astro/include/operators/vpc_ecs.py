@@ -13,11 +13,12 @@ network placement and Terraform-managed base revision, and pins the image.
 call to that function. Reattaching, deferring, stopping on failure and
 returning the last log line are the provider's, unchanged.
 
-A DAG passes a command and the image tag. The rest comes from Astro:
+A DAG passes a command. The image is the one CI built from this same
+`include/` tree: its tag is that tree's digest (`include/vpc_jobs/image_tag.py`),
+so there is no image Variable to keep in step. The rest comes from Astro:
 
 - the `aws_vpc_ecs` connection, which assumes the launcher role in our account
 - the `vpc_ecs_config` Variable: cluster, launcher function, log group, region
-- the `vpc_ecs_image_tag` Variable: the image commit to run
 
 See `docs/vpc_ecs_task_operator.md`.
 """
@@ -30,18 +31,17 @@ from typing import Any
 from airflow.providers.amazon.aws.hooks.lambda_function import LambdaHook
 from airflow.providers.amazon.aws.operators.ecs import EcsRunTaskOperator
 from airflow.sdk import Variable
+from include.vpc_jobs.image_tag import image_tag as include_digest
 
 AWS_CONN_ID = "aws_vpc_ecs"
 CONFIG_VARIABLE = "vpc_ecs_config"
-IMAGE_TAG_VARIABLE = "vpc_ecs_image_tag"
-IMAGE_TAG_TEMPLATE = f"{{{{ var.value.{IMAGE_TAG_VARIABLE} }}}}"
 
 # The one container in every data-platform-jobs task definition. Its awslogs
 # stream prefix is also `job`, so streams are named job/job/<task id>.
 CONTAINER_NAME = "job"
 STREAM_PREFIX = f"{CONTAINER_NAME}/{CONTAINER_NAME}"
 
-_SHA = re.compile(r"[0-9a-f]{40}")
+_DIGEST = re.compile(r"[0-9a-f]{64}")
 
 
 @dataclass(frozen=True)
@@ -81,11 +81,13 @@ class VpcEcsTaskOperator(EcsRunTaskOperator):
         self,
         *,
         command: list[str],
-        image_tag: str = IMAGE_TAG_TEMPLATE,
+        image_tag: str | None = None,
         environment: dict[str, str] | None = None,
         **kwargs: Any,
     ) -> None:
-        self.image_tag = image_tag
+        # Computed at parse time from the include/ Astro deployed, which is
+        # the code this DAG is; CI pushed the image under the same digest.
+        self.image_tag = image_tag if image_tag is not None else include_digest()
         self.command = command
         self.environment = environment or {}
         kwargs.setdefault("aws_conn_id", AWS_CONN_ID)
@@ -136,11 +138,8 @@ class VpcEcsTaskOperator(EcsRunTaskOperator):
 
     def _start_task(self) -> None:
         """Replaces the provider's RunTask call: the launcher starts the task."""
-        if not isinstance(self.image_tag, str) or not _SHA.fullmatch(self.image_tag):
-            raise ValueError(
-                f"{IMAGE_TAG_VARIABLE} must be a 40-hex commit sha (the image tag CI pushes), "
-                f"got {self.image_tag!r}"
-            )
+        if not isinstance(self.image_tag, str) or not _DIGEST.fullmatch(self.image_tag):
+            raise ValueError(f"image tag must be a 64-hex include/ digest, got {self.image_tag!r}")
         result = self._invoke_launcher(
             {
                 "image_tag": self.image_tag,

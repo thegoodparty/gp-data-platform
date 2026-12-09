@@ -85,10 +85,13 @@ def test_rehearsal_skips_swap_and_drop(value, expected):
         assert _task("cutover_enabled").python_callable() is expected
 
 
-def test_every_step_runs_the_pinned_image():
+def test_every_step_runs_the_image_built_from_this_code():
+    from include.vpc_jobs.image_tag import image_tag
+
     for t in _DAG.tasks:
         if isinstance(t, VpcEcsTaskOperator):
-            assert t.image_tag == "{{ var.value.vpc_ecs_image_tag }}", t.task_id
+            assert t.image_tag == image_tag(), t.task_id
+            assert t.environment["ELECTION_API_CODE_FINGERPRINT"] == t.image_tag, t.task_id
 
 
 def test_no_task_uses_the_old_load_queue():

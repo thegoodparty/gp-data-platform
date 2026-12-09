@@ -14,7 +14,7 @@ CONFIG = {
     "log_group": "/ecs/data-platform-jobs-dev",
     "region": "us-west-2",
 }
-SHA = "0123456789abcdef0123456789abcdef01234567"
+SHA = "0123456789abcdef" * 4
 
 
 @pytest.fixture
@@ -163,7 +163,9 @@ def test_a_launcher_error_fails_the_step(config, monkeypatch):
         _started(_operator())
 
 
-@pytest.mark.parametrize("tag", ["", "latest", SHA[:-1], SHA.upper(), None])
+@pytest.mark.parametrize(
+    "tag", ["", "latest", SHA[:-1], SHA.upper(), "0123456789abcdef0123456789abcdef01234567"]
+)
 def test_a_malformed_image_tag_fails_before_launch(launcher, tag):
     with pytest.raises(ValueError, match="image tag"):
         _started(_operator(image_tag=tag))
@@ -172,6 +174,13 @@ def test_a_malformed_image_tag_fails_before_launch(launcher, tag):
 
 def test_image_tag_is_templated():
     assert "image_tag" in VpcEcsTaskOperator.template_fields
+
+
+def test_default_image_is_the_digest_of_the_include_tree():
+    from include.vpc_jobs.image_tag import image_tag
+
+    op = VpcEcsTaskOperator(task_id="step", command=["swap"])
+    assert op.image_tag == image_tag()
 
 
 def test_the_launcher_gets_the_rendered_command_and_environment(launcher):

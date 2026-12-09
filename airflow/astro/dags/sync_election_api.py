@@ -10,10 +10,11 @@ Every step runs as its own Fargate task inside our AWS VPC, through
 database is private and Astro's workers are outside the VPC. Each task runs the
 matching command of `include/custom_functions/election_api_steps.py`; a step's
 row count is the last line of its log, so it reaches the next step as XCom.
-Every step starts through its environment's launcher function, which pins the
-image from `vpc_ecs_image_tag` and chooses the network. Each step also checks that the image's copy of the sync code is this DAG's,
-and refuses to run otherwise: after a merge that changes it, bump
-`vpc_ecs_image_tag` to that merge's sha before the next run.
+Every step starts through its environment's launcher function, which chooses
+the network. The image is the one CI built from this same `include/` tree,
+tagged with its digest, so nothing has to be bumped after a merge. Each step
+also checks that its image holds exactly this DAG's code, and refuses to run
+otherwise; just after a merge that happens until CI has pushed the new image.
 
 1. **build_staging** — drop & recreate `staging."<Table>_new"` LIKE the live
    target (no indexes — fast bulk-insert).
@@ -91,9 +92,8 @@ This is the only copy of these two marts the app reads; the people-api
 cluster that used to carry them is retired.
 
 ### Astro setup (Environment Manager):
-- `aws_vpc_ecs` (Amazon Web Services) and the Variables `vpc_ecs_config` and
-  `vpc_ecs_image_tag`: what the operator needs to launch the steps. See
-  `docs/vpc_ecs_task_operator.md`.
+- `aws_vpc_ecs` (Amazon Web Services) and the Variable `vpc_ecs_config`: what
+  the operator needs to launch the steps. See `docs/vpc_ecs_task_operator.md`.
 - `databricks_catalog` — Databricks catalog name (e.g., `goodparty_data_catalog`).
 - `election_api_swap_enabled` — cutover switch for the set-wise swap.
   Anything but "true" is rehearsal mode (no table is swapped).

@@ -19,12 +19,10 @@ is printed only after every connection has closed, the last thing that logs.
 """
 
 import argparse
-import hashlib
 import logging
 import os
 import sys
 from collections.abc import Callable
-from pathlib import Path
 
 from airflow.sdk import Variable
 from include.custom_functions.election_api_tables import TABLES, TABLES_BY_GROUP, MartSync
@@ -38,34 +36,21 @@ from include.custom_functions.election_api_utils import (
     swap_staging_into_target,
 )
 from include.custom_functions.postgres_utils import get_postgres_via_ssh
+from include.vpc_jobs.image_tag import image_tag
 
 PG_CONN_ID = "election_api_db"
 
-# The DAG (deployed to Astro) and these steps (baked into the pinned image)
-# ship separately, and both read the table set. The DAG passes its fingerprint
-# of the code below to every step, which refuses to run a different copy: a
-# step whose gates, indexes or table list are not the ones the DAG shows must
-# not touch the database.
+# The DAG (deployed to Astro) and these steps (baked into the image) ship
+# separately. The DAG asks for the image whose tag is the digest of its own
+# `include/`, and passes that digest here too; a step refuses to run if its
+# image holds anything else, so it never touches the database with gates or
+# a table list the DAG doesn't show.
 FINGERPRINT_ENV = "ELECTION_API_CODE_FINGERPRINT"
-FINGERPRINTED_FILES = (
-    "election_api_steps.py",
-    "election_api_tables.py",
-    "election_api_utils.py",
-    "postgres_utils.py",
-    "databricks_utils.py",
-)
-_FINGERPRINT_DIR = Path(__file__).resolve().parent
 
 
 def code_fingerprint() -> str:
-    """sha256 over the files a step runs, in a fixed order."""
-    digest = hashlib.sha256()
-    for name in FINGERPRINTED_FILES:
-        digest.update(name.encode())
-        digest.update(b"\0")
-        digest.update((_FINGERPRINT_DIR / name).read_bytes())
-        digest.update(b"\0")
-    return digest.hexdigest()
+    """The digest of the `include/` this code was loaded from."""
+    return image_tag()
 
 
 def _check_fingerprint() -> None:
@@ -74,8 +59,8 @@ def _check_fingerprint() -> None:
     if expected != actual:
         raise SystemExit(
             f"This image's election sync code ({actual[:12]}) is not the DAG's "
-            f"({expected[:12] or 'unset'}). Set vpc_ecs_image_tag to the image built "
-            "from the commit Astro is running."
+            f"({expected[:12] or 'unset'}). The image and the DAG were built from different "
+            "include/ trees; the image for the DAG's code may not be pushed yet."
         )
 
 

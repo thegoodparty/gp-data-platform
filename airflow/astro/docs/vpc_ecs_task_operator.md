@@ -47,9 +47,8 @@ VpcEcsTaskOperator(
 
 `command` is the container's command, passed to its entry point.
 `environment` adds environment variables for this run (not `AIRFLOW_CONN_*`,
-which the launcher refuses). `image_tag` defaults to
-`{{ var.value.vpc_ecs_image_tag }}` and must be a full 40-hex commit sha. All
-three are templated.
+which the launcher refuses). Both are templated. There is no image setting:
+see "Which image runs".
 
 Everything else is fixed:
 
@@ -72,24 +71,35 @@ step that consumes a number should parse it strictly (`argparse` `type=int`),
 so a missing upstream value (`None`) fails the step rather than turning into a
 zero.
 
-### Keeping the DAG and the image in step
+### Which image runs
 
-The DAG runs from Astro's deploy of `main`, and the steps run from the image
-`vpc_ecs_image_tag` pins. Both read the same `include/` code, but they ship
-separately. The election sync passes a fingerprint of its sync code
-(`ELECTION_API_CODE_FINGERPRINT`) to every step, and a step whose image holds
-different code exits before it touches the database:
+The image's tag is the sha256 digest of `airflow/astro/include/`, computed by
+`include/vpc_jobs/image_tag.py` (stdlib only). The Dockerfile and
+requirements live in `include/vpc_jobs/` so they are part of that tree.
 
-    This image's election sync code (...) is not the DAG's (...). Set
-    vpc_ecs_image_tag to the image built from the commit Astro is running.
+- CI (`vpc-jobs container`) computes the digest on every merge to `main` that
+  touches `include/`, and builds and pushes the image under it unless ECR
+  already has it.
+- The DAG computes the same digest from the `include/` Astro deployed, and the
+  operator asks the launcher for that tag.
 
-So after a merge that changes the sync code, bump `vpc_ecs_image_tag` to that
-merge's sha (from the `vpc-jobs container` run summary) before the next run.
-A run against a stale pin fails at its first step, and a table is never synced
-with gates the DAG doesn't show.
+So a step always runs the image built from the DAG's own code, and nobody
+bumps anything after a merge. A merge that changes any file under `include/`,
+for any DAG, produces a new digest and a new image.
 
-Feature branches get no image, so an Astro-dev rehearsal of a branch that
-changes `include/` needs that branch merged first, or an image built by hand.
+Each election sync step also gets the digest as `ELECTION_API_CODE_FINGERPRINT`
+and recomputes it inside the container. A mismatch exits before the database is
+touched.
+
+**Just after a merge**, Astro can deploy before CI has pushed. A step started
+in that window fails at task start (`CannotPullContainerError`) and its retry
+usually finds the image. If CI failed, every in-VPC step fails until the build
+is fixed or the merge reverted. That is loud, and it never runs code other
+than the DAG's.
+
+**Feature branches** get no image, so an Astro-dev rehearsal of a branch that
+changes `include/` needs the branch merged first, or an image built and pushed
+by hand under the digest the branch computes.
 
 ## Credentials
 
@@ -137,9 +147,6 @@ In the Environment Manager:
 
   No network settings: the launcher holds those, and Airflow cannot pass them.
 
-- **Variable `vpc_ecs_image_tag`**: the commit sha of the image to run. It is
-  printed in the summary of the `vpc-jobs container` workflow run that pushed
-  it.
 
 ## Reading a step's logs
 
@@ -155,7 +162,7 @@ task id is the end of the `ecs_task_arn` XCom.
 | Cluster, task security group, election DB ingress | omni, `packages/gp-api/deploy/components/data-platform-jobs.ts` |
 | Launcher function, task definition family, ECR repository, log group, secrets, Astro and execution roles | gp-terraform-dataplatform, `vpc_ecs_jobs.tf`, `lambdas/vpc_ecs_launcher/` |
 | The role CI pushes the image with | ops, `deploy/components/ci-roles.ts` |
-| Image | `airflow/vpc-jobs/`, built by `.github/workflows/vpc-jobs-container.yml` |
+| Image | `airflow/astro/include/vpc_jobs/`, built by `.github/workflows/vpc-jobs-container.yml` |
 
 Today the image runs only the election sync's steps
 (`include/custom_functions/election_api_steps.py`). A second job can share the
