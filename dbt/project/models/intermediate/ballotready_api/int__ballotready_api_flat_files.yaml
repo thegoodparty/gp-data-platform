@@ -1,0 +1,86 @@
+version: 2
+
+models:
+  - name: int__ballotready_api_candidacies
+    description: >
+      The BallotReady S3 candidacies file rebuilt from the GraphQL API, column for column, so
+      stg_airbyte_source__ballotready_s3_candidacies_v3 can read it now that the file has stopped.
+      One row per candidacy (stage) that has a landed person, race, position and election.
+      parties and urls keep the file's Ruby-hash text. election_result maps the API's WON to
+      PRIMARY_WIN or GENERAL_WIN by the race's stage, as the file did. geofence_is_not_exact,
+      sub_area_name_secondary and sub_area_value_secondary are null: the API has no equivalent.
+      _airbyte_extracted_at is the newest landing of the candidacy.
+
+      Grain: one row per br_candidacy_id.
+    config:
+      meta:
+        contains_pii: true
+    columns:
+      - name: br_candidacy_id
+        data_tests: [not_null, unique]
+      - name: br_id
+        data_tests: [not_null, unique]
+      - name: br_race_id
+        data_tests: [not_null]
+      - name: br_candidate_id
+        data_tests: [not_null]
+      - name: candidacy_created_at
+        data_tests: [not_null]
+      - name: candidacy_updated_at
+        data_tests: [not_null]
+      - name: _airbyte_extracted_at
+        data_tests: [not_null]
+      - name: election_result
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [GENERAL_WIN, PRIMARY_WIN, LOSS, RUNOFF]
+      - name: first_seen_at
+        description: >
+          When GoodParty first had this candidacy: the earliest S3 file that carried it, or the
+          first landing from the API for one the file never did. A filter on it answers what the
+          file-date filter used to.
+        data_tests: [not_null]
+
+  - name: int__ballotready_api_office_holders
+    description: >
+      The BallotReady S3 office-holder file rebuilt from the GraphQL API, column for column, so
+      stg_airbyte_source__ballotready_s3_office_holders_v3 can read it. Reads the latest complete
+      weekly listing, so a term BallotReady removes drops out. br_candidacy_id is rebuilt as the
+      person's latest won candidacy for the position on or before the term start, since an API
+      term carries none. sub_area_name_secondary and sub_area_value_secondary are null.
+
+      Grain: one row per br_office_holder_id (a term).
+    config:
+      meta:
+        contains_pii: true
+    columns:
+      - name: br_office_holder_id
+        data_tests: [not_null, unique]
+      - name: br_id
+        data_tests: [not_null, unique]
+      - name: br_position_id
+        data_tests: [not_null]
+      - name: office_holder_created_at
+        data_tests: [not_null]
+      - name: office_holder_updated_at
+        data_tests: [not_null]
+      - name: first_seen_at
+        data_tests: [not_null]
+
+  - name: int__ballotready_api_recruitment
+    description: >
+      The BallotReady S3 recruitment file rebuilt from the GraphQL API: one row per published race
+      with an election from 2024 on, as the file carried, with its position, election, filing
+      periods and the election frequency in force on election day. Every column is a string, as the file landed it, so
+      stg_airbyte_source__ballotready_s3_recruitment_v1 can read it. has_blanket_primary and the
+      secondary sub-area columns are null: the API has no equivalent.
+
+      Grain: one row per br_race_id.
+    columns:
+      - name: br_race_id
+        data_tests: [not_null, unique]
+      - name: br_position_id
+        data_tests: [not_null]
+      - name: first_seen_at
+        data_tests: [not_null]

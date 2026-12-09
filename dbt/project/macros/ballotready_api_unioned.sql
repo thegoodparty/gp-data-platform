@@ -2,7 +2,7 @@
     The frozen Airbyte airbyte_source.ballotready_api_* rows unioned with the extract_ballotready
     landings, projected into the Airbyte column shape, newest copy per id. Downstream sees no change.
 -#}
-{% macro ballotready_api_unioned(stream) %}
+{% macro ballotready_api_unioned(stream, frozen_relation=none) %}
     {#- Columns typed other than string in the frozen tables. Everything else is a string. -#}
     {% set typed = {
         "election": {
@@ -89,7 +89,15 @@
             _airbyte_extracted_at,
             _airbyte_meta,
             _airbyte_generation_id
-        from {{ source("airbyte_source", "ballotready_api_" ~ stream) }}
+        {# A caller can widen the frozen side, as position does with its backfill seed. #}
+        from
+            {{
+                (
+                    frozen_relation
+                    if frozen_relation is not none
+                    else source("airbyte_source", "ballotready_api_" ~ stream)
+                )
+            }}
     ),
     {#- Frozen side alone until the DAG has created its landing table; they deploy separately. -#}
     {% set landed_source = source("airflow_source", "ballotready_" ~ stream ~ "_raw") %}
