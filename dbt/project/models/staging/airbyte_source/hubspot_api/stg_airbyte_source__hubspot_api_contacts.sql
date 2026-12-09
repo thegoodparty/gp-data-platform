@@ -1,5 +1,10 @@
 -- depends_on: {{ ref("hubspot_contact_property_columns") }}
--- depends_on: {{ ref("int__hubspot_contact_company_snapshot") }}
+{#- Register the dependency at parse time only. A ref() in a comment is rendered on
+    every compile, which would inject the ephemeral CTE into the dev branch too and
+    send it at landing tables that are absent there. -#}
+{%- if not execute -%}
+    {%- do ref("int__hubspot_contact_company_snapshot") -%}
+{%- endif -%}
 -- Plain projection of the never-delete history layer over a frozen Airbyte feed
 -- plus Lakeflow; the registry loop that types the properties runs there.
 --
