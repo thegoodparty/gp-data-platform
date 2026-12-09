@@ -14,9 +14,6 @@
 #
 # A model registered directly in the target keeps `source` equal to `name`; there
 # is nothing to copy, and the alias moves to the version named here.
-#
-# Adding or removing a model here also needs the list in gp-terraform-dataplatform's
-# model_promotion.tf, which hands the model to transformer.
 
 models:
   # Turnout and openness: registered in place; the version `production` points at.
