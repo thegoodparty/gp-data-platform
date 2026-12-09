@@ -7,8 +7,8 @@ models:
       stg_airbyte_source__ballotready_s3_candidacies_v3 can read it now that the file has stopped.
       One row per candidacy (stage) that has a landed person, race, position and election.
       parties and urls keep the file's Ruby-hash text. election_result maps the API's WON to
-      PRIMARY_WIN or GENERAL_WIN by the race's stage, as the file did. geofence_is_not_exact,
-      sub_area_name_secondary and sub_area_value_secondary are null: the API has no equivalent.
+      PRIMARY_WIN or GENERAL_WIN by the race's stage, as the file did. geofence_is_not_exact is null and
+      sub_area_name_secondary and sub_area_value_secondary are '': the API has no equivalent.
       _airbyte_extracted_at is the newest landing of the candidacy.
 
       Grain: one row per br_candidacy_id.
@@ -48,7 +48,7 @@ models:
       stg_airbyte_source__ballotready_s3_office_holders_v3 can read it. Reads the latest complete
       weekly listing, so a term BallotReady removes drops out. br_candidacy_id is rebuilt as the
       person's latest won candidacy for the position on or before the term start, since an API
-      term carries none. sub_area_name_secondary and sub_area_value_secondary are null.
+      term carries none. sub_area_name_secondary and sub_area_value_secondary are ''.
 
       Grain: one row per br_office_holder_id (a term).
     config:
@@ -74,7 +74,7 @@ models:
       with an election from 2024 on, as the file carried, with its position, election, filing
       periods and the election frequency in force on election day. Every column is a string, as the file landed it, so
       stg_airbyte_source__ballotready_s3_recruitment_v1 can read it. has_blanket_primary and the
-      secondary sub-area columns are null: the API has no equivalent.
+      secondary sub-area columns are '': the API has no equivalent.
 
       Grain: one row per br_race_id.
     columns:

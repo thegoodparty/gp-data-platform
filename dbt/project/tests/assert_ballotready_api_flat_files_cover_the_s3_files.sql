@@ -10,9 +10,22 @@
 -- this is a
 -- coverage floor, not equality.
 with
+    -- Each stream's own latest file: the loader lands them in separate tasks, so they
+    -- can differ.
     latest_file as (
-        select max(_source_filename_date) as file_date
-        from {{ source("ballotready", "candidacies_v3") }}
+        select stream, max(_source_filename_date) as file_date
+        from
+            (
+                select 'candidacies' as stream, _source_filename_date
+                from {{ source("ballotready", "candidacies_v3") }}
+                union all
+                select 'office_holders', _source_filename_date
+                from {{ source("ballotready", "office_holders_v3") }}
+                union all
+                select 'recruitment', _source_filename_date
+                from {{ source("ballotready", "recruitment_v1") }}
+            ) as files
+        group by stream
     ),
 
     coverage as (
@@ -21,7 +34,7 @@ with
             count(*) as in_file,
             count(api.br_candidacy_id) as in_api
         from {{ source("ballotready", "candidacies_v3") }} as file
-        cross join latest_file
+        inner join latest_file on latest_file.stream = 'candidacies'
         left join
             {{ ref("int__ballotready_api_candidacies") }} as api
             on file.candidacy_id = api.br_candidacy_id
@@ -34,7 +47,7 @@ with
 
         select 'office_holders', count(*), count(api.br_office_holder_id)
         from {{ source("ballotready", "office_holders_v3") }} as file
-        cross join latest_file
+        inner join latest_file on latest_file.stream = 'office_holders'
         left join
             {{ ref("int__ballotready_api_office_holders") }} as api
             on try_cast(file.office_holder_id as int) = api.br_office_holder_id
@@ -51,7 +64,7 @@ with
         -- kept copy.
         select 'recruitment', count(*), count(api.br_race_id)
         from {{ source("ballotready", "recruitment_v1") }} as file
-        cross join latest_file
+        inner join latest_file on latest_file.stream = 'recruitment'
         left join
             {{ ref("stg_airbyte_source__ballotready_api_race_with_superseded") }}
             as race
@@ -72,6 +85,8 @@ with
             between current_date() and current_date() + interval 365 days
     )
 
-select rebuilt, in_file, in_api, round(in_api / in_file, 4) as share
+-- A stream whose latest file yields no rows returns a row too, rather than passing
+-- unchecked.
+select rebuilt, in_file, in_api, round(in_api / nullif(in_file, 0), 4) as share
 from coverage
-where in_file > 0 and in_api < in_file * 0.97
+where in_file = 0 or in_api < in_file * 0.97

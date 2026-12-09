@@ -7,3 +7,6 @@
 
 select *
 from {{ ref("int__ballotready_api_candidacies") }}
+-- The suppression the S3 model applied; the register is the DSAR control for these
+-- rows.
+where {{ dsar_br_not_suppressed("br_candidate_id", "br_candidacy_id") }}

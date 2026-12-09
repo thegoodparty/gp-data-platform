@@ -11,9 +11,22 @@
 -- not each edit. File blanks are read as null, as the rebuild writes them where the
 -- file had nulls.
 with
+    -- Each stream's own latest file: the loader lands them in separate tasks, so they
+    -- can differ.
     latest_file as (
-        select max(_source_filename_date) as file_date
-        from {{ source("ballotready", "candidacies_v3") }}
+        select stream, max(_source_filename_date) as file_date
+        from
+            (
+                select 'candidacies' as stream, _source_filename_date
+                from {{ source("ballotready", "candidacies_v3") }}
+                union all
+                select 'office_holders', _source_filename_date
+                from {{ source("ballotready", "office_holders_v3") }}
+                union all
+                select 'recruitment', _source_filename_date
+                from {{ source("ballotready", "recruitment_v1") }}
+            ) as files
+        group by stream
     ),
 
     candidacies as (
@@ -33,7 +46,7 @@ with
                 then file.election_result <=> api.election_result
             end as election_result
         from {{ source("ballotready", "candidacies_v3") }} as file
-        cross join latest_file
+        inner join latest_file on latest_file.stream = 'candidacies'
         inner join
             {{ ref("int__ballotready_api_candidacies") }} as api
             on file.candidacy_id = api.br_candidacy_id
@@ -51,7 +64,7 @@ with
             try_cast(file.end_at as date) <=> api.end_at as end_at,
             lower(file.is_vacant) <=> lower(cast(api.is_vacant as string)) as is_vacant
         from {{ source("ballotready", "office_holders_v3") }} as file
-        cross join latest_file
+        inner join latest_file on latest_file.stream = 'office_holders'
         inner join
             {{ ref("int__ballotready_api_office_holders") }} as api
             on try_cast(file.office_holder_id as int) = api.br_office_holder_id
@@ -67,7 +80,7 @@ with
             <=> nullif(api.number_of_seats, '') as number_of_seats,
             nullif(file.frequency, '') <=> nullif(api.frequency, '') as frequency
         from {{ source("ballotready", "recruitment_v1") }} as file
-        cross join latest_file
+        inner join latest_file on latest_file.stream = 'recruitment'
         inner join
             {{ ref("int__ballotready_api_recruitment") }} as api
             on file.race_id = api.br_race_id
@@ -120,6 +133,14 @@ with
         {% endfor %}
     )
 
-select rebuilt, column_name, compared, agreeing, round(agreeing / compared, 4) as share
+-- A column with nothing matched to compare returns a row too, rather than passing
+-- unchecked;
+-- election_result is the exception, as it is compared only where the file has a result.
+select
+    rebuilt,
+    column_name,
+    compared,
+    agreeing,
+    round(agreeing / nullif(compared, 0), 4) as share
 from agreement
-where compared > 0 and agreeing < compared * 0.95
+where (compared = 0 and column_name <> 'election_result') or agreeing < compared * 0.95

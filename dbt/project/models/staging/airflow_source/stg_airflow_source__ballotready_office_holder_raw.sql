@@ -73,3 +73,12 @@ select
     cast(get_json_object(payload, '$.createdAt') as timestamp) as created_at,
     cast(get_json_object(payload, '$.updatedAt') as timestamp) as updated_at
 from listing
+-- Office-holder rows carry a person's name and contacts, so suppression applies at
+-- the landing.
+where
+    {{
+        dsar_not_suppressed(
+            "cast(get_json_object(payload, '$.person.databaseId') as int)",
+            "br_person_id",
+        )
+    }}

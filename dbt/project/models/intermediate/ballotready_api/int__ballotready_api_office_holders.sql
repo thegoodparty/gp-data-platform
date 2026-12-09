@@ -99,6 +99,17 @@ with
             = 1
     ),
 
+    -- The file's own tier, for the few terms whose position the positions query no
+    -- longer returns
+    -- (126 positions) or returns at a tier outside 1-5 (the backfill seed's tier-6
+    -- positions).
+    file_tier as (
+        select
+            try_cast(id as int) as office_holder_id, max(try_cast(tier as int)) as tier
+        from {{ ballotready_office_holders_both_layers_with_tier() }}
+        group by 1
+    ),
+
     -- First seen: the earliest S3 file date for ids the file carried, else our first
     -- landing.
     s3_first_seen as (
@@ -190,7 +201,9 @@ select
     '' as sub_area_value_secondary,
     coalesce(shaped.suffix, '') as suffix,
     shaped.specificity as term_date_specificity,
-    position.tier as br_position_tier,
+    case
+        when position.tier between 1 and 5 then position.tier else file_tier.tier
+    end as br_position_tier,
     shaped.file_urls as urls,
     get(
         filter(shaped.file_contacts, c -> c.type = 'primary' and c.email is not null), 0
@@ -237,6 +250,7 @@ left join
     normalized_position
     on position.normalized_position.databaseid = normalized_position.database_id
 left join file_candidacy on shaped.database_id = file_candidacy.office_holder_id
+left join file_tier on shaped.database_id = file_tier.office_holder_id
 left join won_candidacy on shaped.database_id = won_candidacy.office_holder_id
 left join term_geofence on shaped.database_id = term_geofence.office_holder_id
 left join s3_first_seen on shaped.database_id = s3_first_seen.office_holder_id
