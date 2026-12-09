@@ -12,6 +12,7 @@ import yaml
 from include.custom_functions.ballotready_graphql import (
     AIRBYTE_FREEZE_AT,
     CANDIDACY_REFRESH_AFTER_DAYS,
+    CANDIDACY_RESULT_LOOKBACK_DAYS,
     CANDIDACY_SELECTION,
     ELECTION_SELECTION,
     ENDORSEMENT_SELECTION,
@@ -2648,7 +2649,7 @@ def test_candidacy_worklist_refetches_current_candidacies_weekly():
     )
     stale = sql[sql.index("stale AS (") :]
     assert f"INTERVAL {CANDIDACY_REFRESH_AFTER_DAYS} DAYS" in stale
-    assert "election_day >= current_date()" in stale
+    assert f"election_day >= current_date() - INTERVAL {CANDIDACY_RESULT_LOOKBACK_DAYS} DAYS" in stale
     # Aged by the calling entity's own landings, so party refetches what party last landed...
     assert "FROM `cat`.`src`.`ballotready_party_raw` own" in stale
     # ...but the election comes from candidacy's payload: party, stance and endorsement select none.
@@ -2839,3 +2840,8 @@ def test_a_candidacy_keyed_entity_creates_every_table_its_worklist_reads(monkeyp
     )
     for table in ("race", "candidacy"):
         assert _ALL_LANDING_TABLES[table] in sql
+
+
+def test_the_refetch_covers_recent_elections_so_results_land():
+    """A result lands after election day without moving updatedAt, so upcoming-only would miss it."""
+    assert CANDIDACY_RESULT_LOOKBACK_DAYS == 120

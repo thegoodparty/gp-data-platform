@@ -32,8 +32,8 @@ worklist reads:
 
 - `race -> candidacy, party, stance, endorsement`: candidacy ids come from the landed race
   rosters, certified and uncertified, plus a weekly refetch of every candidacy whose election
-  has not passed, because BallotReady can change a candidacy's candidate without bumping its
-  updatedAt (see `candidacy_worklist_sql`).
+  is upcoming or within the last 120 days, because BallotReady changes a candidacy's candidate
+  and posts its result without bumping its updatedAt (see `candidacy_worklist_sql`).
 - `position_geofence -> geofence`: geofence ids come from the landed position geofences.
 - `stance -> issue` and `candidacy -> person`: issue and person ids are read out of the landed
   stance and candidacy payloads.
