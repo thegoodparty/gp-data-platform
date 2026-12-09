@@ -28,6 +28,11 @@ with
         select * from {{ ref("stg_airbyte_source__ballotready_api_election") }}
     ),
 
+    race as (
+        select database_id, is_primary
+        from {{ ref("stg_airbyte_source__ballotready_api_race_with_superseded") }}
+    ),
+
     -- The API term carries no candidacy; the file linked a term to the one that won
     -- it, and
     -- that link is kept for every term the file carried, since Win's ICP gate reads it.
@@ -57,6 +62,9 @@ with
             cast(
                 get_json_object(payload, '$.election.databaseId') as int
             ) as election_database_id,
+            cast(
+                get_json_object(payload, '$.race.databaseId') as int
+            ) as race_database_id,
             get_json_object(payload, '$.result') as result
         from {{ source("airflow_source", "ballotready_candidacy_raw") }}
         where payload is not null
@@ -81,8 +89,11 @@ with
             on term.person_database_id = candidacy.candidate_database_id
             and term.position_database_id = candidacy.position_database_id
         inner join election on candidacy.election_database_id = election.database_id
+        -- The API's WON covers primaries too; a term is won in a general or a runoff.
+        inner join race on candidacy.race_database_id = race.database_id
         where
             candidacy.result = 'WON'
+            and not race.is_primary
             and election.election_day <= coalesce(term.start_at, current_date())
         qualify
             row_number() over (

@@ -214,5 +214,7 @@ left join
     geofence_on_election_day on race.database_id = geofence_on_election_day.race_id
 left join s3_first_seen on race.database_id = s3_first_seen.race_id
 left join api_first_seen on race.database_id = api_first_seen.race_id
--- The file carried races from 2024 on; earlier ones are history, not recruitment.
+-- The file carried races from 2024 on; earlier ones are history, not recruitment. It
+-- kept
+-- disabled races (55,324 of its 840,334 since 2025), so they stay here too.
 where not race.is_superseded and election.election_day >= '2024-01-01'

@@ -70,8 +70,8 @@ models:
 
   - name: int__ballotready_api_recruitment
     description: >
-      The BallotReady S3 recruitment file rebuilt from the GraphQL API: one row per published race
-      with an election from 2024 on, as the file carried, with its position, election, filing
+      The BallotReady S3 recruitment file rebuilt from the GraphQL API: one row per race with an
+      election from 2024 on, disabled races included, as the file carried, with its position, election, filing
       periods and the election frequency in force on election day. Every column is a string, as the file landed it, so
       stg_airbyte_source__ballotready_s3_recruitment_v1 can read it. has_blanket_primary and the
       secondary sub-area columns are '': the API has no equivalent.

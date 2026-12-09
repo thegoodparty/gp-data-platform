@@ -6,7 +6,10 @@
 -- cannot
 -- replace (about 5k, most since deleted upstream); the file stays readable at its
 -- sources.
-{{ config(materialized="view") }}
+-- A table: the file side re-dedups every S3 delivery, and about twenty models and
+-- their tests
+-- read this, so a view would repeat that work once per reader.
+{{ config(materialized="table") }}
 
 with
 
