@@ -13,8 +13,8 @@
 -- A snapshot applies only to a contact present in Lakeflow and named by no other
 -- current row as merged into itself, since history is never-delete.
 --
--- No completed run, or a collapsed link share, applies no snapshot and warns: about
--- seventeen models read this view and a contacts failure must delay no build.
+-- A missing landing relation raises in prod and CI and logs in dev; otherwise the
+-- snapshot is read. A short or empty snapshot only adds fewer links.
 {%- set landing = source(
     "hubspot_companion", "companion_contact_company_associations"
 ) -%}
@@ -47,12 +47,7 @@
         }}
     {%- endif -%}
 {%- endif -%}
-{%- set snapshot_applies = (
-    landed
-    and companion_contact_company_links_snapshot_usable(this.name, runs)
-) -%}
-
-{% if snapshot_applies %}
+{% if landed %}
     with
         history as (select * from {{ ref("int__hubspot_contacts_history") }}),
 
