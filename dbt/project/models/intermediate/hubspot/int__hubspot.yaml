@@ -538,8 +538,8 @@ unit_tests:
         rows: []
     expect:
       format: sql
-      rows:
-        - select 'survivor' as contact_id, array('c2') as company_ids
+      rows: |
+        select 'survivor' as contact_id, array('c2') as company_ids
 
   - name: contact_company_snapshot_keeps_a_survivor_that_lists_its_own_id
     model: int__hubspot_contact_company_snapshot
@@ -559,8 +559,8 @@ unit_tests:
         rows: []
     expect:
       format: sql
-      rows:
-        - select 'self_lister' as contact_id, array('c2') as company_ids
+      rows: |
+        select 'self_lister' as contact_id, array('c2') as company_ids
 
   - name: contact_company_snapshot_takes_the_newest_marked_row_only
     model: int__hubspot_contact_company_snapshot
@@ -583,8 +583,8 @@ unit_tests:
         rows: []
     expect:
       format: sql
-      rows:
-        - select 'c1' as contact_id, array('newer') as company_ids
+      rows: |
+        select 'c1' as contact_id, array('newer') as company_ids
 
   - name: contact_company_snapshot_keeps_an_explicit_empty_snapshot
     model: int__hubspot_contact_company_snapshot
@@ -604,8 +604,8 @@ unit_tests:
         rows: []
     expect:
       format: sql
-      rows:
-        - select 'c1' as contact_id, cast(array() as array<string>) as company_ids
+      rows: |
+        select 'c1' as contact_id, cast(array() as array<string>) as company_ids
 
   - name: contact_company_snapshot_skips_a_contact_not_in_the_lakeflow_relation
     model: int__hubspot_contact_company_snapshot
@@ -626,5 +626,5 @@ unit_tests:
         rows: []
     expect:
       format: sql
-      rows:
-        - select 'live' as contact_id, array('c1') as company_ids
+      rows: |
+        select 'live' as contact_id, array('c1') as company_ids
