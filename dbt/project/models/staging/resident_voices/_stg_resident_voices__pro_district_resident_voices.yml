@@ -1,0 +1,57 @@
+version: 2
+
+models:
+  - name: stg_resident_voices__pro_district_resident_voices
+    description: >
+      The research table's resident comments with the ten columns product reads. The
+      speaker's user and campaign ids, the topic and event date, and the district's name,
+      type and state are dropped here, so they exist in no dbt relation. Names and types
+      are the source's, unchanged.
+
+      `user_ids` and `campaign_ids` both list the Pro users whose campaigns sit in the
+      district, not the resident who said the comment, so dropping them leaves no
+      identifier of any person.
+
+      The `sensitive` tags on `quote` and the two fuzzed coordinates live on the mart's
+      own columns, not here: this model is ephemeral, so it has no relation for a tag to
+      land on.
+    columns:
+      - name: district_id
+        description: >
+          The election database's district id, which is what gp-api resolves the office to,
+          so no crosswalk is kept. A district has many comments; quote_id is the row key.
+      - name: quote_id
+        description: The comment's id.
+      - name: quote
+        description: >
+          What the resident said, first person, one or two sentences. Free text, so it is
+          masked for a masked reader.
+        data_tests:
+          - not_null
+      - name: is_synthetic
+        description: >
+          True when the comment was generated rather than said. The research table
+          synthesizes rows to fill a district's map, so most rows carry true.
+      - name: source
+        description: >
+          Where the comment came from, such as a public comment, a Serve poll, a 311
+          report or meeting minutes. Synthetic rows carry the literal value `synthetic`,
+          so this column is the coarse form of `is_synthetic`, not a real-only label.
+      - name: tier
+        description: >
+          Research quality band for a real comment, 1 best. Null on synthetic rows, and
+          tier 4 is a resident asking for their own project rather than commenting.
+      - name: display_rank
+        description: The research table's own ordering of comments within a district.
+      - name: location_status
+        description: >
+          One of `verified_in_district`, `outside_district`, `unverified` or `no_location`.
+          Only the first carries a point.
+      - name: lat_fuzzed
+        description: >
+          Latitude of the mean of five in-district homes near the speaker, never the
+          speaker's own, so it is already safe to send to a browser. Null wherever the
+          research pass could not verify a point in the district, which is where
+          location_status says so.
+      - name: lon_fuzzed
+        description: Longitude of the same fuzzed point as lat_fuzzed.

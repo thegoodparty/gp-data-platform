@@ -7064,6 +7064,27 @@ sources:
             data_tests:
               - not_null
 
+  - name: resident_voices
+    schema: sandbox
+    description: >
+      The in-their-words resident comments behind the Serve winner welcome's map, one row
+      per comment, keyed by the election database's district id. A hand-built research
+      table, not a pipeline: the research owner rebuilds it from its own upstreams, so
+      there is no loaded_at_field and no freshness check, and a quiet period is not a dead
+      loader. The table's own comment carries its build rules (tiers, the synthetic
+      top-ups, how the point is fuzzed).
+    tables:
+      - name: pro_district_resident_voices
+        description: >
+          Every Pro campaign district's resident comments, real and synthetic, at most a
+          few dozen a district. gp-api reads ten of its columns; the rest are dropped in
+          staging, so the topic and event date, the district's own name, type and state,
+          and the two id lists never reach a dbt-built relation. `user_ids` and
+          `campaign_ids` both name Pro users whose campaigns sit in the district rather
+          than the resident who said the comment, so the published table carries no
+          identifier of a person. A hand-built table can gain a column without notice, so
+          staging names the columns it keeps rather than selecting all of them.
+
   - name: dbt_hugh
     schema: dbt_hugh
     description: >
