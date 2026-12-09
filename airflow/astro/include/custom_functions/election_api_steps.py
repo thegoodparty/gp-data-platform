@@ -19,9 +19,12 @@ is printed only after every connection has closed, the last thing that logs.
 """
 
 import argparse
+import hashlib
 import logging
+import os
 import sys
 from collections.abc import Callable
+from pathlib import Path
 
 from airflow.sdk import Variable
 from include.custom_functions.election_api_tables import TABLES, TABLES_BY_GROUP, MartSync
@@ -37,6 +40,43 @@ from include.custom_functions.election_api_utils import (
 from include.custom_functions.postgres_utils import get_postgres_via_ssh
 
 PG_CONN_ID = "election_api_db"
+
+# The DAG (deployed to Astro) and these steps (baked into the pinned image)
+# ship separately, and both read the table set. The DAG passes its fingerprint
+# of the code below to every step, which refuses to run a different copy: a
+# step whose gates, indexes or table list are not the ones the DAG shows must
+# not touch the database.
+FINGERPRINT_ENV = "ELECTION_API_CODE_FINGERPRINT"
+FINGERPRINTED_FILES = (
+    "election_api_steps.py",
+    "election_api_tables.py",
+    "election_api_utils.py",
+    "postgres_utils.py",
+    "databricks_utils.py",
+)
+_FINGERPRINT_DIR = Path(__file__).resolve().parent
+
+
+def code_fingerprint() -> str:
+    """sha256 over the files a step runs, in a fixed order."""
+    digest = hashlib.sha256()
+    for name in FINGERPRINTED_FILES:
+        digest.update(name.encode())
+        digest.update(b"\0")
+        digest.update((_FINGERPRINT_DIR / name).read_bytes())
+        digest.update(b"\0")
+    return digest.hexdigest()
+
+
+def _check_fingerprint() -> None:
+    expected = os.environ.get(FINGERPRINT_ENV, "")
+    actual = code_fingerprint()
+    if expected != actual:
+        raise SystemExit(
+            f"This image's election sync code ({actual[:12]}) is not the DAG's "
+            f"({expected[:12] or 'unset'}). Set vpc_ecs_image_tag to the image built "
+            "from the commit Astro is running."
+        )
 
 
 def open_pg():
@@ -128,6 +168,7 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = _parser()
     args = parser.parse_args(argv)
+    _check_fingerprint()
 
     if args.step in SET_STEPS:
         result = SET_STEPS[args.step]()

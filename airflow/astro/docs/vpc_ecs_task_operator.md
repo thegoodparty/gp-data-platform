@@ -73,6 +73,25 @@ step that consumes a number should parse it strictly (`argparse` `type=int`),
 so a missing upstream value (`None`) fails the step rather than turning into a
 zero.
 
+### Keeping the DAG and the image in step
+
+The DAG runs from Astro's deploy of `main`, and the steps run from the image
+`vpc_ecs_image_tag` pins. Both read the same `include/` code, but they ship
+separately. The election sync passes a fingerprint of its sync code
+(`ELECTION_API_CODE_FINGERPRINT`) to every step, and a step whose image holds
+different code exits before it touches the database:
+
+    This image's election sync code (...) is not the DAG's (...). Set
+    vpc_ecs_image_tag to the image built from the commit Astro is running.
+
+So after a merge that changes the sync code, bump `vpc_ecs_image_tag` to that
+merge's sha (from the `vpc-jobs container` run summary) before the next run.
+A run against a stale pin fails at its first step, and a table is never synced
+with gates the DAG doesn't show.
+
+Feature branches get no image, so an Astro-dev rehearsal of a branch that
+changes `include/` needs that branch merged first, or an image built by hand.
+
 ## Credentials
 
 The container cannot read Astro's connections. Code written against

@@ -1,11 +1,18 @@
 """Tests for the one-step election sync CLI the in-VPC container runs."""
 
 from contextlib import contextmanager
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 from include.custom_functions import election_api_steps as steps
 from include.custom_functions.election_api_tables import TABLES, TABLES_BY_GROUP
+
+
+@pytest.fixture(autouse=True)
+def matching_fingerprint(monkeypatch):
+    """As the DAG sets it: the same code on both sides."""
+    monkeypatch.setenv(steps.FINGERPRINT_ENV, steps.code_fingerprint())
 
 
 @pytest.fixture
@@ -178,3 +185,39 @@ def test_logs_and_the_result_share_one_stream():
     assert result.returncode == 0, result.stderr
     assert result.stderr == ""
     assert result.stdout.strip().splitlines()[-1] == "1234"
+
+
+def test_fingerprint_is_stable_and_tracks_the_sync_code(tmp_path, monkeypatch):
+    first = steps.code_fingerprint()
+    assert first == steps.code_fingerprint()
+    assert len(first) == 64
+    # Any change to a file the steps run changes it.
+    src = Path(steps.__file__).parent
+    for name in steps.FINGERPRINTED_FILES:
+        copy = tmp_path / name
+        copy.write_bytes((src / name).read_bytes() + b"\n# changed\n")
+    monkeypatch.setattr(steps, "_FINGERPRINT_DIR", tmp_path)
+    assert steps.code_fingerprint() != first
+
+
+def test_a_step_refuses_to_run_code_the_dag_did_not_gate(pg, monkeypatch):
+    """The DAG (Astro's copy) and the step (the pinned image's copy) deploy
+    separately. A step whose code differs from the DAG's must not run."""
+    monkeypatch.setenv(steps.FINGERPRINT_ENV, "0" * 64)
+    with pytest.raises(SystemExit) as exc:
+        steps.main(["swap"])
+    assert "vpc_ecs_image_tag" in str(exc.value.code)
+    assert pg.opened == []
+
+
+def test_a_matching_fingerprint_runs(pg, monkeypatch, capsys):
+    monkeypatch.setenv(steps.FINGERPRINT_ENV, steps.code_fingerprint())
+    monkeypatch.setattr(steps, "swap_staging_into_target", MagicMock())
+    assert steps.main(["swap"]) == 0
+
+
+def test_a_missing_fingerprint_refuses_to_run(pg, monkeypatch):
+    monkeypatch.delenv(steps.FINGERPRINT_ENV, raising=False)
+    with pytest.raises(SystemExit):
+        steps.main(["swap"])
+    assert pg.opened == []

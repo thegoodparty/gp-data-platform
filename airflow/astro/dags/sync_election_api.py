@@ -11,6 +11,9 @@ database is private and Astro's workers are outside the VPC. Each task runs the
 matching command of `include/custom_functions/election_api_steps.py`; a step's
 row count is the last line of its log, so it reaches the next step as XCom.
 `register_task_definition` runs first and pins the image for the whole run.
+Each step also checks that the image's copy of the sync code is this DAG's,
+and refuses to run otherwise: after a merge that changes it, bump
+`vpc_ecs_image_tag` to that merge's sha before the next run.
 
 1. **build_staging** — drop & recreate `staging."<Table>_new"` LIKE the live
    target (no indexes — fast bulk-insert).
@@ -132,6 +135,7 @@ kicking a sync that depends on new columns.
 import logging
 
 from airflow.sdk import Variable, dag, task, task_group
+from include.custom_functions.election_api_steps import FINGERPRINT_ENV, code_fingerprint
 from include.custom_functions.election_api_tables import TABLES, MartSync
 from include.operators.vpc_ecs import IMAGE_TAG_VARIABLE, VpcEcsTaskOperator, register_task_definition
 from pendulum import datetime as pendulum_datetime
@@ -147,6 +151,9 @@ TASK_DEFINITION = f"{{{{ ti.xcom_pull(task_ids='{REGISTER_TASK_ID}') }}}}"
 # deployment's Variables, so Astro stays the place to change them; the
 # credentials come from the task definition, not from here.
 RUN_ENV = {
+    # Every step refuses to run unless the image's copy of the sync code is
+    # this DAG's; see election_api_steps.
+    FINGERPRINT_ENV: code_fingerprint(),
     "AIRFLOW_VAR_DATABRICKS_CATALOG": "{{ var.value.databricks_catalog }}",
     "AIRFLOW_VAR_ELECTION_API_SOURCE_SCHEMA": "{{ var.value.get('election_api_source_schema', 'dbt') }}",
     "AIRFLOW_VAR_DATABRICKS_SCOPES": "{{ var.value.get('databricks_scopes', '') }}",

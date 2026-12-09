@@ -114,3 +114,12 @@ def test_schedule_and_failure_guard_unchanged():
     assert _DAG.max_active_runs == 1
     assert _DAG.max_consecutive_failed_dag_runs == 5
     assert _DAG.catchup is False
+
+
+def test_every_step_carries_the_dags_code_fingerprint():
+    from include.custom_functions.election_api_steps import FINGERPRINT_ENV, code_fingerprint
+
+    for t in _DAG.tasks:
+        if isinstance(t, VpcEcsTaskOperator):
+            env = {e["name"]: e["value"] for e in t.overrides["containerOverrides"][0]["environment"]}
+            assert env[FINGERPRINT_ENV] == code_fingerprint(), t.task_id
