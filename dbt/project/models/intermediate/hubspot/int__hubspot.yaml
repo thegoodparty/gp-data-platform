@@ -538,7 +538,7 @@ unit_tests:
         rows: []
     expect:
       rows:
-        - {contact_id: "survivor", company_ids: ["c2"]}
+        - {contact_id: "survivor", company_ids: "array('c2')"}
 
   - name: contact_company_snapshot_keeps_a_survivor_that_lists_its_own_id
     model: int__hubspot_contact_company_snapshot
@@ -558,7 +558,7 @@ unit_tests:
         rows: []
     expect:
       rows:
-        - {contact_id: "self_lister", company_ids: ["c2"]}
+        - {contact_id: "self_lister", company_ids: "array('c2')"}
 
   - name: contact_company_snapshot_takes_the_newest_marked_row_only
     model: int__hubspot_contact_company_snapshot
@@ -581,7 +581,7 @@ unit_tests:
         rows: []
     expect:
       rows:
-        - {contact_id: "c1", company_ids: ["newer"]}
+        - {contact_id: "c1", company_ids: "array('newer')"}
 
   - name: contact_company_snapshot_keeps_an_explicit_empty_snapshot
     model: int__hubspot_contact_company_snapshot
@@ -601,7 +601,7 @@ unit_tests:
         rows: []
     expect:
       rows:
-        - {contact_id: "c1", company_ids: []}
+        - {contact_id: "c1", company_ids: "array()"}
 
   - name: contact_company_snapshot_skips_a_contact_not_in_the_lakeflow_relation
     model: int__hubspot_contact_company_snapshot
@@ -622,4 +622,4 @@ unit_tests:
         rows: []
     expect:
       rows:
-        - {contact_id: "live", company_ids: ["c1"]}
+        - {contact_id: "live", company_ids: "array('c1')"}
