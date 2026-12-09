@@ -76,9 +76,20 @@ with
 
     api as (select * from {{ ref("int__ballotready_api_candidacies") }}),
 
+    -- first_seen_at as the API rows compute it: the earliest file that carried the
+    -- candidacy.
+    file_first_seen as (
+        select id as br_candidacy_id, first_seen
+        from {{ ballotready_s3_first_seen("candidacies_v3", "candidacy_id") }}
+    ),
+
     file_only as (
-        select renamed.*
+        select renamed.*, cast(file_first_seen.first_seen as timestamp) as first_seen_at
         from renamed
+        left join
+            file_first_seen
+            on try_cast(renamed.br_candidacy_id as bigint)
+            = file_first_seen.br_candidacy_id
         left anti join api on renamed.br_candidacy_id = api.br_candidacy_id
     )
 
@@ -130,7 +141,8 @@ with
     sub_area_name_secondary,
     normalized_position_name,
     sub_area_value_secondary,
-    _ab_source_file_last_modified
+    _ab_source_file_last_modified,
+    first_seen_at
     {% endset %}
 
 select {{ columns }}
