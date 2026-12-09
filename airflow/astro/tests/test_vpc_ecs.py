@@ -16,6 +16,7 @@ CONFIG = {
     "log_group": "/ecs/data-platform-jobs-dev",
     "region": "us-west-2",
     "image_repository": "333022194791.dkr.ecr.us-west-2.amazonaws.com/data-platform-jobs",
+    "execution_role_arn": "arn:aws:iam::333022194791:role/data-platform-jobs-execution-dev",
 }
 SHA = "0123456789abcdef0123456789abcdef01234567"
 TD_ARN = "arn:aws:ecs:us-west-2:333022194791:task-definition/data-platform-jobs-dev:7"
@@ -215,3 +216,34 @@ def test_a_hung_step_gives_up_within_hours_not_months():
 def test_the_wait_ceiling_can_be_raised_per_step():
     op = _operator(waiter_max_attempts=2000)
     assert op.waiter_max_attempts == 2000
+
+
+@pytest.mark.parametrize(
+    "tamper",
+    [
+        {"executionRoleArn": "arn:aws:iam::333022194791:role/data-platform-jobs-execution-prod"},
+        {"executionRoleArn": None},
+        {"taskRoleArn": "arn:aws:iam::333022194791:role/anything"},
+        {"family": "data-platform-jobs-prod"},
+    ],
+)
+def test_register_refuses_a_revision_it_did_not_expect(ecs, tamper):
+    """The newest revision is copied into every run. One registered by anyone
+    but this environment (another environment's launcher, say) must stop the
+    run, not be copied."""
+    described = _described(f"{CONFIG['image_repository']}:bootstrap")
+    for k, v in tamper.items():
+        if v is None:
+            described.pop(k, None)
+        else:
+            described[k] = v
+    ecs.describe_task_definition.return_value = {"taskDefinition": described}
+    with pytest.raises(ValueError, match="refusing to copy"):
+        register_task_definition(SHA)
+    ecs.register_task_definition.assert_not_called()
+
+
+def test_missing_execution_role_in_config_is_named(config):
+    config["value"] = json.dumps({k: v for k, v in CONFIG.items() if k != "execution_role_arn"})
+    with pytest.raises(ValueError, match="execution_role_arn"):
+        load_config()

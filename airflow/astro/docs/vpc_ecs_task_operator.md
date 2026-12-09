@@ -54,7 +54,11 @@ def register() -> str:
     return register_task_definition(Variable.get(IMAGE_TAG_VARIABLE, default=""))
 ```
 
-It reuses the latest revision if that already runs the image. Register once
+It reuses the latest revision if that already runs the image. Before copying,
+it checks that the revision is one this environment produced: the family's own
+execution role and no task role. Anything else (another environment's launcher,
+a hand edit) fails the run rather than being copied into every later run, and
+re-applying gp-terraform-dataplatform registers a clean revision. Register once
 per run, never once per step, or parallel steps race each other into duplicate
 revisions. The tag must be a full 40-hex commit sha, because the repository's
 tags are immutable and CI pushes nothing else.
@@ -112,7 +116,8 @@ In the Environment Manager:
     "task_definition_family": "data-platform-jobs-<env>",
     "log_group": "/ecs/data-platform-jobs-<env>",
     "region": "us-west-2",
-    "image_repository": "333022194791.dkr.ecr.us-west-2.amazonaws.com/data-platform-jobs"
+    "image_repository": "333022194791.dkr.ecr.us-west-2.amazonaws.com/data-platform-jobs",
+    "execution_role_arn": "arn:aws:iam::333022194791:role/data-platform-jobs-execution-<env>"
   }
   ```
 

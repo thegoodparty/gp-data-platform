@@ -61,6 +61,8 @@ class VpcEcsConfig:
     log_group: str
     region: str
     image_repository: str
+    # The only execution role a revision of this family may carry.
+    execution_role_arn: str
 
 
 def _read_config_variable() -> str:
@@ -96,6 +98,7 @@ def register_task_definition(image_tag: str | None, aws_conn_id: str = AWS_CONN_
     client = _ecs_client(aws_conn_id, config.region)
 
     latest = client.describe_task_definition(taskDefinition=config.task_definition_family)["taskDefinition"]
+    _check_revision(latest, config)
     containers = latest["containerDefinitions"]
     if all(c["image"] == image for c in containers if c["name"] == CONTAINER_NAME):
         return latest["taskDefinitionArn"]
@@ -106,6 +109,28 @@ def register_task_definition(image_tag: str | None, aws_conn_id: str = AWS_CONN_
     ]
     registered = client.register_task_definition(**payload)
     return registered["taskDefinition"]["taskDefinitionArn"]
+
+
+def _check_revision(revision: dict[str, Any], config: VpcEcsConfig) -> None:
+    """Refuse to copy a revision this environment did not produce.
+
+    Every run copies the family's newest revision, so one registered by anyone
+    else (another environment's launcher, a hand edit) would otherwise carry
+    into every run that follows. Terraform's revisions and this function's own
+    copies always carry the family's execution role and no task role.
+    """
+    problems = []
+    if revision.get("family") != config.task_definition_family:
+        problems.append(f"family {revision.get('family')!r}")
+    if revision.get("executionRoleArn") != config.execution_role_arn:
+        problems.append(f"execution role {revision.get('executionRoleArn')!r}")
+    if revision.get("taskRoleArn"):
+        problems.append(f"task role {revision['taskRoleArn']!r}")
+    if problems:
+        raise ValueError(
+            f"refusing to copy {revision.get('taskDefinitionArn')}: unexpected {', '.join(problems)}. "
+            "Re-apply gp-terraform-dataplatform to register a clean revision."
+        )
 
 
 class VpcEcsTaskOperator(EcsRunTaskOperator):
