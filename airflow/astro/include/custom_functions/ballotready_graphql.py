@@ -1232,6 +1232,11 @@ def _dbt_model(catalog: str, dbt_schema: str, model: str) -> str:
 # can move a candidacy to a new candidate without bumping its updatedAt.
 CANDIDACY_REFRESH_AFTER_DAYS = 7
 
+# Results arrive after election day and do not move a candidacy's updatedAt either, so the refetch
+# also covers elections this recent. 15k candidacies from the past year had no result in their
+# landed copy, nearly all fetched before their election; 30 of 30 sampled had one upstream.
+CANDIDACY_RESULT_LOOKBACK_DAYS = 120
+
 
 def candidacy_worklist_sql(
     catalog: str,
@@ -1243,7 +1248,7 @@ def candidacy_worklist_sql(
     own_landing_table: str | None = None,
 ) -> str:
     """Candidacy ids from the landed race rosters, certified and uncertified, plus a weekly
-    refetch of candidacies whose election has not passed.
+    refetch of candidacies whose election is upcoming or recent.
 
     Rosters are read out of the race landing table rather than a staging model so that this run
     sees what extract_race just landed and uncertified ids, which staging does not project.
@@ -1284,7 +1289,8 @@ def candidacy_worklist_sql(
         "SELECT requested_id, max_by(get_json_object(payload, '$.election.databaseId'), loaded_at) AS election_id "
         f"FROM {candidacy} WHERE payload IS NOT NULL GROUP BY requested_id) current "
         "WHERE cast(current.election_id AS int) IN ("
-        f"SELECT database_id FROM {elections} WHERE election_day >= current_date() AND database_id IS NOT NULL)) "
+        f"SELECT database_id FROM {elections} WHERE election_day >= current_date() - INTERVAL "
+        f"{CANDIDACY_RESULT_LOOKBACK_DAYS} DAYS AND database_id IS NOT NULL)) "
         "GROUP BY own.requested_id "
         f"HAVING max(own.loaded_at) < current_timestamp() - INTERVAL {CANDIDACY_REFRESH_AFTER_DAYS} DAYS "
         "AND max(own.source_changed_at) IS NOT NULL"
