@@ -11,9 +11,3 @@ snapshots:
       strategy: timestamp
       unique_key: id
       updated_at: updatedAt
-  - name: snapshot__hubspot_api_deals
-    relation: source("airbyte_source", "hubspot_api_deals")
-    config:
-      strategy: timestamp
-      unique_key: id
-      updated_at: updatedAt

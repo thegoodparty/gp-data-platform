@@ -100,7 +100,9 @@ Which type each source is filtered on:
 - `gp_api_user_id`: gp-api users and campaigns, Amplitude events. Segment is not filtered
   in the warehouse; its control is suppression at Segment (Step 3).
 - `hs_contact_id`: HubSpot contacts, the contacts archive, feedback submissions, and the
-  companion loader's contact-to-company landing.
+  companion loader's contact-to-company landing. The owners archives are excluded on purpose:
+  an owner's email is a colleague's personnel data, and a colleague's own request is a
+  personnel process, not a data-subject sweep.
 - `email`, `phone`: gp-api users and the HubSpot contacts, calls, feedback submissions
   and contacts archive models. HubSpot companies match on the candidate email only,
   because a company phone can be a shared campaign line. First-party only.
@@ -172,8 +174,16 @@ Copies upstream of the filter that still hold the rows:
   re-filter, but a row already merged stays until a `--full-refresh` of that model.
 - `snapshot__hubspot_api_*` and `snapshot__m_election_api__person`. A snapshot closes a
   row rather than deleting it.
-- `archives.airbyte_source__hubspot_api_*_20260122`, `historical.ballotready_records_sent_to_*`,
-  `model_predictions.candidacy_ddhq_matches_*`.
+- `archives.airbyte_source__hubspot_api_*_20260122` and `archives.airbyte_source__hubspot_api_*_20261210`,
+  the frozen HubSpot engagement, call and owner streams. The 20261210 engagement and call
+  copies are unfiltered and are what the touch history reads.
+- `archives.snapshot__hubspot_api_contacts_20261210` and
+  `archives.snapshot__hubspot_api_companies_20261210`, the copies the 2025 civics chain and the
+  contact-to-company backstop read. Both were filtered against the register on the copy date, so
+  they hold no one registered before then. A person registered after it stays in the copy, as they
+  stay in `airbyte_source` today: the register plus the staging filter is the control, and the
+  copy-time filter was a one-time cleanup rather than a standing guarantee.
+- `historical.ballotready_records_sent_to_*`, `model_predictions.candidacy_ddhq_matches_*`.
 - `airbyte_source_finance.*`, the Stripe and QuickBooks landing tables. Finance staging
   applies no suppression filter, so `mart_finance` carries what they hold. Anonymizing a
   customer in Stripe reaches its landed row on the next sync, but a finalized Stripe

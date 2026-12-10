@@ -104,6 +104,13 @@ will need to be handled separately (or we just drop the whole table)
 `..._companies_20260122`, `..._engagements_20260122`. Point-in-time HubSpot copies from
 January.
 
+Also `airbyte_source__hubspot_api_engagements_20261210`, `..._engagements_calls_20261210`,
+`..._owners_20261210`, `..._owners_archived_20261210`, `snapshot__hubspot_api_contacts_20261210`
+and `snapshot__hubspot_api_companies_20261210`, the December copies that replaced the frozen
+tables. The two `snapshot__` copies were filtered against the register on the copy date; the
+others were not. A person registered after the copy date stays in all of them, as they stay in
+`airbyte_source`, so the register plus the staging filter is the control.
+
 **Other copies to check:** Databricks Delta time travel on every touched table, dbt
 Cloud run artifacts and logs, Airflow task logs on Astronomer (the loader logs row
 counts, not rows, but worth confirming), and `sigma_writeback` plus

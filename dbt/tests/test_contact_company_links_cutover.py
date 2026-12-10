@@ -112,13 +112,13 @@ def test_the_dsar_sweep_probes_the_landing_table():
 def test_the_sweep_probe_finds_the_contact_id_through_both_contact_copies():
     """The landing table carries no name, email or phone, so the sweep resolves it through the
     contact ids. A person who first appears after the Airbyte freeze exists only in Lakeflow, so
-    resolving through the frozen copy alone would miss exactly the people this table serves."""
+    resolving through the archived copy alone would miss exactly the people this table serves."""
     sweep = _load_sweep()
     probes = sweep.build_probes("First Last", "someone@example.com", "555-555-5555", "1 Example St")
     sql = next(sql for _group, source, sql in probes if source == SWEEP_SOURCE)
 
     assert "raw.hubspot.companion_contact_company_associations" in sql
-    assert "airbyte_source.hubspot_api_contacts" in sql
+    assert "archives.snapshot__hubspot_api_contacts_20261210" in sql
     assert "raw.hubspot.contacts" in sql
 
 

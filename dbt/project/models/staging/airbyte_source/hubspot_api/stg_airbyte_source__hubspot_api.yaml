@@ -1558,13 +1558,6 @@ models:
           HubSpot contact property `number_of_seats_available` (Number of seats
           available). Raw decimal value preserved alongside the integer
           `number_of_seats_available` column.
-  - name: stg_airbyte_source__hubspot_api_deals
-    description: Deals data load from HubSpot API
-    columns:
-      - name: id
-        data_tests:
-          - not_null
-          - unique
   - name: stg_airbyte_source__hubspot_api_engagements
     description: >
       Every logged HubSpot engagement. One row per engagement: unlike the calls
@@ -1679,13 +1672,6 @@ models:
       - name: email
         databricks_tags:
           sensitive: identifier
-  - name: stg_airbyte_source__hubspot_api_tickets
-    description: Tickets data load from HubSpot API
-    columns:
-      - name: id
-        data_tests:
-          - not_null
-          - unique
   - name: stg_airbyte_source__hubspot_api_feedback_submissions
     description: >
       Staged HubSpot Feedback Survey submissions. Contains responses from all
