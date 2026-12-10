@@ -417,8 +417,18 @@ class FakeSession:
         return pdf.to_dict("records")
 
 
-def test_only_the_prod_target_writes(monkeypatch: Any):
-    """Widening the gate, or a prod build that only planned, would leave the manifest unapplied."""
+@pytest.mark.parametrize(
+    ("meta", "writes"),
+    [
+        ({"target_name": "prod"}, True),
+        # A gate widened to every target, or one that reads a missing name as prod.
+        ({"target_name": "dev"}, False),
+        ({"target_name": "ci"}, False),
+        ({}, False),
+    ],
+)
+def test_only_the_prod_target_writes(monkeypatch: Any, meta: dict[str, Any], writes: bool):
+    """Widening the gate would let a dev or CI build move the real production alias."""
     model = Model(f"{TARGET}.turnout", aliases={"production": "1"})
     model.versions = {"1": Version("1"), "2": Version("2")}
     registry = FakeRegistry({f"{TARGET}.turnout": model})
@@ -427,10 +437,11 @@ def test_only_the_prod_target_writes(monkeypatch: Any):
     entries = [
         {"name": f"{TARGET}.turnout", "source": f"{TARGET}.turnout", "version": 2, "alias": "production"}
     ]
-    rows = pm.model(FakeDbt({"target_name": "prod", "ml_model_promotions": entries}), FakeSession())
+    rows = pm.model(FakeDbt({**meta, "ml_model_promotions": entries}), FakeSession())
 
-    assert registry.models[f"{TARGET}.turnout"].aliases["production"] == "2"
-    assert [r["mode"] for r in rows] == ["applied"]
+    expected_alias = "2" if writes else "1"
+    assert registry.models[f"{TARGET}.turnout"].aliases["production"] == expected_alias
+    assert [r["mode"] for r in rows] == ["applied" if writes else "planned"]
 
 
 def test_plan_leaves_the_registry_untouched():
