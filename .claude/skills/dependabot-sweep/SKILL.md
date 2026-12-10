@@ -31,23 +31,22 @@ or on someone else's branch. Before step 0:
 
 ```bash
 MAIN=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
-WT="$MAIN/.claude/worktrees/dependabot-sweep-$(date +%Y%m%d-%H%M%S)"
+STAMP=$(date +%Y%m%d-%H%M%S)
+WT="$MAIN/.claude/worktrees/dependabot-sweep-$STAMP"
 git -C "$MAIN" fetch origin main &&
   git -C "$MAIN" worktree add --detach "$WT" origin/main &&
-  echo "ROOT=$WT MAIN=$MAIN"
+  echo "ROOT=$WT MAIN=$MAIN STAMP=$STAMP"
 ```
 
 If the `worktree add` fails, stop and return the error. In a fork, `cd` and
 variables don't carry from one Bash call to the next. So start every later call
-with the printed `ROOT=... MAIN=...` line instead of step 0's `git rev-parse`,
-plus every variable that call reads (`PKG`, `PARENT`, `PARENT_VERSION`,
-`SUBPROJECT`). Run git through `git -C "$ROOT"` or `( cd "$ROOT/..." && ... )`,
-as the steps below already do. In step 5, create the branch with
-`git -C "$ROOT" switch -c "chore/$PKG-security-bump"`. If that branch already
-exists from an earlier sweep, stop and return its name and its PR's state
-(`gh pr list --head "chore/$PKG-security-bump" --state all`). The caller
-deletes a merged one or finishes an open one. Run pre-commit and the commit
-from `"$ROOT/dbt"`.
+with the printed `ROOT=... MAIN=... STAMP=...` line instead of step 0's
+`git rev-parse`, plus every variable that call reads (`PKG`, `PARENT`,
+`PARENT_VERSION`, `SUBPROJECT`). Run git through `git -C "$ROOT"` or
+`( cd "$ROOT/..." && ... )`, as the steps below already do. In step 5, create
+the branch with `git -C "$ROOT" switch -c "chore/$PKG-security-bump-$STAMP"`;
+the stamp keeps it from colliding with an earlier sweep's branch. Run
+pre-commit and the commit from `"$ROOT/dbt"`.
 
 Go as far as a commit on that branch, with pre-commit and the tests passing.
 Don't push, open the PR, dismiss alerts or change repository settings. The
