@@ -213,8 +213,8 @@ seeds:
       stg_airbyte_source__ballotready_api_position unions it into. 47 rows are
       tier 6. BallotReady moved these from tier 4 or 5 by mistake, which hid them
       from the positions query, and has said it will restore them (ENG-11628).
-      This seed is temporary. A row is ignored once the connector returns the
-      same databaseId again; remove the seed when all rows are ignored.
+      This seed is temporary (control edit). A row is ignored once the connector
+      returns the same databaseId again; remove the seed when all rows are ignored.
       A backfilled position reaches m_election_api__position with no district
       until the daily gold-match run (it enters int__l2_br_match_pending_offices
       as never attempted) or an l2_br_match_overrides row gives it one.
