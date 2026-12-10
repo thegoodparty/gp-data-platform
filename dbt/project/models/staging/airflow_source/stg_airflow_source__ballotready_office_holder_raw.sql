@@ -57,6 +57,14 @@ select
         get_json_object(payload, '$.position.judicial') as boolean
     ) as position_is_judicial,
     cast(get_json_object(payload, '$.position.seats') as int) as position_seats,
+    cast(
+        get_json_object(payload, '$.position.normalizedPosition.databaseId') as int
+    ) as position_normalized_position_id,
+    get_json_object(
+        payload, '$.position.normalizedPosition.name'
+    ) as position_normalized_position_name,
+    get_json_object(payload, '$.position.subAreaName') as position_sub_area_name,
+    get_json_object(payload, '$.position.subAreaValue') as position_sub_area_value,
     cast(get_json_object(payload, '$.startAt') as date) as start_at,
     cast(get_json_object(payload, '$.endAt') as date) as end_at,
     lower(get_json_object(payload, '$.specificity')) as specificity,

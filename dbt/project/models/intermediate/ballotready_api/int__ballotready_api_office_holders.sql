@@ -230,10 +230,14 @@ select
     coalesce(position.mtfcc, shaped.position_mtfcc, file_position.mtfcc) as mtfcc,
     coalesce(shaped.nickname, '') as nickname,
     coalesce(
-        position.normalized_position.databaseid, file_position.normalized_position_id
+        position.normalized_position.databaseid,
+        shaped.position_normalized_position_id,
+        file_position.normalized_position_id
     ) as br_normalized_position_id,
     coalesce(
-        normalized_position.name, file_position.normalized_position_name
+        normalized_position.name,
+        shaped.position_normalized_position_name,
+        file_position.normalized_position_name
     ) as normalized_position_name,
     coalesce(
         position.seats, shaped.position_seats, file_position.number_of_seats
@@ -254,11 +258,19 @@ select
     ) as position_name,
     shaped.start_at,
     coalesce(position.state, shaped.position_state, file_position.state) as state,
-    coalesce(position.sub_area_name, file_position.sub_area_name, '') as sub_area_name,
+    coalesce(
+        position.sub_area_name,
+        shaped.position_sub_area_name,
+        file_position.sub_area_name,
+        ''
+    ) as sub_area_name,
     -- The API has no secondary sub-area.
     '' as sub_area_name_secondary,
     coalesce(
-        position.sub_area_value, file_position.sub_area_value, ''
+        position.sub_area_value,
+        shaped.position_sub_area_value,
+        file_position.sub_area_value,
+        ''
     ) as sub_area_value,
     '' as sub_area_value_secondary,
     coalesce(shaped.suffix, '') as suffix,

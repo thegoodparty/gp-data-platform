@@ -136,8 +136,8 @@ select
         get(filter(person.images, image -> image.type = 'default'), 0).url, ''
     ) as image_url,
     race.is_runoff,
-    person.last_name,
-    person.first_name,
+    coalesce(person.last_name, '') as last_name,
+    coalesce(person.first_name, '') as first_name,
     race.is_primary,
     cast(candidacy.election_database_id as string) as br_election_id,
     cast(geofence_on_election_day.geofence_id as string) as br_geofence_id,
