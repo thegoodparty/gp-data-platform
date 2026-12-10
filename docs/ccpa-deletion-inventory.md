@@ -112,9 +112,8 @@ person registered after the copy date stays in all of them, as they stay in `air
 the register plus the staging filter is the control.
 
 The contact and company probes still run against the live `airbyte_source` tables and the live
-contacts snapshot, because those are still what dbt reads. Each probe moves to its copy in the PR
-that moves the read: contacts and the snapshot with the contacts work, companies with the civics
-work.
+contacts snapshot. A probe moves when its table is physically retired, not when dbt stops reading
+it: until the drop, the live table still holds the rows and the sweep has to report them.
 
 **Other copies to check:** Databricks Delta time travel on every touched table, dbt
 Cloud run artifacts and logs, Airflow task logs on Astronomer (the loader logs row

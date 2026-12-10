@@ -181,11 +181,14 @@ Copies upstream of the filter that still hold the rows:
   contact-to-company backstop read next. Both were filtered against the register on the copy date,
   so they hold no one registered before then. A person registered after it stays in the copy, as
   they stay in `airbyte_source`: the register plus the staging filter is the control, and the
-  copy-time filter was a one-time cleanup, not a standing guarantee.
+  copy-time filter was a one-time cleanup, not a standing guarantee. The contact filter removed all
+  13 versions of the 3 registered ids, and the companies filter removed none, so neither copy can
+  promote a lower-ranked version of a suppressed object.
 
   The contact and company probes still read the live `airbyte_source` tables and the live contacts
-  snapshot, because those are still what dbt reads. Each probe moves with the model that moves:
-  contacts and the snapshot in the contacts PR, companies in the civics PR.
+  snapshot, because those are still what dbt reads. A probe moves when its table is physically
+  retired, not when dbt stops reading it: until the drop, the live table still holds the rows and
+  the sweep has to report them.
 - `historical.ballotready_records_sent_to_*`, `model_predictions.candidacy_ddhq_matches_*`.
 - `airbyte_source_finance.*`, the Stripe and QuickBooks landing tables. Finance staging
   applies no suppression filter, so `mart_finance` carries what they hold. Anonymizing a

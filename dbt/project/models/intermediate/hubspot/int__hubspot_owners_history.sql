@@ -50,7 +50,7 @@
         teams,
         'array<struct<id:string,name:string,primary:boolean>>'
     ) as teams,
-    cast(userId as bigint) as user_id,
+    userId as user_id,
     archived,
     lastName as last_name,
     to_timestamp(createdAt) as created_at,
