@@ -1,6 +1,8 @@
 ---
 name: dependabot-sweep
-description: Triage the repo's open Dependabot alerts and turn the real ones into a single fix PR. Collapses the alert list by package (one CVE against four manifests is one fix), separates alerts against live manifests from alerts against files that no longer exist, resolves the target version, and checks the transitive parent's constraint allows it before promising a bump. Use when asked to look at, clear, sweep, or open a PR for the Dependabot / security alerts, or when handed a link to the repo's dependabot alerts page.
+description: Triage the repo's open Dependabot alerts and turn the real ones into a single fix PR. Collapses the alert list by package (one CVE against four manifests is one fix), separates alerts against live manifests from alerts against files that no longer exist, resolves the target version, and checks the transitive parent's constraint allows it before promising a bump. Use when asked to look at, clear, sweep, or open a PR for the Dependabot / security alerts, or when handed a link to the repo's dependabot alerts page. Runs in a forked subagent that stops at a local commit. It returns the branch, a drafted PR body and the dead alerts, and the caller opens the PR. Pass a package name to limit the sweep.
+context: fork
+argument-hint: "[package]"
 ---
 
 # Dependabot sweep
@@ -16,6 +18,37 @@ re-enable the dependency graph** in the repository's security settings, which
 rebuilds it from the current tree and drops every stale row. Nothing short of
 that has worked. See step 3, which also lists the plausible-looking approaches
 that do not.
+
+## Running as a fork
+
+In Claude Code this skill runs in a forked subagent (`context: fork`), so the
+alert dumps and scan output stay out of the caller's chat. It needs no
+arguments. A package name, if given, is appended to the end of this prompt as
+`ARGUMENTS:` and limits the sweep to that package.
+
+Work in your own worktree, never the shared main checkout, which can be stale
+or on someone else's branch. Before step 0:
+
+```bash
+MAIN=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+git -C "$MAIN" fetch origin main
+git -C "$MAIN" worktree add --detach "$MAIN/.claude/worktrees/dependabot-sweep" origin/main
+cd "$MAIN/.claude/worktrees/dependabot-sweep"
+```
+
+`ROOT` in step 0 then resolves to that worktree. In step 5, create the branch
+there with `git switch -c "chore/$PKG-security-bump"`.
+
+Go as far as a commit on that branch, with pre-commit and the tests passing.
+Don't push, open the PR, dismiss alerts or change repository settings. The
+caller does those once the user agrees, and opens the PR through the
+`pull-request` skill.
+
+Write the drafted PR body to a file outside the worktree. Then return at most
+about 400 words: the worktree path and branch, the PR body file's path, each
+bump (package, from and to, subprojects, advisories closed), the test results,
+any bump blocked upstream and why, and the dead-alert table from step 6 with
+the rebuild recommendation.
 
 ## 0. Set up, and read this first
 
@@ -371,7 +404,8 @@ name before concluding the sync did not work.
 One PR covers every subproject, since it is one advisory set. Branch as
 `chore/$PKG-security-bump`; these sweeps have no ClickUp ticket, so the
 `{data|eng}-<number>/` convention does not apply. Hand off to the `pull-request` skill to
-open it and drive the delegate reviewer.
+open it and drive the delegate reviewer. As a fork, stop at the commit instead;
+the caller makes that handoff.
 
 The PR body should name each advisory it closes (GHSA id, severity, one-line
 summary), state the version moved from and to, and record the test results. Note
