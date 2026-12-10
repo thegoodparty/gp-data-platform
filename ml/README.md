@@ -41,11 +41,11 @@ beside the script.
 
 ## Viability
 
-`int__civics_viability_scoring` loads the newest version of the five viability
-models and ignores the alias, so setting `production` on them changes nothing
-that scorer reads. Rolling one back needs that scorer to load `production`
-first, which is a change to the scorer. The alias is set anyway so the manifest
-describes what prod serves, and so a later scorer change has something to read.
+`int__civics_viability_scoring` loads the five viability models by their
+`production` alias, so a rollback through this manifest takes effect on the next
+build, the same as turnout and openness. It fails rather than scoring if an
+alias is missing, which is why the first promote run has to land before that
+model builds again.
 
 ## Tags
 

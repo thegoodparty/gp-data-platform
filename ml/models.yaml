@@ -46,10 +46,10 @@ models:
     version: 1
     alias: production
 
-  # Viability: the scorer loads the newest version and no alias is set today.
-  # These versions were copies from sandbox without a `promoted_from` tag, so
-  # each is recorded as registered in place at its newest version. The alias is
-  # new; nothing the scorer reads changes.
+  # Viability: the scorer loads the `production` alias, so a rollback here takes
+  # effect on the next build. These versions were copies from sandbox without a
+  # `promoted_from` tag, so each is recorded as registered in place at its newest
+  # version.
   - name: goodparty_data_catalog.model_predictions.viabilitywithopponentdata
     source: goodparty_data_catalog.model_predictions.viabilitywithopponentdata
     version: 5
