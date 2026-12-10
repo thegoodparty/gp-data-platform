@@ -21,7 +21,7 @@ models:
         data_tests:
           - not_null
       - name: delivered_on
-        description: Last-modified date of that file, which is when DDHQ delivered it.
+        description: The delivery date in that file's name (goodparty_ddhq_YYYYMMDD.csv).
         data_tests:
           - not_null
   - name: stg_ddhq__election_results
