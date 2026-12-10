@@ -44,8 +44,10 @@ plus every variable that call reads (`PKG`, `PARENT`, `PARENT_VERSION`,
 `SUBPROJECT`). Run git through `git -C "$ROOT"` or `( cd "$ROOT/..." && ... )`,
 as the steps below already do. In step 5, create the branch with
 `git -C "$ROOT" switch -c "chore/$PKG-security-bump"`. If that branch already
-exists, an earlier sweep of the package is still open, so stop and return its
-name. Run pre-commit and the commit from `"$ROOT/dbt"`.
+exists from an earlier sweep, stop and return its name and its PR's state
+(`gh pr list --head "chore/$PKG-security-bump" --state all`). The caller
+deletes a merged one or finishes an open one. Run pre-commit and the commit
+from `"$ROOT/dbt"`.
 
 Go as far as a commit on that branch, with pre-commit and the tests passing.
 Don't push, open the PR, dismiss alerts or change repository settings. The

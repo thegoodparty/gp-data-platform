@@ -16,10 +16,10 @@ Conventions for branch names, PR titles, and keeping ticket ids out of committed
 In Claude Code this skill runs in a forked subagent (`context: fork`), so the review rounds stay out of the caller's chat. The fork sees none of that chat, and judging a finding on its merits needs to know why the change looks the way it does. So the arguments (appended to the end of this prompt as `ARGUMENTS:`) must carry:
 
 - **The PR number**, or for a new PR the branch and the path to a drafted PR body. The caller drafts the body because it holds the verification numbers.
-- **The checkout** that has the branch checked out, as an absolute path. In a fork, `cd` doesn't carry from one Bash call to the next, so start every Bash call with `cd <checkout> &&`, and pass `--head <branch>` to `gh pr create`.
+- **The checkout** that has the branch checked out, as an absolute path. In a fork, `cd` doesn't carry from one Bash call to the next, so start every Bash call with `cd <checkout> &&`. For a new PR, push the branch (`git push -u origin <branch>`) before `gh pr create --head <branch>`, because `--head` skips the push and a fork can't answer gh's push prompt.
 - **The rationale**: why the change is shaped as it is, owner rulings, and findings already declined. A path to a spec or ticket folder that holds them works too.
 
-If the checkout is missing, or the PR number and the branch both are, stop and return one line saying what to pass. If the rationale is missing, carry on, but return every judgment call instead of deciding it.
+A relative path in the arguments is relative to the folder the fork starts in, so make each one absolute before the first `cd`. If the checkout is missing, or the PR number and the branch both are, stop and return one line saying what to pass. If the rationale is missing, carry on, but return every judgment call instead of deciding it.
 
 Fix real defects and decline claims you can disprove with evidence, as step 4 says. Stop the loop and return to the caller, without changing code, when a finding:
 
