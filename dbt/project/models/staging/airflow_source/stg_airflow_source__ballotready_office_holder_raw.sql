@@ -45,6 +45,18 @@ select
     cast(
         get_json_object(payload, '$.position.databaseId') as int
     ) as position_database_id,
+    -- The position as the term carries it, for positions the positions query no
+    -- longer returns.
+    get_json_object(payload, '$.position.name') as position_name,
+    get_json_object(payload, '$.position.state') as position_state,
+    get_json_object(payload, '$.position.level') as position_level,
+    cast(get_json_object(payload, '$.position.tier') as int) as position_tier,
+    get_json_object(payload, '$.position.mtfcc') as position_mtfcc,
+    get_json_object(payload, '$.position.geoId') as position_geo_id,
+    cast(
+        get_json_object(payload, '$.position.judicial') as boolean
+    ) as position_is_judicial,
+    cast(get_json_object(payload, '$.position.seats') as int) as position_seats,
     cast(get_json_object(payload, '$.startAt') as date) as start_at,
     cast(get_json_object(payload, '$.endAt') as date) as end_at,
     lower(get_json_object(payload, '$.specificity')) as specificity,

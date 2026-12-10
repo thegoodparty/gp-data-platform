@@ -132,15 +132,27 @@ with
             = 1
     ),
 
-    -- The file's own tier, for the few terms whose position the positions query no
-    -- longer returns
-    -- (126 positions) or returns at a tier outside 1-5 (the backfill seed's tier-6
-    -- positions).
-    file_tier as (
+    -- Position columns fall back to the term's own position, fetched inline, then the
+    -- file's,
+    -- for terms whose position the positions query no longer returns (126 positions);
+    -- the tier
+    -- also covers the backfill seed's tier-6 positions.
+    file_position as (
         select
             try_cast(office_holder_id as int) as office_holder_id,
-            max(try_cast(tier as int)) as tier
-        from {{ ballotready_office_holders_both_layers_with_tier() }}
+            max(try_cast(tier as int)) as tier,
+            max(nullif(position_name, '')) as position_name,
+            max(nullif(state, '')) as state,
+            max(nullif(level, '')) as level,
+            max(nullif(mtfcc, '')) as mtfcc,
+            max(nullif(geo_id, '')) as geo_id,
+            max(try_cast(is_judicial as boolean)) as is_judicial,
+            max(try_cast(number_of_seats as int)) as number_of_seats,
+            max(try_cast(normalized_position_id as int)) as normalized_position_id,
+            max(nullif(normalized_position_name, '')) as normalized_position_name,
+            max(sub_area_name) as sub_area_name,
+            max(sub_area_value) as sub_area_value
+        from {{ ballotready_office_holders_both_layers_with_position() }}
         group by 1
     ),
 
@@ -200,20 +212,32 @@ select
     shaped.file_contacts as contacts,
     shaped.end_at,
     coalesce(shaped.first_name, '') as first_name,
-    position.geo_id as br_geo_id,
+    coalesce(
+        position.geo_id, shaped.position_geo_id, file_position.geo_id
+    ) as br_geo_id,
     term_geofence.geofence_id as br_geofence_id,
     shaped.database_id as br_id,
-    position.is_judicial,
+    coalesce(
+        position.is_judicial, shaped.position_is_judicial, file_position.is_judicial
+    ) as is_judicial,
     shaped.is_off_cycle,
     shaped.is_vacant,
     coalesce(shaped.last_name, '') as last_name,
-    lower(position.level) as level,
+    lower(
+        coalesce(position.level, shaped.position_level, file_position.level)
+    ) as level,
     coalesce(shaped.middle_name, '') as middle_name,
-    position.mtfcc,
+    coalesce(position.mtfcc, shaped.position_mtfcc, file_position.mtfcc) as mtfcc,
     coalesce(shaped.nickname, '') as nickname,
-    position.normalized_position.databaseid as br_normalized_position_id,
-    normalized_position.name as normalized_position_name,
-    position.seats as number_of_seats,
+    coalesce(
+        position.normalized_position.databaseid, file_position.normalized_position_id
+    ) as br_normalized_position_id,
+    coalesce(
+        normalized_position.name, file_position.normalized_position_name
+    ) as normalized_position_name,
+    coalesce(
+        position.seats, shaped.position_seats, file_position.number_of_seats
+    ) as number_of_seats,
     shaped.created_at as office_holder_created_at,
     shaped.database_id as br_office_holder_id,
     coalesce(shaped.address.addressline1, '') as office_holder_mailing_address_line_1,
@@ -225,18 +249,26 @@ select
     coalesce(shaped.office_title, '') as office_title,
     transform(shaped.parties, party -> party.name) as party_names,
     shaped.position_database_id as br_position_id,
-    position.name as position_name,
+    coalesce(
+        position.name, shaped.position_name, file_position.position_name
+    ) as position_name,
     shaped.start_at,
-    position.state,
-    coalesce(position.sub_area_name, '') as sub_area_name,
+    coalesce(position.state, shaped.position_state, file_position.state) as state,
+    coalesce(position.sub_area_name, file_position.sub_area_name, '') as sub_area_name,
     -- The API has no secondary sub-area.
     '' as sub_area_name_secondary,
-    coalesce(position.sub_area_value, '') as sub_area_value,
+    coalesce(
+        position.sub_area_value, file_position.sub_area_value, ''
+    ) as sub_area_value,
     '' as sub_area_value_secondary,
     coalesce(shaped.suffix, '') as suffix,
     shaped.specificity as term_date_specificity,
     case
-        when position.tier between 1 and 5 then position.tier else file_tier.tier
+        when position.tier between 1 and 5
+        then position.tier
+        when shaped.position_tier between 1 and 5
+        then shaped.position_tier
+        else file_position.tier
     end as br_position_tier,
     shaped.file_urls as urls,
     get(
@@ -284,7 +316,7 @@ left join
     normalized_position
     on position.normalized_position.databaseid = normalized_position.database_id
 left join file_candidacy on shaped.database_id = file_candidacy.office_holder_id
-left join file_tier on shaped.database_id = file_tier.office_holder_id
+left join file_position on shaped.database_id = file_position.office_holder_id
 left join won_candidacy on shaped.database_id = won_candidacy.office_holder_id
 left join term_geofence on shaped.database_id = term_geofence.office_holder_id
 left join s3_first_seen on shaped.database_id = s3_first_seen.office_holder_id

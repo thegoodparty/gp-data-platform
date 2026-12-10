@@ -64,13 +64,39 @@
 {% endmacro %}
 
 
-{% macro ballotready_office_holders_both_layers_with_tier() %}
-    {#- The S3 office-holder file's term id and position tier, frozen and landed. -#}
+{% macro ballotready_office_holders_both_layers_with_position() %}
+    {#- The S3 office-holder file's term id and its position columns, frozen and landed. -#}
     (
-        select office_holder_id, tier
+        select
+            office_holder_id,
+            tier,
+            position_name,
+            state,
+            level,
+            mtfcc,
+            geo_id,
+            is_judicial,
+            number_of_seats,
+            normalized_position_id,
+            normalized_position_name,
+            sub_area_name,
+            sub_area_value
         from {{ source("airbyte_source", "ballotready_s3_office_holders_v3") }}
         union all
-        select office_holder_id, tier
+        select
+            office_holder_id,
+            tier,
+            position_name,
+            state,
+            level,
+            mtfcc,
+            geo_id,
+            is_judicial,
+            number_of_seats,
+            normalized_position_id,
+            normalized_position_name,
+            sub_area_name,
+            sub_area_value
         from {{ source("ballotready", "office_holders_v3") }}
     )
 {% endmacro %}
