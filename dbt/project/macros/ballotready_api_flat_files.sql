@@ -64,11 +64,13 @@
 {% endmacro %}
 
 
-{% macro ballotready_office_holders_both_layers_with_position() %}
-    {#- The S3 office-holder file's term id and its position columns, frozen and landed. -#}
+{% macro ballotready_office_holders_file_deliveries() %}
+    {#- Every S3 office-holder delivery, frozen and landed, with its file date, so a reader can
+        take a term's latest delivery rather than mix values across files. -#}
     (
         select
             office_holder_id,
+            candidacy_id,
             tier,
             position_name,
             state,
@@ -80,11 +82,20 @@
             normalized_position_id,
             normalized_position_name,
             sub_area_name,
-            sub_area_value
+            sub_area_value,
+            cast(
+                try_to_timestamp(
+                    regexp_extract(
+                        _ab_source_file_url, '([0-9]{4}_[0-9]{2}_[0-9]{2})', 1
+                    ),
+                    'yyyy_MM_dd'
+                ) as date
+            ) as file_date
         from {{ source("airbyte_source", "ballotready_s3_office_holders_v3") }}
         union all
         select
             office_holder_id,
+            candidacy_id,
             tier,
             position_name,
             state,
@@ -96,19 +107,8 @@
             normalized_position_id,
             normalized_position_name,
             sub_area_name,
-            sub_area_value
-        from {{ source("ballotready", "office_holders_v3") }}
-    )
-{% endmacro %}
-
-
-{% macro ballotready_office_holders_file_layers() %}
-    {#- The S3 office-holder file's term-to-candidacy links, frozen and landed, without the API. -#}
-    (
-        select candidate_id, candidacy_id, office_holder_id
-        from {{ source("airbyte_source", "ballotready_s3_office_holders_v3") }}
-        union all
-        select candidate_id, candidacy_id, office_holder_id
+            sub_area_value,
+            _source_filename_date as file_date
         from {{ source("ballotready", "office_holders_v3") }}
     )
 {% endmacro %}

@@ -36,13 +36,25 @@ with
     -- The API term carries no candidacy; the file linked a term to the one that won
     -- it, and
     -- that link is kept for every term the file carried, since Win's ICP gate reads it.
+    -- A term's latest S3 delivery, so its link and position columns come from one file.
+    latest_file_row as (
+        select *
+        from {{ ballotready_office_holders_file_deliveries() }}
+        where try_cast(office_holder_id as int) is not null
+        qualify
+            row_number() over (
+                partition by try_cast(office_holder_id as int)
+                order by file_date desc nulls last
+            )
+            = 1
+    ),
+
     file_candidacy as (
         select
             try_cast(office_holder_id as int) as office_holder_id,
-            max(try_cast(candidacy_id as int)) as candidacy_id
-        from {{ ballotready_office_holders_file_layers() }}
+            try_cast(candidacy_id as int) as candidacy_id
+        from latest_file_row
         where try_cast(candidacy_id as int) is not null
-        group by 1
     ),
 
     -- Candidacies before suppression, so a suppressed winning candidacy still links
@@ -140,20 +152,19 @@ with
     file_position as (
         select
             try_cast(office_holder_id as int) as office_holder_id,
-            max(try_cast(tier as int)) as tier,
-            max(nullif(position_name, '')) as position_name,
-            max(nullif(state, '')) as state,
-            max(nullif(level, '')) as level,
-            max(nullif(mtfcc, '')) as mtfcc,
-            max(nullif(geo_id, '')) as geo_id,
-            max(try_cast(is_judicial as boolean)) as is_judicial,
-            max(try_cast(number_of_seats as int)) as number_of_seats,
-            max(try_cast(normalized_position_id as int)) as normalized_position_id,
-            max(nullif(normalized_position_name, '')) as normalized_position_name,
-            max(sub_area_name) as sub_area_name,
-            max(sub_area_value) as sub_area_value
-        from {{ ballotready_office_holders_both_layers_with_position() }}
-        group by 1
+            try_cast(tier as int) as tier,
+            nullif(position_name, '') as position_name,
+            nullif(state, '') as state,
+            nullif(level, '') as level,
+            nullif(mtfcc, '') as mtfcc,
+            nullif(geo_id, '') as geo_id,
+            try_cast(is_judicial as boolean) as is_judicial,
+            try_cast(number_of_seats as int) as number_of_seats,
+            try_cast(normalized_position_id as int) as normalized_position_id,
+            nullif(normalized_position_name, '') as normalized_position_name,
+            sub_area_name,
+            sub_area_value
+        from latest_file_row
     ),
 
     -- First seen: the earliest S3 file date for ids the file carried, else our first
