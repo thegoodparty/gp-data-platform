@@ -29,14 +29,17 @@ appended to the end of this prompt as `ARGUMENTS:`:
   missing, infer the arm as Step 2 describes and mark the holdout-gate box
   unconfirmed.
 - **Whether the 00:02 build has landed the run.** Step 1's readings mean
-  different things before and after it.
+  different things before and after it. If it's missing, treat the build as
+  not landed and mark the checks that need the landed build as unread.
 
 Two limits on what the fork does:
 
-- **Writes.** It may run the supervised-monitoring inserts for a run key that
-  has no rows yet. It never deletes, and never fills the hand-audit columns
-  (`audit_verdict`, `prod_row_correct`, `audit_note`, `audited_at`,
-  `audited_by`). Propose those verdicts in the report.
+- **Writes.** It writes to no table. Where the supervised-monitoring procedure
+  inserts rows, build the `shadow-<date>-partNN.sql` files, then return their
+  paths and the `--shape` you used with the reason for it. The caller runs
+  them. Never fill the hand-audit columns (`audit_verdict`,
+  `prod_row_correct`, `audit_note`, `audited_at`, `audited_by`); propose
+  those verdicts in the report.
 - **Step 5's fan-out.** Use it if the Agent tool is available. If not, write
   the stratified sample to a CSV and return its path, so the caller can run
   the spot-check.

@@ -152,7 +152,7 @@ Run the affected mart too, not just the model you edited, and confirm the record
 
 ## 7. Open the PR and clear review
 
-Use the **`pull-request` skill** for this step — it covers the pre-commit gate, triggering the delegate reviewer, judging its findings, and reporting approval with CI state. It runs as a forked subagent that cannot see this session, so pass the branch and a drafted body file (or the PR number), the worktree, and the root cause and fix rationale from your ticket note.
+Use the **`pull-request` skill** for this step — it covers the pre-commit gate, triggering the delegate reviewer, judging its findings, and reporting approval with CI state. It runs as a forked subagent that cannot see this session, so pass the branch and a drafted body file (or the PR number), the checkout holding the branch, and the root cause and fix rationale from your ticket note.
 
 Two things specific to a ticket PR: the body leads with the root cause, the fix and why it is shaped that way, and a verification section with the actual numbers from step 6. And if a generalized process would help future tickets of this class, propose it in the PR description. Otherwise keep it short.
 

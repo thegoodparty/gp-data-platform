@@ -31,13 +31,19 @@ or on someone else's branch. Before step 0:
 
 ```bash
 MAIN=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
-git -C "$MAIN" fetch origin main
-git -C "$MAIN" worktree add --detach "$MAIN/.claude/worktrees/dependabot-sweep" origin/main
-cd "$MAIN/.claude/worktrees/dependabot-sweep"
+WT="$MAIN/.claude/worktrees/dependabot-sweep-$(date +%Y%m%d-%H%M%S)"
+git -C "$MAIN" fetch origin main &&
+  git -C "$MAIN" worktree add --detach "$WT" origin/main &&
+  echo "ROOT=$WT MAIN=$MAIN"
 ```
 
-`ROOT` in step 0 then resolves to that worktree. In step 5, create the branch
-there with `git switch -c "chore/$PKG-security-bump"`.
+If the `worktree add` fails, stop and return the error. In a fork, `cd` and
+variables don't carry from one Bash call to the next. So start every later call
+with the printed `ROOT=... MAIN=...` line instead of step 0's `git rev-parse`, and
+run git through `git -C "$ROOT"` or `( cd "$ROOT/..." && ... )`, as the steps
+below already do. In step 5, create the branch with
+`git -C "$ROOT" switch -c "chore/$PKG-security-bump"`. Run pre-commit and
+the commit from `"$ROOT/dbt"`.
 
 Go as far as a commit on that branch, with pre-commit and the tests passing.
 Don't push, open the PR, dismiss alerts or change repository settings. The
@@ -48,7 +54,8 @@ Write the drafted PR body to a file outside the worktree. Then return at most
 about 400 words: the worktree path and branch, the PR body file's path, each
 bump (package, from and to, subprojects, advisories closed), the test results,
 any bump blocked upstream and why, and the dead-alert table from step 6 with
-the rebuild recommendation.
+the rebuild recommendation. If no live alert needs a bump, remove the worktree
+(`git -C "$MAIN" worktree remove "$ROOT"`) and return only the dead-alert table.
 
 ## 0. Set up, and read this first
 
