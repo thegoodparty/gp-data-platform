@@ -55,6 +55,18 @@ ANCHOR_TABLES = [
     # post-2026-11-16 export is only here. The frozen pair above stays: those rows still exist.
     ("br_candidacies_landed", "raw.ballotready.candidacies_v3", "last_name"),
     ("br_office_holders_landed", "raw.ballotready.office_holders_v3", "last_name"),
+    # The API landings. After the S3 drops stop on 2027-01-01, a person who first appears in
+    # BallotReady is only here.
+    (
+        "br_api_person",
+        f"{CATALOG}.airflow_source.ballotready_person_raw",
+        "get_json_object(payload, '$.lastName')",
+    ),
+    (
+        "br_api_office_holder",
+        f"{CATALOG}.airflow_source.ballotready_office_holder_raw",
+        "get_json_object(payload, '$.person.lastName')",
+    ),
     ("ts_candidates", f"{CATALOG}.airbyte_source.techspeed_gdrive_candidates", "last_name"),
     ("ts_officeholders", f"{CATALOG}.airbyte_source.techspeed_gdrive_officeholders", "last_name"),
     ("sent_to_hubspot", f"{CATALOG}.historical.ballotready_records_sent_to_hubspot", "last_name"),
@@ -75,7 +87,11 @@ SEGMENT_TABLES = [
 NO_PERSON_COLUMNS = [
     ("airbyte_source.ballotready_s3_recruitment_v1", "race and position level only"),
     ("airbyte_source.ddhq_elections_gsheet_*", "race level only, keyed on race_id"),
-    ("airbyte_source.ballotready_api_*", "CivicEngine GraphQL carries no person names"),
+    ("airbyte_source.ballotready_api_*", "frozen Airbyte GraphQL copy: race, office and place level"),
+    (
+        "airflow_source.ballotready_* (other than person, candidacy, office_holder)",
+        "race, office and place level",
+    ),
 ]
 
 
@@ -394,6 +410,22 @@ def build_probes(
                 from {CATALOG}.airflow_source.ballotready_person_raw
                 where lower(get_json_object(payload, '$.lastName')) like {last_like}
                    or {blob("payload")}""",
+        ),
+        (
+            "B vendor civic",
+            # Terms carry the person's name, office contacts and mailing address inline.
+            "airflow_source.ballotready_office_holder_raw",
+            f"""select distinct requested_id as br_office_holder_id,
+                       get_json_object(payload, '$.person.databaseId') as br_person_id,
+                       get_json_object(payload, '$.person.firstName') as first_name,
+                       get_json_object(payload, '$.person.lastName') as last_name,
+                       get_json_object(payload, '$.officeTitle') as office_title
+                from {CATALOG}.airflow_source.ballotready_office_holder_raw
+                where payload is not null
+                  and (lower(get_json_object(payload, '$.person.lastName')) like {last_like}
+                       or lower(get_json_object(payload, '$.person.nickname')) like {last_like}
+                       or {blob("get_json_object(payload, '$.contacts')")}
+                       or {blob("get_json_object(payload, '$.addresses')")})""",
         ),
         (
             "B vendor civic",
