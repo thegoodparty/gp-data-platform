@@ -178,22 +178,50 @@
     predicates read are projected, so this stays cheap against a table that holds every vintage.
 -#}
 {% macro ballotready_candidacies_both_layers() %}
+    {#- The S3 file layers plus the API landing, which holds every candidacy since the files
+        stopped. Names come from the person landing, as the API candidacy carries only ids. -#}
     (
         select candidate_id, candidacy_id, race_id, first_name, last_name
         from {{ source("airbyte_source", "ballotready_s3_candidacies_v3") }}
         union all
         select candidate_id, candidacy_id, race_id, first_name, last_name
         from {{ source("ballotready", "candidacies_v3") }}
+        union all
+        select
+            get_json_object(
+                candidacy.payload, '$.candidate.databaseId'
+            ) as candidate_id,
+            cast(candidacy.requested_id as string) as candidacy_id,
+            get_json_object(candidacy.payload, '$.race.databaseId') as race_id,
+            get_json_object(person.payload, '$.firstName') as first_name,
+            get_json_object(person.payload, '$.lastName') as last_name
+        from {{ source("airflow_source", "ballotready_candidacy_raw") }} as candidacy
+        left join
+            {{ source("airflow_source", "ballotready_person_raw") }} as person
+            on person.requested_id = cast(
+                get_json_object(candidacy.payload, '$.candidate.databaseId') as bigint
+            )
+            and person.payload is not null
+        where candidacy.payload is not null
     )
 {% endmacro %}
 
 
 {% macro ballotready_office_holders_both_layers() %}
+    {#- The S3 file layers plus the API office-holder landing. The landing carries no candidacy,
+        so a term is matched there by its person. -#}
     (
         select candidate_id, candidacy_id, office_holder_id
         from {{ source("airbyte_source", "ballotready_s3_office_holders_v3") }}
         union all
         select candidate_id, candidacy_id, office_holder_id
         from {{ source("ballotready", "office_holders_v3") }}
+        union all
+        select
+            get_json_object(payload, '$.person.databaseId') as candidate_id,
+            cast(null as string) as candidacy_id,
+            cast(requested_id as string) as office_holder_id
+        from {{ source("airflow_source", "ballotready_office_holder_raw") }}
+        where payload is not null and requested_id <> 0
     )
 {% endmacro %}

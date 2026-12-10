@@ -100,3 +100,15 @@
         from {{ source("ballotready", "office_holders_v3") }}
     )
 {% endmacro %}
+
+
+{% macro ballotready_office_holders_file_layers() %}
+    {#- The S3 office-holder file's term-to-candidacy links, frozen and landed, without the API. -#}
+    (
+        select candidate_id, candidacy_id, office_holder_id
+        from {{ source("airbyte_source", "ballotready_s3_office_holders_v3") }}
+        union all
+        select candidate_id, candidacy_id, office_holder_id
+        from {{ source("ballotready", "office_holders_v3") }}
+    )
+{% endmacro %}

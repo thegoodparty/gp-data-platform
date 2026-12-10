@@ -40,7 +40,7 @@ with
         select
             try_cast(office_holder_id as int) as office_holder_id,
             max(try_cast(candidacy_id as int)) as candidacy_id
-        from {{ ballotready_office_holders_both_layers() }}
+        from {{ ballotready_office_holders_file_layers() }}
         where try_cast(candidacy_id as int) is not null
         group by 1
     ),
@@ -333,3 +333,13 @@ left join won_candidacy on shaped.database_id = won_candidacy.office_holder_id
 left join term_geofence on shaped.database_id = term_geofence.office_holder_id
 left join s3_first_seen on shaped.database_id = s3_first_seen.office_holder_id
 left join api_first_seen on shaped.database_id = api_first_seen.office_holder_id
+-- Suppression here too, not only in the staging view: this table holds the term's
+-- PII, and a
+-- term is suppressed by its winning candidacy as well as its person.
+where
+    {{
+        dsar_br_not_suppressed(
+            "shaped.person_database_id",
+            "coalesce(file_candidacy.candidacy_id, won_candidacy.candidacy_id)",
+        )
+    }}
