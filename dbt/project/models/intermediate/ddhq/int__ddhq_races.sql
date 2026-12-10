@@ -5,12 +5,12 @@
 with
     reported as (
         select *, true as is_reported
-        from {{ ref("stg_airbyte_source__ddhq_elections_gsheet_reported_races") }}
+        from {{ ref("stg_ddhq__elections_reported_races") }}
     ),
 
     upcoming as (
         select u.*, false as is_reported
-        from {{ ref("stg_airbyte_source__ddhq_elections_gsheet_upcoming_races") }} as u
+        from {{ ref("stg_ddhq__elections_upcoming_races") }} as u
         left anti join reported as r on u.ddhq_race_id = r.ddhq_race_id
     )
 

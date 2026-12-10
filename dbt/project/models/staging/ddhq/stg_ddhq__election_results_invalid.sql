@@ -7,12 +7,13 @@
 -- unresolvable_state: race_name does not start with a recognized state name
 --
 with
-    source as ({{ ddhq_gdrive_election_results_merged() }}),
+    source as ({{ ddhq_election_results_merged() }}),
 
     renamed as (
         select
-            _airbyte_raw_id,
-            _airbyte_extracted_at,
+            -- Same key as the results staging model, which excludes these rows by it.
+            sha2(to_json(struct(*)), 256) as source_row_id,
+            _file_metadata.file_modification_time as source_file_modified_at,
             cast(date as date) as election_date,
             cast(try_cast(race_id as float) as int) as ddhq_race_id,
             candidate,
@@ -21,7 +22,7 @@ with
             cast(cast(nullif(candidate_id, '') as float) as int) as candidate_id,
             election_type,
             candidate_party,
-            _ab_source_file_url
+            _file_metadata.file_name as source_file
         from source
     ),
 
@@ -57,8 +58,8 @@ with
     )
 
 select
-    _airbyte_raw_id,
-    _airbyte_extracted_at,
+    source_row_id,
+    source_file_modified_at,
     election_date,
     ddhq_race_id,
     candidate_id,
@@ -68,7 +69,7 @@ select
     candidate_party,
     is_winner,
     invalid_reason,
-    _ab_source_file_url
+    source_file
 from with_checks
 where
     invalid_reason is not null

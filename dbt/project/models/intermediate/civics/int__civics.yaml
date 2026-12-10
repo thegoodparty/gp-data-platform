@@ -2221,7 +2221,7 @@ models:
 
       Sources: int__ballotready_s3_candidacies_gated (BR feed, API status gate),
       stg_airbyte_source__techspeed_gdrive_candidates (TS),
-      stg_airbyte_source__ddhq_gdrive_election_results (DDHQ),
+      stg_ddhq__election_results (DDHQ),
       campaigns mart (GP API). The gp_api side resolves election_stage and
       br_race_id deterministically from PD's pledged ballotready_race_id
       against BR's race spine (~94% coverage); both fields are null for the
@@ -2341,7 +2341,8 @@ models:
         description: >
           Source-native record timestamp for the person id mint. Populated only
           for techspeed (min processing date across delivery duplicates, airbyte
-          extract as parse fallback) and ddhq (airbyte extract time); null for
+          extract as parse fallback) and ddhq (the file time, floored at the
+          first Airbyte load); null for
           ballotready and gp_api, whose values are computed in
           int__civics_person_canonical_ids from their native person-grain ids.
 

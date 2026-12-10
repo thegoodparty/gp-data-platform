@@ -151,7 +151,7 @@ with
                 ),
                 x -> length(x) >= 3
             ) t
-        from goodparty_data_catalog.dbt.stg_airbyte_source__ddhq_gdrive_election_results
+        from goodparty_data_catalog.dbt.stg_ddhq__election_results
         where election_date >= '2025-06-01'
     ),
     dd as (select d.*, array_except(t, (select stop from w)) loc from dd0 d),

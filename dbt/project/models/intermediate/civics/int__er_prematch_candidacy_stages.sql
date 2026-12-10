@@ -227,7 +227,7 @@ with
     -- from the staging model.
     ddhq_staging as (
         select *
-        from {{ ref("stg_airbyte_source__ddhq_gdrive_election_results") }}
+        from {{ ref("stg_ddhq__election_results") }}
         where
             ddhq_race_id is not null
             and candidate_id is not null
@@ -278,9 +278,12 @@ with
             cast(null as string) as br_candidacy_id,
             cast(null as string) as seat_name,
             cast(null as string) as partisan_type,
-            -- DDHQ has no native created field; the single master CSV shares one
-            -- extract time, so this is deterministic and full-refresh safe.
-            d._airbyte_extracted_at as first_seen_at
+            -- DDHQ has no native created field, so this is the row's file time,
+            -- floored at DDHQ's first load under Airbyte: the move to raw.ddhq
+            -- must not make existing rows look earlier and flip minted ids.
+            greatest(
+                d.source_file_modified_at, timestamp '2026-07-01T23:51:08.244Z'
+            ) as first_seen_at
         from ddhq_staging as d
     ),
 

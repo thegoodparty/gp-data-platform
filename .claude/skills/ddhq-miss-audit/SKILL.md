@@ -51,7 +51,7 @@ output CSVs land there.
 ## Step 0: freshness gate
 
 Confirm `er_source.clustered_candidacy_stages` reflects the latest matcha run and
-`dbt.stg_airbyte_source__ddhq_gdrive_election_results` has the latest DDHQ load
+`dbt.stg_ddhq__election_results` has the latest DDHQ load
 (`max(election_date)` should cover your window). State both in the report.
 
 ## Step 1: deterministic pre-pass (classify.sql)

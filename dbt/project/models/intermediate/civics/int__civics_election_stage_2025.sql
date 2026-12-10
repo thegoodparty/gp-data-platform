@@ -73,14 +73,14 @@ with
             ) as election_stage_date,
             any_value(m.ddhq_race_name) as ddhq_race_name,
             any_value(r.total_number_of_ballots_in_race) as total_votes_cast,
-            max(r._airbyte_extracted_at) as _airbyte_extracted_at,
+            max(r.source_file_modified_at) as ddhq_loaded_at,
             max(c.updated_at) as src_updated_at
         from {{ ref("int__gp_ai_election_match") }} as m
         inner join
             {{ ref("int__civics_candidacy_2025") }} as c
             on c.gp_candidacy_id = m.gp_candidacy_id
         left join
-            {{ ref("stg_airbyte_source__ddhq_gdrive_election_results") }} as r
+            {{ ref("stg_ddhq__election_results") }} as r
             on r.ddhq_race_id = m.ddhq_race_id
             and r.candidate_id = m.ddhq_candidate_id
         where m.ddhq_race_id is not null and c.gp_election_id is not null
@@ -118,7 +118,7 @@ with
             election_stage_date,
             ddhq_race_name,
             total_votes_cast,
-            _airbyte_extracted_at,
+            ddhq_loaded_at,
             src_updated_at
         from ddhq_stages
 
@@ -133,7 +133,7 @@ with
             election_stage_date,
             cast(null as string) as ddhq_race_name,
             cast(null as string) as total_votes_cast,
-            cast(null as timestamp) as _airbyte_extracted_at,
+            cast(null as timestamp) as ddhq_loaded_at,
             src_updated_at
         from hubspot_only_stages
     )
@@ -150,7 +150,7 @@ select
     c.ddhq_race_name,
     bp.br_position_id,
     c.total_votes_cast,
-    coalesce(c._airbyte_extracted_at, c.src_updated_at) as created_at
+    coalesce(c.ddhq_loaded_at, c.src_updated_at) as created_at
 from combined as c
 left join
     br_position_per_stage as bp

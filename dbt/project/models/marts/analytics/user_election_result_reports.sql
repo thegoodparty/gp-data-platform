@@ -70,7 +70,7 @@ with
 
     ddhq_reports as (
         select candidate_id, ddhq_race_id, min(delivered_on) as reported_on
-        from {{ ref("stg_airbyte_source__ddhq_gdrive_election_result_deliveries") }}
+        from {{ ref("stg_ddhq__election_result_deliveries") }}
         where is_winner is not null
         group by candidate_id, ddhq_race_id
     ),

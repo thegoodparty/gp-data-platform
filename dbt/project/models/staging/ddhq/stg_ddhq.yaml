@@ -1,6 +1,6 @@
 models:
 
-  - name: stg_airbyte_source__ddhq_gdrive_election_result_deliveries
+  - name: stg_ddhq__election_result_deliveries
     description: >
       DDHQ result rows as delivered in the Google Drive feed, one row per row
       of each file, with the file's date. The delivery feed only, without the
@@ -24,8 +24,10 @@ models:
         description: Last-modified date of that file, which is when DDHQ delivered it.
         data_tests:
           - not_null
-  - name: stg_airbyte_source__ddhq_gdrive_election_results
-    description: Election results data load from ddhq google drive
+  - name: stg_ddhq__election_results
+    description: >
+      DDHQ election results from the Google Drive CSV feed (raw.ddhq), with the
+      one-off master backfill authoritative up to its last date
     columns:
       - name: state_postal_code
         description: 2-letter state code resolved from race_name prefix via clean_states
@@ -67,7 +69,7 @@ models:
               - candidate_id
               - candidate
 
-  - name: stg_airbyte_source__ddhq_elections_gsheet_reported_races
+  - name: stg_ddhq__elections_reported_races
     description: >
       Race-level rows from the DDHQ Elections gsheet for races whose results
       have been reported. One row per ddhq_race_id.
@@ -107,7 +109,7 @@ models:
         data_tests:
           - not_null
 
-  - name: stg_airbyte_source__ddhq_elections_gsheet_upcoming_races
+  - name: stg_ddhq__elections_upcoming_races
     description: >
       Race-level rows from the DDHQ Elections gsheet for races whose results
       have not yet been reported. One row per ddhq_race_id.
@@ -147,7 +149,7 @@ models:
         data_tests:
           - not_null
 
-  - name: stg_airbyte_source__ddhq_gdrive_election_results_invalid
+  - name: stg_ddhq__election_results_invalid
     description: >
       DDHQ election results rows that fail data quality checks.
       Captures rows with null candidate_id (non-numeric source values)
@@ -155,7 +157,8 @@ models:
       (e.g. city-prefixed names like "Grand Prairie City Council").
       Used for data quality monitoring and investigation.
     columns:
-      - name: _airbyte_raw_id
+      - name: source_row_id
+        description: Hash of the source row and its file; the key the results model excludes these rows by.
         data_tests:
           - unique
           - not_null
