@@ -148,7 +148,8 @@ with
             nullif(trim(o.state), '') as state,
             nullif(trim(o.email), '') as email,
             nullif(trim(o.phone), '') as phone,
-            {{ parse_party_affiliation("get(o.party_names, 0)") }} as party
+            -- Whole list, as for terms: BallotReady's party order is not stable.
+            {{ parse_party_affiliation("array_join(o.party_names, ', ')") }} as party
         from records as r
         inner join
             {{ ref("stg_airbyte_source__ballotready_s3_office_holders_v3") }} as o
