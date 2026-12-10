@@ -91,6 +91,32 @@
 {% endmacro %}
 
 
+{% macro dsar_br_candidacy_not_suppressed(candidacy_id_column) %}
+    {#- For feeds keyed on a candidacy alone (stances, endorsements): its own id, or the
+        person the candidacy landing says it belongs to. -#}
+    {{ dsar_not_suppressed(candidacy_id_column, "br_candidacy_id") }}
+    and not exists (
+        select 1
+        from
+            (
+                select requested_id as suppressed_candidacy_id
+                from {{ source("airflow_source", "ballotready_candidacy_raw") }}
+                where
+                    payload is not null
+                    and not (
+                        {{
+                            dsar_not_suppressed(
+                                "get_json_object(payload, '$.candidate.databaseId')",
+                                "br_person_id",
+                            )
+                        }}
+                    )
+            ) as suppressed
+        where suppressed.suppressed_candidacy_id = {{ candidacy_id_column }}
+    )
+{% endmacro %}
+
+
 {% macro dsar_not_suppressed_via_br_candidacy(
     race_id_column, first_name_column, cleaned_last_name_column
 ) %}

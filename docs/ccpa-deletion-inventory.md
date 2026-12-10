@@ -30,20 +30,36 @@ Clear obligation since this is data the person gave us:
 This is the ambiguous group. It is public-records data about candidates and
 officeholders, obtained from vendors.
 
-Note that the sources pulled from the CivicEngine GraphQL API connection does
-not carry person names. It ingests `election`, `position`, `position_to_place`,
-`race`, `place`, `issue`, and `mtfcc`. `race.candidacies` is an array of ids
-only. The email and phone fields on `place` and `position` are the election
-office's contact details and filing office details, not an individual's. So
-re-querying the CivicEngine API cannot reintroduce this person.
+BallotReady person-level data reaches us two ways. From 2027-01-01 only the first is live.
 
-All BallotReady person-level data reaches us through the S3 CSV drops instead.
+1. **The CivicEngine GraphQL API**, pulled by the `extract_ballotready` Airflow DAG into
+   `airflow_source.ballotready_*_raw`. Three of those landings carry people: `person`
+   (names, contacts, bio, URLs), `candidacy` (the candidate's person id and parties) and
+   `office_holder` (the person's name, office contacts and mailing address). The rest
+   (`election`, `position`, `position_to_place`, `race`, `place`, `mtfcc`, `issue`,
+   `position_geofence` and the other lookups) are race, office and place level only. The
+   email and phone fields on `place` and `position` are an election or filing office's,
+   not an individual's.
+2. **The S3 CSV drops** (`candidacies_v3`, `office_holders_v3`, `recruitment_v1`), which
+   stop on 2027-01-01 when the contract ends. Their warehouse copies stay frozen after
+   that and still hold the rows.
+
+The three tables downstream models read, `stg_airbyte_source__ballotready_s3_candidacies_v3`,
+`..._office_holders_v3` and `..._recruitment_v1`, kept their S3 names but are rebuilt from
+the API (`int__ballotready_api_*`), plus the S3 rows the API no longer returns. Both
+layers are filtered with `dsar_not_suppressed`, and so is every API staging model that
+carries a person: person, candidacy, office holder, and the candidate's stances and
+endorsements (by candidacy, or by the person the candidacy landing names).
+
+Re-querying the API can bring a suppressed person back into the landing tables; it
+cannot bring them past staging. The register is the control, as for the S3 drops.
 
 | Where | What | Find by | Delete | Comes back? |
 |---|---|---|---|---|
-| `s3://goodparty-ballotready/` | `candidacies_v3_*.csv`, `office_holders_v3_*.csv`, `recruitment_v1_*.csv`. Vendor drops, one file per delivery, all vintages retained. | Name search in CSV | Vendor-supplied files. Deleting our copies is possible but the next drop reintroduces the record. | Yes, weekly. The connection runs five times every Monday. |
-| `airbyte_source.ballotready_s3_candidacies_v3`, `..._office_holders_v3`, `..._recruitment_v1` | Candidate and officeholder records with names, and contact details on some rows | `id`, name | `DELETE` in Databricks | Yes, on the next Monday sync |
-| `raw.ballotready.candidacies_v3`, `..._office_holders_v3`, `..._recruitment_v1` | The same records landed by the loader DAG, one row per id per weekly export, append-only | `id`, name | Kept for reference. Vendor civic records are filtered by `dsar_not_suppressed` downstream rather than deleted. | No, once the weekly lands stop |
+| `airflow_source.ballotready_person_raw`, `..._candidacy_raw`, `..._office_holder_raw` | API landings: person names, contacts and bio; candidacies keyed on the person id; office-holder terms with the person's name, office contacts and mailing address. Append-only: every pull lands a new row per id. | `requested_id`, `$.person.databaseId`, name in `payload` | Kept. Filtered by `dsar_not_suppressed` at staging, like the S3 copies. | Yes, on every pull. |
+| `s3://goodparty-ballotready/` | `candidacies_v3_*.csv`, `office_holders_v3_*.csv`, `recruitment_v1_*.csv`. Vendor drops, one file per delivery, all vintages retained. | Name search in CSV | Vendor-supplied files. Deleting our copies is possible but the next drop reintroduces the record. | No, after 2027-01-01. The contract ends and the drops stop. |
+| `airbyte_source.ballotready_s3_candidacies_v3`, `..._office_holders_v3`, `..._recruitment_v1` | Candidate and officeholder records with names, and contact details on some rows | `id`, name | Kept. Frozen since 2026-11-16, and filtered at staging. | No |
+| `raw.ballotready.candidacies_v3`, `..._office_holders_v3`, `..._recruitment_v1` | The same records landed by the loader DAG, one row per id per weekly export, append-only | `id`, name | Kept for reference. Vendor civic records are filtered by `dsar_not_suppressed` downstream rather than deleted. | No, after 2027-01-01, when the weekly lands stop |
 | `airbyte_source.techspeed_gdrive_candidates`, `..._officeholders`, `..._marketing_data_enrichment` | Contact enrichment. This is the most sensitive part of group B because enrichment adds personal contact details that are not in the public record. | Name, email | `DELETE`, plus remove the source CSV | Yes. The GDrive connection runs twice daily and is `incremental_append`, so every historical file row is retained. |
 | Google Drive folder `1LkfBb77fpxrJ-PL8QvWbISyWCW9PHmUm` | TechSpeed candidate and officeholder CSVs, `*_clean_utf8_nobom.csv` | Filename plus row search | Delete or redact rows in the Drive files | No, once TechSpeed stops sending them |
 | Google Drive folder `1vz1o0JYF-ZikQlj650Cxiz8x9Ka4qIiX` | DDHQ election results, `goodparty_ddhq_YYYYMMDD.csv` per delivery plus `goodparty_ddhq_master.csv` | Candidate name | Delete or redact rows. This is the source you asked about; the files are ours to edit in our Drive. | No, if DDHQ stops sending the record. The master file is the one that matters most since it is re-read on every sync. |

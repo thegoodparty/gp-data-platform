@@ -107,8 +107,10 @@ Which type each source is filtered on:
   and contacts archive models. HubSpot companies match on the candidate email only,
   because a company phone can be a shared campaign line. First-party only.
 - `br_person_id`, `br_candidacy_id`: BallotReady candidacies and office holders, the
-  Airflow BallotReady person and candidacy feeds, and both TechSpeed feeds, which resolve through
-  BallotReady (officeholders by office holder id, candidates by race plus name).
+  Airflow BallotReady person, candidacy and office-holder feeds, the `int__ballotready_api_*`
+  rebuilds, and both TechSpeed feeds, which resolve through BallotReady (officeholders by office
+  holder id, candidates by race plus name). An office-holder term is suppressed by its person id,
+  or by the candidacy that won it.
 - `ddhq_candidate_id`: DDHQ election results, valid and invalid.
 
 Record the BallotReady ids whenever the sweep finds a BallotReady record; they are the
@@ -141,7 +143,7 @@ Order matters. Clearing a warehouse copy before its source means the next sync r
 6. Amplitude. User privacy deletion API. This does not touch our copy.
 7. Files we own. Redact their rows from the DDHQ `goodparty_ddhq_master.csv` in Drive,
    the TechSpeed Drive CSVs, and `s3://goodparty-external-data-share/incoming/techspeed/`.
-   Leave the BallotReady S3 drops alone; the staging filter covers them.
+   Leave the BallotReady S3 drops and API landings alone; the staging filter covers them.
 
 ## Step 4: what the warehouse keeps
 
@@ -160,7 +162,12 @@ Copies upstream of the filter that still hold the rows:
   re-exports the affected days.
 - `raw.ballotready.*`, the loader DAG's append-only landing that replaced Airbyte's
   BallotReady S3 tables. Vendor civic records, filtered at staging rather than deleted, so
-  the staging filter is the control and a replay re-applies the register after it.
+  the staging filter is the control and a replay re-applies the register after it. The drops
+  stop on 2027-01-01; this and `airbyte_source.ballotready_s3_*` stay as frozen copies.
+- `airflow_source.ballotready_person_raw`, `..._candidacy_raw` and `..._office_holder_raw`, the
+  `extract_ballotready` API landings. Append-only, and every pull lands the person again, so
+  they always hold a suppressed person. The office-holder landing carries the name, office
+  contacts and mailing address in `payload`.
 - `raw.hubspot.companion_contact_company_associations`, the companion loader's contact id to
   company ids landing. It holds `contact_id` and no name, email or phone, so the sweep
   reaches it through the contact ids the HubSpot copies resolve. Append-only, so an id a
@@ -169,8 +176,8 @@ Copies upstream of the filter that still hold the rows:
   contact ids landing. It holds the activity id and a JSON array of contact ids, no name,
   email or phone, so the sweep reaches it through the contact ids the HubSpot copies resolve.
   Append-only, so an id a later snapshot drops is still there.
-- `stg_airflow_source__ballotready_person_raw` and `stg_airflow_source__ballotready_candidacy_raw`,
-  incremental merges. Their filters stop new rows and the downstream `int__` views
+- `stg_airflow_source__ballotready_person_raw`, `..._candidacy_raw`, `..._stance_raw` and
+  `..._endorsement_raw`, incremental merges. Their filters stop new rows and the downstream `int__` views
   re-filter, but a row already merged stays until a `--full-refresh` of that model.
 - `snapshot__hubspot_api_*` and `snapshot__m_election_api__person`. A snapshot closes a
   row rather than deleting it.
@@ -217,12 +224,16 @@ Entity resolution sits in the middle of the chain: matcha reads the `int__er_pre
 models and writes `er_source.*`, which the person and candidacy marts read back. Rebuild
 the marts before matcha has rerun and they carry the person from the previous clustering.
 
-1. Rebuild the two BallotReady S3 staging models if they have not been built since the
-   register insert. They are tables now, so their suppression filter applies when they are
-   built, not when they are read, and every `int__er_prematch_*` reads them:
+1. Rebuild the BallotReady tables if they have not been built since the register insert.
+   They are tables, so their suppression filter applies when they are built, not when they are
+   read. The two S3-named staging tables are built from the API rebuilds, and every
+   `int__er_prematch_*` reads them. Full-refresh the four incremental API feeds that carry
+   a person too (person, candidacy, stance, endorsement), since a row merged before the
+   insert stays otherwise:
 
    ```bash
-   dbt build --select stg_airbyte_source__ballotready_s3_candidacies_v3 stg_airbyte_source__ballotready_s3_office_holders_v3
+   dbt build --full-refresh --select stg_airflow_source__ballotready_person_raw stg_airflow_source__ballotready_candidacy_raw stg_airflow_source__ballotready_stance_raw stg_airflow_source__ballotready_endorsement_raw
+   dbt build --select int__ballotready_api_candidacies int__ballotready_api_office_holders stg_airbyte_source__ballotready_s3_candidacies_v3 stg_airbyte_source__ballotready_s3_office_holders_v3
    ```
 
 2. `dbt build` the `int__er_prematch_*` models.

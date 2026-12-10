@@ -6,3 +6,6 @@
 -- its name and schema stay put.
 select candidacy_id, endorsements, created_at, updated_at
 from {{ ref("stg_airflow_source__ballotready_endorsement_raw") }}
+-- Re-filtered: a row merged before a register insert stays in the incremental
+-- staging table until a full refresh.
+where {{ dsar_br_candidacy_not_suppressed("candidacy_id") }}
