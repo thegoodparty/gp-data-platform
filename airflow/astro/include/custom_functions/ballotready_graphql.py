@@ -972,8 +972,9 @@ POSITION_GEOFENCE_SELECTION = """
 }
 """
 
-# One row per office-holder term. Person names come inline so the office-holder model needs no
-# separate person fetch; mailing address, contacts and urls are what the S3 file carried.
+# One row per office-holder term. Person names and the position come inline, the position so a
+# term keeps its name and state when the positions query no longer returns it; mailing address,
+# contacts and urls are what the S3 file carried.
 OFFICE_HOLDER_SELECTION = """
 ... on OfficeHolder {
     addresses { addressLine1 addressLine2 city state type zip }
@@ -989,7 +990,7 @@ OFFICE_HOLDER_SELECTION = """
     officeTitle
     parties { name shortName }
     person { databaseId firstName lastName middleName nickname suffix }
-    position { databaseId }
+    position { databaseId geoId judicial level mtfcc name seats state tier }
     specificity
     startAt
     totalYearsInOffice
