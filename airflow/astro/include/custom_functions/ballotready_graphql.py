@@ -990,7 +990,20 @@ OFFICE_HOLDER_SELECTION = """
     officeTitle
     parties { name shortName }
     person { databaseId firstName lastName middleName nickname suffix }
-    position { databaseId geoId judicial level mtfcc name seats state tier }
+    position {
+        databaseId
+        geoId
+        judicial
+        level
+        mtfcc
+        name
+        normalizedPosition { databaseId name }
+        seats
+        state
+        subAreaName
+        subAreaValue
+        tier
+    }
     specificity
     startAt
     totalYearsInOffice
