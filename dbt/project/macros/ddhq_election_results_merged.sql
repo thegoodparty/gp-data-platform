@@ -27,6 +27,9 @@
 
     union all
 
+    -- Each delivery restates its races, so a result appears once per file it is
+    -- in. Keep the latest file's row per candidate and race, as Airbyte's deduped
+    -- stream did: the cursor was the file's modification time.
     select {{ columns | join(", ") }}
     from {{ source("ddhq", "election_results") }}
     where
@@ -35,4 +38,12 @@
             select coalesce(max(cast(date as date)), cast('1900-01-01' as date))
             from {{ source("ddhq", "election_results_master") }}
         )
+    qualify
+        row_number() over (
+            partition by race_id, candidate_id
+            order by
+                _file_metadata.file_modification_time desc,
+                _file_metadata.file_name desc
+        )
+        = 1
 {% endmacro %}
