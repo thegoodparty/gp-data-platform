@@ -10,19 +10,13 @@ models:
 
       To promote a model, register the MLflow model in a dev schema and change
       its `version` (and `source`, if it came from a dev schema) here in a pull
-      request. A prod build with `ml_promotion_apply` on copies it in and moves
-      the `production` alias; other targets only preview the plan. To roll back,
-      restore the previous `source` and `version` together and let the next
-      build converge, because a version number belongs to the model it came
-      from.
+      request. A prod build copies it in and moves the `production` alias; other
+      targets only preview the plan. To roll back, restore the previous `source`
+      and `version` together and let the next build converge, because a version
+      number belongs to the model it came from.
     config:
       meta:
         target_name: "{{ target.name }}"
-        # Off until the ownership and CREATE_MODEL grants reach the build
-        # principal. Until then a prod build would attempt alias moves it cannot
-        # make, fail, and skip the scorers. Toggle this on to let prod converge
-        # the registry to the list below.
-        ml_promotion_apply: false
         ml_model_promotions:
           - name: goodparty_data_catalog.model_predictions.voter_turnout_model_midterm
             source: goodparty_data_catalog.model_predictions.voter_turnout_model_midterm
@@ -55,9 +49,8 @@ models:
 
           # Viability: these versions were copies from sandbox without a
           # `promoted_from` tag, so each is recorded as registered in place at its
-          # newest version. The alias is set so a rollback through this manifest
-          # has something to point at; it only takes effect once the viability
-          # scorer reads it, which today it does not.
+          # newest version. The viability scorer loads this alias, so a rollback
+          # here takes effect on the next build.
           - name: goodparty_data_catalog.model_predictions.viabilitywithopponentdata
             source: goodparty_data_catalog.model_predictions.viabilitywithopponentdata
             version: 5

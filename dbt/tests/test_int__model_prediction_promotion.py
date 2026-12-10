@@ -417,8 +417,8 @@ class FakeSession:
         return pdf.to_dict("records")
 
 
-def test_prod_build_writes_nothing_while_apply_is_off(monkeypatch: Any):
-    """The first prod build would attempt five alias moves it has no rights for, and go red."""
+def test_only_the_prod_target_writes(monkeypatch: Any):
+    """Widening the gate, or a prod build that only planned, would leave the manifest unapplied."""
     model = Model(f"{TARGET}.turnout", aliases={"production": "1"})
     model.versions = {"1": Version("1"), "2": Version("2")}
     registry = FakeRegistry({f"{TARGET}.turnout": model})
@@ -427,29 +427,7 @@ def test_prod_build_writes_nothing_while_apply_is_off(monkeypatch: Any):
     entries = [
         {"name": f"{TARGET}.turnout", "source": f"{TARGET}.turnout", "version": 2, "alias": "production"}
     ]
-    rows = pm.model(
-        FakeDbt({"target_name": "prod", "ml_promotion_apply": False, "ml_model_promotions": entries}),
-        FakeSession(),
-    )
-
-    assert registry.writes == []
-    assert [r["mode"] for r in rows] == ["planned"]
-
-
-def test_prod_build_writes_when_apply_is_on(monkeypatch: Any):
-    """A gate that never opens would leave the manifest unable to apply anything."""
-    model = Model(f"{TARGET}.turnout", aliases={"production": "1"})
-    model.versions = {"1": Version("1"), "2": Version("2")}
-    registry = FakeRegistry({f"{TARGET}.turnout": model})
-    monkeypatch.setattr(pm, "_mlflow", lambda: type("M", (), {"MlflowClient": lambda: registry}))
-
-    entries = [
-        {"name": f"{TARGET}.turnout", "source": f"{TARGET}.turnout", "version": 2, "alias": "production"}
-    ]
-    rows = pm.model(
-        FakeDbt({"target_name": "prod", "ml_promotion_apply": True, "ml_model_promotions": entries}),
-        FakeSession(),
-    )
+    rows = pm.model(FakeDbt({"target_name": "prod", "ml_model_promotions": entries}), FakeSession())
 
     assert registry.models[f"{TARGET}.turnout"].aliases["production"] == "2"
     assert [r["mode"] for r in rows] == ["applied"]
