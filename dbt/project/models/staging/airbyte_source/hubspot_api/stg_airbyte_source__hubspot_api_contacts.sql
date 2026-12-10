@@ -116,7 +116,7 @@ with
                 else history.companies
             end as companies,
             history.created_at,
-            history.updated_at,
+            history.updated_at
             {%- for prop in hubspot_generated_contact_properties() %}
                 , {{ prop.column_name }}
             {%- endfor %}
