@@ -31,11 +31,10 @@ with
             initcap(level) as office_level,
             {{ extract_city_from_office_name("position_name") }} as city,
             {{ extract_district_geographic("position_name") }} as district,
-            case
-                when get(party_names, 0) is null
-                then null
-                else {{ parse_party_affiliation("get(party_names, 0)") }}
-            end as party_affiliation
+            -- Parse every listed party, as candidacies do. BallotReady's list order
+            -- is not stable, so taking the first name flipped fusion-ticket terms.
+            {{ parse_party_affiliation("array_join(party_names, ', ')") }}
+            as party_affiliation
         from office_holders
     ),
 
