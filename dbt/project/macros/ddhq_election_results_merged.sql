@@ -22,7 +22,22 @@
         "district",
         "_file_metadata",
     ] %}
-    select {{ columns | join(", ") }}
+    {%- set file_date -%}
+        to_date(
+            try_to_timestamp(
+                regexp_extract(_file_metadata.file_name, 'goodparty_ddhq_([0-9]{8})', 1),
+                'yyyyMMdd'
+            )
+        )
+    {%- endset -%}
+    {%- set result_key -%}
+        race_id,
+        coalesce(
+            nullif(candidate_id, ''),
+            concat('__no_id__', coalesce(candidate, ''), '|', coalesce(votes, ''))
+        )
+    {%- endset %}
+    select {{ columns | join(", ") }}, cast(null as date) as first_delivered_date
     from {{ source("ddhq", "election_results_master") }}
 
     union all
@@ -32,8 +47,13 @@
     -- deduped stream did. Latest is the date in the file name: redacting a file
     -- moves its modification time, which then only breaks ties. A row with no
     -- usable candidate_id keys on its own values, so each one still reaches the
-    -- invalid-rows model.
-    select {{ columns | join(", ") }}
+    -- invalid-rows model. first_delivered_date is the earliest file to carry the
+    -- result, which a later restatement or a redaction cannot move.
+    select
+        {{ columns | join(", ") }},
+        min({{ file_date }}) over (
+            partition by {{ result_key }}
+        ) as first_delivered_date
     from {{ source("ddhq", "election_results") }}
     where
         cast(date as date) > (
@@ -43,21 +63,9 @@
         )
     qualify
         row_number() over (
-            partition by
-                race_id,
-                coalesce(
-                    nullif(candidate_id, ''),
-                    concat(
-                        '__no_id__', coalesce(candidate, ''), '|', coalesce(votes, '')
-                    )
-                )
+            partition by {{ result_key }}
             order by
-                try_to_timestamp(
-                    regexp_extract(
-                        _file_metadata.file_name, 'goodparty_ddhq_([0-9]{8})', 1
-                    ),
-                    'yyyyMMdd'
-                ) desc,
+                {{ file_date }} desc,
                 _file_metadata.file_modification_time desc,
                 _file_metadata.file_name desc
         )

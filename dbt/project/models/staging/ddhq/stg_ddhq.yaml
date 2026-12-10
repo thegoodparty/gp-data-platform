@@ -32,8 +32,12 @@ models:
       - name: source_file_date
         description: >
           The delivery date in the file name (goodparty_ddhq_YYYYMMDD.csv); null for
-          the master backfill. Feeds DDHQ's first_seen_at, because unlike the file's
-          modification time it does not move when a file is redacted and re-read.
+          the master backfill.
+      - name: first_delivered_date
+        description: >
+          The earliest delivery file to carry this result, by the date in its name;
+          null for the master backfill. Feeds DDHQ's first_seen_at, because neither a
+          redaction nor a later restatement can move it.
       - name: state_postal_code
         description: 2-letter state code resolved from race_name prefix via clean_states
         data_tests:

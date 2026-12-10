@@ -278,13 +278,14 @@ with
             cast(null as string) as br_candidacy_id,
             cast(null as string) as seat_name,
             cast(null as string) as partisan_type,
-            -- DDHQ has no native created field. The delivery date in the file name
-            -- is fixed even when a file is redacted and re-read, unlike its
-            -- modification time. It is floored at DDHQ's first load under Airbyte,
-            -- so the move to raw.ddhq does not make rows look earlier and flip
-            -- minted ids; master rows, which carry no date, take the floor.
+            -- DDHQ has no native created field, so this is the date of the first
+            -- delivery file to carry the result. A file name's date does not move
+            -- when a file is redacted, and the earliest one does not move when DDHQ
+            -- restates the race later. It is floored at DDHQ's first load under
+            -- Airbyte, so the move to raw.ddhq does not make rows look earlier;
+            -- master rows, which carry no delivery date, take the floor.
             greatest(
-                cast(d.source_file_date as timestamp),
+                cast(d.first_delivered_date as timestamp),
                 timestamp '2026-07-01T23:51:08.244Z'
             ) as first_seen_at
         from ddhq_staging as d

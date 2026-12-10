@@ -18,6 +18,7 @@ with
                     'yyyyMMdd'
                 )
             ) as source_file_date,
+            first_delivered_date,
             cast(date as date) as election_date,
             votes,
             cast(try_cast(race_id as float) as int) as ddhq_race_id,
