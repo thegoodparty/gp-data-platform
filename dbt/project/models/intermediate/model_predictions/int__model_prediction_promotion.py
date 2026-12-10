@@ -1,26 +1,19 @@
-"""Copy the models named in models.yaml into the target schema and point their alias.
+"""Converge the MLflow registry to the manifest in this model's config.
 
-Run by a job as the transformer service principal: it needs CREATE_MODEL on the
-target schema, EXECUTE (and artifact read) on the sources, and ownership of the
-target models. Every entry is planned before anything is written, so a manifest
-the registry cannot satisfy fails without a partial apply.
+Every build plans all entries before it writes any, so a manifest the registry
+cannot satisfy fails without a partial apply. Only the prod target writes; every
+other target plans and reports, so CI and dev runs preview the promotion.
 """
 
 from __future__ import annotations
 
-import argparse
 import re
-import sys
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Any, Protocol, Sequence
-
-import mlflow
-import yaml
+from typing import Any, Protocol
 
 TARGET_SCHEMA = "model_predictions"
+PROD_TARGET = "prod"
 PROMOTED_FROM = "promoted_from"
-DEFAULT_MANIFEST = Path(__file__).with_name("models.yaml")
 
 _FULL_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$")
 _ENTRY_KEYS = {"name", "source", "version", "alias"}
@@ -35,7 +28,7 @@ class PromoteError(Exception):
 
 
 class RegistryClient(Protocol):
-    """The slice of mlflow's client this script uses, so tests can stand in a fake."""
+    """The slice of mlflow's client this model uses, so tests can stand in a fake."""
 
     def get_registered_model(self, name: str) -> Any: ...
     def get_model_version(self, name: str, version: str) -> Any: ...
@@ -82,23 +75,13 @@ class Action:
     version_tags: dict[str, str] | None = None
 
 
-def load_manifest(path: Path) -> list[Entry]:
-    try:
-        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    except OSError as e:
-        raise ManifestError(f"cannot read {path}: {e}") from e
-    except yaml.YAMLError as e:
-        raise ManifestError(f"{path} is not valid YAML: {e}") from e
-    return validate(raw)
-
-
 def validate(raw: Any) -> list[Entry]:
-    if not isinstance(raw, dict) or not isinstance(raw.get("models"), list):
-        raise ManifestError("manifest must be a mapping with a `models` list")
+    if not isinstance(raw, list) or not raw:
+        raise ManifestError("the model list must be a non-empty YAML list")
     entries: list[Entry] = []
     seen: set[str] = set()
-    for i, item in enumerate(raw["models"]):
-        where = f"models[{i}]"
+    for i, item in enumerate(raw):
+        where = f"entry {i}"
         if not isinstance(item, dict):
             raise ManifestError(f"{where} must be a mapping")
         if set(item) != _ENTRY_KEYS:
@@ -118,31 +101,40 @@ def validate(raw: Any) -> list[Entry]:
             raise ManifestError(f"{where}.name appears twice: {item['name']}")
         seen.add(item["name"])
         entries.append(Entry(item["name"], item["source"], item["version"], item["alias"]))
-    if not entries:
-        raise ManifestError("manifest lists no models")
     return entries
 
 
-def _not_found(e: mlflow.exceptions.MlflowException) -> bool:
-    return e.error_code == "RESOURCE_DOES_NOT_EXIST"
+def _not_found(e: Any) -> bool:
+    return getattr(e, "error_code", None) == "RESOURCE_DOES_NOT_EXIST"
+
+
+def _mlflow() -> Any:
+    # Imported inside functions so the plan helpers stay importable in the dbt
+    # test env, which has pyspark and pandas but not mlflow.
+    import mlflow
+
+    mlflow.set_registry_uri("databricks-uc")
+    return mlflow
+
+
+def _lookup(read: Any) -> Any | None:
+    """A registry read, with a missing object reported as None rather than raised."""
+    try:
+        return read()
+    except Exception as e:
+        # Matched on the error code rather than the mlflow exception type, so the
+        # plan helpers never have to import mlflow.
+        if _not_found(e):
+            return None
+        raise
 
 
 def _model_or_none(client: RegistryClient, name: str) -> Any | None:
-    try:
-        return client.get_registered_model(name)
-    except mlflow.exceptions.MlflowException as e:
-        if _not_found(e):
-            return None
-        raise
+    return _lookup(lambda: client.get_registered_model(name))
 
 
 def _version_or_none(client: RegistryClient, name: str, version: str) -> Any | None:
-    try:
-        return client.get_model_version(name, version)
-    except mlflow.exceptions.MlflowException as e:
-        if _not_found(e):
-            return None
-        raise
+    return _lookup(lambda: client.get_model_version(name, version))
 
 
 def _copied_from(version: Any, source_uri: str) -> bool:
@@ -160,7 +152,7 @@ def _missing(expected: dict[str, str], existing: dict[str, str]) -> dict[str, st
 
 
 def _existing_copy(client: RegistryClient, entry: Entry) -> Any | None:
-    """The newest finished version of the target that this job copied from the entry's source."""
+    """The newest finished version of the target that this model copied from the entry's source."""
     if _model_or_none(client, entry.name) is None:
         return None
     # Tag filters are not reliable under Unity Catalog, and search results carry
@@ -179,13 +171,13 @@ def _existing_copy(client: RegistryClient, entry: Entry) -> Any | None:
             break
     ready = [v for v in matches if v.status == "READY"]
     if ready:
-        # Highest wins, so a duplicate copy made outside this job cannot make the alias jump.
+        # Highest wins, so a duplicate copy made by hand cannot make the alias jump.
         return max(ready, key=lambda v: int(v.version))
     if matches:
         # An unfinished copy holds a version number; copying again would add more.
         raise PromoteError(
             f"{entry.name} version {matches[0].version} is a copy of {entry.source_uri} that never "
-            f"finished registering. Delete it, then run again."
+            "finished registering. Delete it, then build again."
         )
     return None
 
@@ -211,9 +203,7 @@ def plan(client: RegistryClient, entry: Entry) -> Action:
     # and then died would otherwise leave the target permanently untagged.
     source_model = _model_or_none(client, entry.source)
     source_model_tags = dict(source_model.tags) if source_model is not None else {}
-    model_tags = {} if model is None else _missing(source_model_tags, dict(model.tags))
-    if model is None:
-        model_tags = source_model_tags
+    model_tags = _missing(source_model_tags, dict(model.tags)) if model is not None else source_model_tags
 
     existing = _existing_copy(client, entry)
     if existing is not None:
@@ -232,37 +222,16 @@ def plan(client: RegistryClient, entry: Entry) -> Action:
     )
 
 
-def describe(action: Action) -> str:
+def apply(client: RegistryClient, action: Action) -> str:
+    """Write one action and return the version the alias now points at."""
     entry = action.entry
     if action.kind == "noop":
-        return f"OK     {entry.name}@{entry.alias} is already version {action.target_version}"
-    model_tags = ", ".join(sorted(action.model_tags or {}))
-    version_tags = ", ".join(sorted(action.version_tags or {}))
-    if action.kind == "copy":
-        created = "create the model" if action.create_model else "reuse the model"
-        model_note = f" and tag it {model_tags}" if model_tags else ""
-        return (
-            f"COPY   {entry.source_uri} -> {entry.name} ({created}{model_note}), "
-            f"then tag the version {version_tags} and set {entry.alias}"
-        )
-    tagged = f", tag {version_tags} first" if version_tags else ""
-    model_note = f", tag the model {model_tags}" if model_tags else ""
-    return f"ALIAS  {entry.name}@{entry.alias} -> {action.target_version}{tagged}{model_note}"
-
-
-def apply(client: RegistryClient, action: Action) -> None:
-    entry = action.entry
-    if action.kind == "noop":
-        print(describe(action))
-        return
+        return str(action.target_version)
     if action.create_model:
-        print(f"CREATE {entry.name}")
         client.create_registered_model(entry.name)
     for key, value in (action.model_tags or {}).items():
-        print(f"TAG    {entry.name} model {key}={value}")
         client.set_registered_model_tag(entry.name, key, value)
     if action.kind == "copy":
-        print(f"COPY   {entry.source_uri} -> {entry.name}")
         copied = client.copy_model_version(entry.source_uri, entry.name)
         version = str(copied.version)
         # The copy carries the source tags, so only top up what it did not bring.
@@ -273,53 +242,45 @@ def apply(client: RegistryClient, action: Action) -> None:
         version = str(action.target_version)
         version_tags = action.version_tags or {}
     for key, value in version_tags.items():
-        print(f"TAG    {entry.name} v{version} {key}={value}")
         client.set_model_version_tag(entry.name, version, key, value)
-    print(f"ALIAS  {entry.name}@{entry.alias} -> {version}")
     client.set_registered_model_alias(entry.name, entry.alias, version)
+    return version
 
 
-def run(entries: Sequence[Entry], client: RegistryClient, dry_run: bool) -> int:
+def run(entries: list[Entry], client: RegistryClient, write: bool) -> list[dict[str, Any]]:
+    """Plan every entry, then apply them all if writing. One result row per entry."""
     actions = [plan(client, entry) for entry in entries]
-    counts = {kind: sum(a.kind == kind for a in actions) for kind in ("noop", "alias", "copy")}
-    summary = f"{counts['alias']} alias, {counts['copy']} copy, {counts['noop']} no-op"
-    if dry_run:
-        for action in actions:
-            print(describe(action))
-        print(f"\ndry run, nothing written: {summary}")
-        return 0
+    rows = []
     for action in actions:
-        apply(client, action)
-    print(f"\ndone: {summary}")
-    return 0
+        version = apply(client, action) if write else action.target_version
+        rows.append(
+            {
+                "model": action.entry.name,
+                "alias": action.entry.alias,
+                "version": version,
+                "action": action.kind,
+                "mode": "applied" if write else "planned",
+            }
+        )
+    return rows
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Promote the models named in models.yaml.")
-    parser.add_argument(
-        "--manifest", type=Path, default=DEFAULT_MANIFEST, help="default: models.yaml beside this script"
+def model(dbt, session):
+    dbt.config(
+        # Serverless ships no mlflow, and rejects `packages` (the adapter maps it
+        # to the task's `libraries`), so it is declared here.
+        environment_key="ml_model_promotion",
+        environment_dependencies=["mlflow-skinny[databricks]==3.18.1"],
+        materialized="table",
+        tags=["intermediate", "model_prediction"],
     )
-    parser.add_argument("--dry-run", action="store_true", help="print the planned actions and write nothing")
-    return parser
 
+    import pandas as pd
 
-def main(argv: Sequence[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
-    try:
-        entries = load_manifest(args.manifest)
-    except ManifestError as e:
-        print(f"manifest error: {e}", file=sys.stderr)
-        return 2
-
-    # Ambient Databricks auth of the runtime; registration lives in Unity Catalog.
-    mlflow.set_tracking_uri("databricks")
-    mlflow.set_registry_uri("databricks-uc")
-    try:
-        return run(entries, mlflow.MlflowClient(), dry_run=args.dry_run)
-    except PromoteError as e:
-        print(f"cannot apply {args.manifest}: {e}", file=sys.stderr)
-        return 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
+    mlflow = _mlflow()
+    entries = validate(dbt.config.meta_get("ml_model_promotions"))
+    # Only prod writes. The tag hook uses the same gate, so a dev or CI target
+    # reports the plan without touching the registry.
+    write = dbt.config.meta_get("target_name") == PROD_TARGET
+    rows = run(entries, mlflow.MlflowClient(), write)
+    return session.createDataFrame(pd.DataFrame(rows))

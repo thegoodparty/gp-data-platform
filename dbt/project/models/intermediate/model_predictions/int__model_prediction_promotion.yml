@@ -1,0 +1,104 @@
+version: 2
+
+models:
+  - name: int__model_prediction_promotion
+    description: >
+      Converges the MLflow registry in `model_predictions` to the model list
+      below. One row per listed model: the alias, the version the alias points
+      at, and the action taken (no-op, alias or copy). Current state, rebuilt
+      each build.
+
+      To promote a model, register the MLflow model in a dev schema and change
+      its `version` (and `source`, if it came from a dev schema) here in a pull
+      request. The next prod build copies it in and moves the `production`
+      alias; other targets only preview the plan. To roll back, restore the
+      previous `source` and `version` together and let the next build converge,
+      because a version number belongs to the model it came from.
+    config:
+      meta:
+        target_name: "{{ target.name }}"
+        ml_model_promotions:
+          - name: goodparty_data_catalog.model_predictions.voter_turnout_model_midterm
+            source: goodparty_data_catalog.model_predictions.voter_turnout_model_midterm
+            version: 2
+            alias: production
+          - name: goodparty_data_catalog.model_predictions.voter_turnout_model_even_year_local
+            source: goodparty_data_catalog.model_predictions.voter_turnout_model_even_year_local
+            version: 3
+            alias: production
+          - name: goodparty_data_catalog.model_predictions.voter_turnout_model_even_year_primary
+            source: goodparty_data_catalog.model_predictions.voter_turnout_model_even_year_primary
+            version: 1
+            alias: production
+          - name: goodparty_data_catalog.model_predictions.voter_turnout_model_off_year_local_lag2
+            source: goodparty_data_catalog.model_predictions.voter_turnout_model_off_year_local_lag2
+            version: 2
+            alias: production
+          - name: goodparty_data_catalog.model_predictions.voter_turnout_model_presidential_lag3
+            source: goodparty_data_catalog.model_predictions.voter_turnout_model_presidential_lag3
+            version: 2
+            alias: production
+          - name: goodparty_data_catalog.model_predictions.stateleg_ind_voted
+            source: goodparty_data_catalog.model_predictions.stateleg_ind_voted
+            version: 1
+            alias: production
+          - name: goodparty_data_catalog.model_predictions.stateleg_ind_2plusmajorparty_voted
+            source: goodparty_data_catalog.model_predictions.stateleg_ind_2plusmajorparty_voted
+            version: 1
+            alias: production
+
+          # Viability: the scorer loads the `production` alias, so a rollback
+          # here takes effect on the next build. These versions were copies from
+          # sandbox without a `promoted_from` tag, so each is recorded as
+          # registered in place at its newest version.
+          - name: goodparty_data_catalog.model_predictions.viabilitywithopponentdata
+            source: goodparty_data_catalog.model_predictions.viabilitywithopponentdata
+            version: 5
+            alias: production
+          - name: goodparty_data_catalog.model_predictions.viabilitywithoutopenseat
+            source: goodparty_data_catalog.model_predictions.viabilitywithoutopenseat
+            version: 1
+            alias: production
+          - name: goodparty_data_catalog.model_predictions.viabilitynoincumbency
+            source: goodparty_data_catalog.model_predictions.viabilitynoincumbency
+            version: 1
+            alias: production
+          - name: goodparty_data_catalog.model_predictions.viabilitynoopponentdata
+            source: goodparty_data_catalog.model_predictions.viabilitynoopponentdata
+            version: 1
+            alias: production
+          - name: goodparty_data_catalog.model_predictions.viabilitynocandidatedatahs
+            source: goodparty_data_catalog.model_predictions.viabilitynocandidatedatahs
+            version: 1
+            alias: production
+
+    columns:
+      - name: model
+        description: Fully qualified name of the target registered model.
+        data_tests:
+          - not_null
+          - unique
+      - name: alias
+        description: The alias the manifest points at the version.
+        data_tests:
+          - not_null
+      - name: version
+        description: The version that alias points at, after the build.
+        data_tests:
+          - not_null
+      - name: action
+        description: What this build did for the entry.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["noop", "alias", "copy"]
+      - name: mode
+        description: >
+          `applied` on the prod target, which writes; `planned` everywhere else,
+          including CI, where the registry is only read.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["applied", "planned"]
