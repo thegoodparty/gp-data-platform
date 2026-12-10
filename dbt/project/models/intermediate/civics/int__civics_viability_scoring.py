@@ -79,8 +79,8 @@ def _resolve_production_version(modelname: str) -> str:
         if e.error_code != "RESOURCE_DOES_NOT_EXIST":
             raise
         raise ValueError(
-            f"{full_name} has no `production` alias to load. Set it through ml/models.yaml "
-            "and the model promote job."
+            f"{full_name} has no `production` alias to load. Set it in the manifest on "
+            "int__model_prediction_promotion and let the prod build converge it."
         ) from e
 
 
