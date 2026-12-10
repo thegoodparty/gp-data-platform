@@ -174,15 +174,18 @@ Copies upstream of the filter that still hold the rows:
   re-filter, but a row already merged stays until a `--full-refresh` of that model.
 - `snapshot__hubspot_api_*` and `snapshot__m_election_api__person`. A snapshot closes a
   row rather than deleting it.
-- `archives.airbyte_source__hubspot_api_*_20260122` and `archives.airbyte_source__hubspot_api_*_20261210`,
-  the frozen HubSpot engagement, call and owner streams. The 20261210 engagement and call
-  copies are unfiltered and are what the touch history reads.
+- `archives.airbyte_source__hubspot_api_*_20261210`, the December copies of the frozen HubSpot
+  engagement, call and owner streams. The engagement and call copies are unfiltered.
 - `archives.snapshot__hubspot_api_contacts_20261210` and
   `archives.snapshot__hubspot_api_companies_20261210`, the copies the 2025 civics chain and the
-  contact-to-company backstop read. Both were filtered against the register on the copy date, so
-  they hold no one registered before then. A person registered after it stays in the copy, as they
-  stay in `airbyte_source` today: the register plus the staging filter is the control, and the
-  copy-time filter was a one-time cleanup rather than a standing guarantee.
+  contact-to-company backstop read next. Both were filtered against the register on the copy date,
+  so they hold no one registered before then. A person registered after it stays in the copy, as
+  they stay in `airbyte_source`: the register plus the staging filter is the control, and the
+  copy-time filter was a one-time cleanup, not a standing guarantee.
+
+  The contact and company probes still read the live `airbyte_source` tables and the live contacts
+  snapshot, because those are still what dbt reads. Each probe moves with the model that moves:
+  contacts and the snapshot in the contacts PR, companies in the civics PR.
 - `historical.ballotready_records_sent_to_*`, `model_predictions.candidacy_ddhq_matches_*`.
 - `airbyte_source_finance.*`, the Stripe and QuickBooks landing tables. Finance staging
   applies no suppression filter, so `mart_finance` carries what they hold. Anonymizing a
