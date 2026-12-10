@@ -47,10 +47,11 @@ models:
             version: 1
             alias: production
 
-          # Viability: the scorer loads the `production` alias, so a rollback
-          # here takes effect on the next build. These versions were copies from
-          # sandbox without a `promoted_from` tag, so each is recorded as
-          # registered in place at its newest version.
+          # Viability: these versions were copies from sandbox without a
+          # `promoted_from` tag, so each is recorded as registered in place at its
+          # newest version. The alias is set so a rollback through this manifest
+          # has something to point at; it only takes effect once the viability
+          # scorer reads it, which today it does not.
           - name: goodparty_data_catalog.model_predictions.viabilitywithopponentdata
             source: goodparty_data_catalog.model_predictions.viabilitywithopponentdata
             version: 5
