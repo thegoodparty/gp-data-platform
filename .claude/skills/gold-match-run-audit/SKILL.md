@@ -34,7 +34,11 @@ appended to the end of this prompt as `ARGUMENTS:`:
 
 Two limits on what the fork does:
 
-- **Writes.** It writes to no table. Where the supervised-monitoring procedure
+- **Writes.** It writes to no table and deletes nothing. This overrides every
+  step below that orders a write or a repair, including Step 1's hard stop
+  (delete the run's rows, quarantine the offices) and its short-write repair.
+  Put the hard stop and the repair it calls for first in the return; the
+  operator carries it out. Where the supervised-monitoring procedure
   inserts rows, build the `shadow-<date>-partNN.sql` files, then return their
   paths and the `--shape` you used with the reason for it. The caller runs
   them. Never fill the hand-audit columns (`audit_verdict`,

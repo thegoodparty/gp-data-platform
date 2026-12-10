@@ -39,11 +39,13 @@ git -C "$MAIN" fetch origin main &&
 
 If the `worktree add` fails, stop and return the error. In a fork, `cd` and
 variables don't carry from one Bash call to the next. So start every later call
-with the printed `ROOT=... MAIN=...` line instead of step 0's `git rev-parse`, and
-run git through `git -C "$ROOT"` or `( cd "$ROOT/..." && ... )`, as the steps
-below already do. In step 5, create the branch with
-`git -C "$ROOT" switch -c "chore/$PKG-security-bump"`. Run pre-commit and
-the commit from `"$ROOT/dbt"`.
+with the printed `ROOT=... MAIN=...` line instead of step 0's `git rev-parse`,
+plus every variable that call reads (`PKG`, `PARENT`, `PARENT_VERSION`,
+`SUBPROJECT`). Run git through `git -C "$ROOT"` or `( cd "$ROOT/..." && ... )`,
+as the steps below already do. In step 5, create the branch with
+`git -C "$ROOT" switch -c "chore/$PKG-security-bump"`. If that branch already
+exists, an earlier sweep of the package is still open, so stop and return its
+name. Run pre-commit and the commit from `"$ROOT/dbt"`.
 
 Go as far as a commit on that branch, with pre-commit and the tests passing.
 Don't push, open the PR, dismiss alerts or change repository settings. The
@@ -55,7 +57,9 @@ about 400 words: the worktree path and branch, the PR body file's path, each
 bump (package, from and to, subprojects, advisories closed), the test results,
 any bump blocked upstream and why, and the dead-alert table from step 6 with
 the rebuild recommendation. If no live alert needs a bump, remove the worktree
-(`git -C "$MAIN" worktree remove "$ROOT"`) and return only the dead-alert table.
+(`git -C "$MAIN" worktree remove "$ROOT"`). Then return why each live package
+needs none (already patched, blocked upstream, or no hit in any lock, with the
+lock count the scan printed), and the dead-alert table.
 
 ## 0. Set up, and read this first
 
@@ -175,7 +179,7 @@ gh api graphql -H 'Accept: application/vnd.github.hawkgirl-preview+json' -f quer
 
 python3 -c "
 import re
-t = open('.github/dependabot.yml').read()
+t = open('$ROOT/.github/dependabot.yml').read()
 for e, p in zip(re.findall(r'package-ecosystem:\s*\"([^\"]+)\"', t),
                 re.findall(r'directory:\s*\"([^\"]+)\"', t)):
     print(f'{e:5} {p}')
