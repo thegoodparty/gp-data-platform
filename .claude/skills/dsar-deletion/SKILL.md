@@ -100,7 +100,9 @@ Which type each source is filtered on:
 - `gp_api_user_id`: gp-api users and campaigns, Amplitude events. Segment is not filtered
   in the warehouse; its control is suppression at Segment (Step 3).
 - `hs_contact_id`: HubSpot contacts, the contacts archive, feedback submissions, and the
-  companion loader's contact-to-company landing.
+  companion loader's contact-to-company landing. The owners archives are excluded on purpose:
+  an owner's email is a colleague's personnel data, and a colleague's own request is a
+  personnel process, not a data-subject sweep.
 - `email`, `phone`: gp-api users and the HubSpot contacts, calls, feedback submissions
   and contacts archive models. HubSpot companies match on the candidate email only,
   because a company phone can be a shared campaign line. First-party only.
@@ -172,8 +174,29 @@ Copies upstream of the filter that still hold the rows:
   re-filter, but a row already merged stays until a `--full-refresh` of that model.
 - `snapshot__hubspot_api_*` and `snapshot__m_election_api__person`. A snapshot closes a
   row rather than deleting it.
-- `archives.airbyte_source__hubspot_api_*_20260122`, `historical.ballotready_records_sent_to_*`,
-  `model_predictions.candidacy_ddhq_matches_*`.
+- `archives.airbyte_source__hubspot_api_*_20260122` and
+  `archives.airbyte_source__hubspot_api_*_20261210`, the January and December copies of the frozen
+  HubSpot engagement, call, contact and owner streams. The December engagement and call copies are
+  unfiltered.
+- `archives.snapshot__hubspot_api_contacts_20261210` and
+  `archives.snapshot__hubspot_api_companies_20261210`, the copies the 2025 civics chain and the
+  contact-to-company backstop read next. Both were filtered against the register on the copy date,
+  so they hold no one registered before then. A person registered after it stays in the copy, as
+  they stay in `airbyte_source`: the register plus the staging filter is the control, and the
+  copy-time filter was a one-time cleanup, not a standing guarantee. The contact filter removed all
+  13 versions of the 3 registered ids, and the companies filter removed none, so neither copy can
+  promote a lower-ranked version of a suppressed object.
+
+  The contact and company probes still read the live `airbyte_source` tables and the live contacts
+  snapshot, because those are still what dbt reads. A probe moves when its table is physically
+  retired, not when dbt stops reading it: until the drop, the live table still holds the rows and
+  the sweep has to report them.
+
+  No probe reads a HubSpot activity table, frozen or archived, and none reads the December snapshot
+  copies. That is an accepted gap, not a property of the copies: the frozen engagement and call
+  tables were never probed, so a subject whose only record is a call, email, meeting or note is not
+  found by the sweep and has to be searched by hand. Adding those probes is its own change.
+- `historical.ballotready_records_sent_to_*`, `model_predictions.candidacy_ddhq_matches_*`.
 - `airbyte_source_finance.*`, the Stripe and QuickBooks landing tables. Finance staging
   applies no suppression filter, so `mart_finance` carries what they hold. Anonymizing a
   customer in Stripe reaches its landed row on the next sync, but a finalized Stripe

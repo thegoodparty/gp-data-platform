@@ -18,7 +18,7 @@
     )
 }}
 
--- One normalized projection for every input: Airbyte carries teams as a JSON
+-- One normalized projection for every input: the archive carries teams as a JSON
 -- string, Lakeflow as the already-parsed array.
 {% set normalized_columns %}
     cast(null as string) as _airbyte_raw_id,
@@ -29,6 +29,28 @@
     email,
     teams,
     cast(userId as bigint) as user_id,
+    archived,
+    lastName as last_name,
+    to_timestamp(createdAt) as created_at,
+    firstName as first_name,
+    to_timestamp(updatedAt) as updated_at,
+    cast(userIdIncludingInactive as int) as user_id_including_inactive
+{% endset %}
+
+-- The frozen side's transaction columns and its camelCase names, kept as the
+-- archive spells them. Shared by the two frozen branches below.
+{% set frozen_columns %}
+    _airbyte_raw_id,
+    _airbyte_extracted_at,
+    _airbyte_meta,
+    _airbyte_generation_id,
+    cast(id as int) as id,
+    email,
+    from_json(
+        teams,
+        'array<struct<id:string,name:string,primary:boolean>>'
+    ) as teams,
+    userId as user_id,
     archived,
     lastName as last_name,
     to_timestamp(createdAt) as created_at,
@@ -48,54 +70,22 @@
         ),
 
         airbyte_active as (
-            select
-                {{ adapter.quote("_airbyte_raw_id") }},
-                {{ adapter.quote("_airbyte_extracted_at") }},
-                {{ adapter.quote("_airbyte_meta") }},
-                {{ adapter.quote("_airbyte_generation_id") }},
-                cast({{ adapter.quote("id") }} as int) as id,
-                {{ adapter.quote("email") }},
-                from_json(
-                    {{ adapter.quote("teams") }},
-                    'array<struct<id:string,name:string,primary:boolean>>'
-                ) as teams,
-                {{ adapter.quote("userId") }} as user_id,
-                {{ adapter.quote("archived") }},
-                {{ adapter.quote("lastName") }} as last_name,
-                to_timestamp({{ adapter.quote("createdAt") }}) as created_at,
-                {{ adapter.quote("firstName") }} as first_name,
-                to_timestamp({{ adapter.quote("updatedAt") }}) as updated_at,
-                cast(
-                    {{ adapter.quote("userIdIncludingInactive") }} as int
-                ) as user_id_including_inactive
-            from {{ source("airbyte_source", "hubspot_api_owners") }}
+            select {{ frozen_columns }}
+            from {{ source("archives", "airbyte_source__hubspot_api_owners_20261210") }}
         ),
 
         airbyte_archived as (
-            select
-                {{ adapter.quote("_airbyte_raw_id") }},
-                {{ adapter.quote("_airbyte_extracted_at") }},
-                {{ adapter.quote("_airbyte_meta") }},
-                {{ adapter.quote("_airbyte_generation_id") }},
-                cast({{ adapter.quote("id") }} as int) as id,
-                {{ adapter.quote("email") }},
-                from_json(
-                    {{ adapter.quote("teams") }},
-                    'array<struct<id:string,name:string,primary:boolean>>'
-                ) as teams,
-                {{ adapter.quote("userId") }} as user_id,
-                {{ adapter.quote("archived") }},
-                {{ adapter.quote("lastName") }} as last_name,
-                to_timestamp({{ adapter.quote("createdAt") }}) as created_at,
-                {{ adapter.quote("firstName") }} as first_name,
-                to_timestamp({{ adapter.quote("updatedAt") }}) as updated_at,
-                cast(
-                    {{ adapter.quote("userIdIncludingInactive") }} as int
-                ) as user_id_including_inactive
-            from {{ source("airbyte_source", "hubspot_api_owners_archived") }}
+            select {{ frozen_columns }}
+            from
+                {{
+                    source(
+                        "archives",
+                        "airbyte_source__hubspot_api_owners_archived_20261210",
+                    )
+                }}
         ),
 
-        -- Lakeflow, then Airbyte active, then Airbyte archived: the two frozen
+        -- Lakeflow, then frozen active, then frozen archived: the two frozen
         -- streams overlap on reactivated owners, so every id lands exactly once.
         seeded as (
             select *
