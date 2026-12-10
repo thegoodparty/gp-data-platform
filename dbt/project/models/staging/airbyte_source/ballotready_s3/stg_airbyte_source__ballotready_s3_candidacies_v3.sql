@@ -145,9 +145,16 @@ with
     first_seen_at
     {% endset %}
 
-select {{ columns }}
-from api
-union all
-select {{ columns }}
-from file_only
+select *
+from
+    (
+        select {{ columns }}
+        from api
+        union all
+        select {{ columns }}
+        from file_only
+    ) as combined
+-- On both branches: the register is the DSAR control for these rows, and for office
+-- holders
+-- this is the only place a term's suppressed winning candidacy is enforced.
 where {{ dsar_br_not_suppressed("br_candidate_id", "br_candidacy_id") }}
