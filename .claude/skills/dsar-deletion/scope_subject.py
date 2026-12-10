@@ -409,6 +409,7 @@ def build_probes(
                        get_json_object(payload, '$.lastName') as last_name
                 from {CATALOG}.airflow_source.ballotready_person_raw
                 where lower(get_json_object(payload, '$.lastName')) like {last_like}
+                   or {sql_phone_digits("get_json_object(payload, '$.contacts')")} like {phone_like}
                    or {blob("payload")}""",
         ),
         (
@@ -424,6 +425,7 @@ def build_probes(
                 where payload is not null
                   and (lower(get_json_object(payload, '$.person.lastName')) like {last_like}
                        or lower(get_json_object(payload, '$.person.nickname')) like {last_like}
+                       or {sql_phone_digits("get_json_object(payload, '$.contacts')")} like {phone_like}
                        or {blob("get_json_object(payload, '$.contacts')")}
                        or {blob("get_json_object(payload, '$.addresses')")})""",
         ),
