@@ -144,6 +144,8 @@ Order matters. Clearing a warehouse copy before its source means the next sync r
 7. Files we own. Redact their rows from the DDHQ `goodparty_ddhq_master.csv` in Drive,
    the TechSpeed Drive CSVs, and `s3://goodparty-external-data-share/incoming/techspeed/`.
    Leave the BallotReady S3 drops and API landings alone; the staging filter covers them.
+   The DDHQ pipeline reads each Drive file once, so after redacting a DDHQ file, run a
+   full refresh of the `ddhq_gdrive` pipeline for `raw.ddhq` to drop the rows.
 
 ## Step 4: what the warehouse keeps
 

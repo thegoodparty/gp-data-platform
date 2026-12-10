@@ -8,6 +8,16 @@ with
             sha2(to_json(struct(*)), 256) as source_row_id,
             _file_metadata.file_name as source_file,
             _file_metadata.file_modification_time as source_file_modified_at,
+            -- The delivery date in the file name, null for the master file. Unlike
+            -- the modification time, it does not move when a file is redacted.
+            to_date(
+                try_to_timestamp(
+                    regexp_extract(
+                        _file_metadata.file_name, 'goodparty_ddhq_([0-9]{8})', 1
+                    ),
+                    'yyyyMMdd'
+                )
+            ) as source_file_date,
             cast(date as date) as election_date,
             votes,
             cast(try_cast(race_id as float) as int) as ddhq_race_id,

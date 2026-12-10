@@ -465,6 +465,18 @@ def build_probes(
             "airbyte_source.ddhq_gdrive_election_results",
             f"select candidate_id, candidate, state, office from {CATALOG}.airbyte_source.ddhq_gdrive_election_results where lower(coalesce(candidate,'')) like {last_like}",
         ),
+        # The Lakeflow Connect landing replaced Airbyte's, so a person who first appears in a
+        # later delivery is only here. The race tables hold no individuals.
+        (
+            "B vendor civic",
+            "raw.ddhq.election_results_master",
+            f"select candidate_id, candidate, state, office from raw.ddhq.election_results_master where lower(coalesce(candidate,'')) like {last_like}",
+        ),
+        (
+            "B vendor civic",
+            "raw.ddhq.election_results",
+            f"select candidate_id, candidate, state, office from raw.ddhq.election_results where lower(coalesce(candidate,'')) like {last_like}",
+        ),
         (
             "onward disclosure",
             "historical.ballotready_records_sent_to_hubspot",
