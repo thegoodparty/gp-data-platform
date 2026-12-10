@@ -2845,3 +2845,16 @@ def test_a_candidacy_keyed_entity_creates_every_table_its_worklist_reads(monkeyp
 def test_the_refetch_covers_recent_elections_so_results_land():
     """A result lands after election day without moving updatedAt, so upcoming-only would miss it."""
     assert CANDIDACY_RESULT_LOOKBACK_DAYS == 120
+
+
+def test_office_holder_carries_its_position_inline():
+    """The positions query no longer returns some positions (126 on 170 terms when measured), so a
+    term carries its own position name, state and tier rather than depending on that join."""
+    position = OFFICE_HOLDER_SELECTION.split("position {", 1)[1]
+    fields = {line.strip() for line in position.split("normalizedPosition {", 1)[0].splitlines()}
+    fields |= {line.strip() for line in position.split("}", 1)[1].split("}", 1)[0].splitlines()}
+    for field in ("name", "state", "tier", "level", "mtfcc", "geoId", "judicial", "seats"):
+        assert field in fields, field
+    # candidate_office derives from the normalized position, so it comes inline too.
+    assert "normalizedPosition { databaseId name }" in position
+    assert "subAreaName" in position and "subAreaValue" in position

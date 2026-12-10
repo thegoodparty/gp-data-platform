@@ -64,33 +64,30 @@ def _string_nans_to_none(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def _resolve_latest_version(modelname: str) -> str:
-    """Latest registered version of an MLflow model in model_predictions.
-
-    Sorts versions NUMERICALLY: MLflow's ModelVersion.version is a string, so a
-    naive max(..., key=lambda x: x.version) picks the wrong version once a model
-    reaches v10 ("9" > "10" lexicographically) -- viabilitywithopponentdata is
-    already at v5. No @prod alias is used: these models load by latest version
-    because setting @prod needs apply_tag, which is gated by design.
-    """
+def _resolve_production_version(modelname: str) -> str:
+    """The version the `production` alias points at, so a manifest rollback takes effect."""
     # Imported here, not at module scope, so the pure helpers below stay
     # importable in the dbt test env (pyspark + pandas, no mlflow).
     import mlflow
 
+    full_name = f"goodparty_data_catalog.model_predictions.{modelname}"
+    mlflow.set_registry_uri("databricks-uc")
     client = mlflow.tracking.MlflowClient()
-    versions = client.search_model_versions(f"name='goodparty_data_catalog.model_predictions.{modelname}'")
-    if not versions:
+    try:
+        return client.get_model_version_by_alias(full_name, "production").version
+    except mlflow.exceptions.MlflowException as e:
+        if e.error_code != "RESOURCE_DOES_NOT_EXIST":
+            raise
         raise ValueError(
-            f"No registered versions found for goodparty_data_catalog.model_predictions.{modelname}; "
-            "the model must be copied into model_predictions before this scorer runs."
-        )
-    return max(versions, key=lambda mv: int(mv.version)).version
+            f"{full_name} has no `production` alias to load. Set it through ml/models.yaml "
+            "and the model promote job."
+        ) from e
 
 
 def _score_using_model(df: pd.DataFrame, modelname: str, score_col: str) -> tuple[pd.DataFrame, str]:
     import mlflow
 
-    version = _resolve_latest_version(modelname)
+    version = _resolve_production_version(modelname)
     model = mlflow.sklearn.load_model(
         f"models:/goodparty_data_catalog.model_predictions.{modelname}/{version}"
     )

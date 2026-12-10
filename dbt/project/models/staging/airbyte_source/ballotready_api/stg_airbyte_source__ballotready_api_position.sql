@@ -72,7 +72,7 @@ with
     ),
 
     -- Column lists are explicit on both sides: union all matches by position.
-    source as (
+    frozen_and_backfilled as (
 
         select
             _airbyte_raw_id,
@@ -179,6 +179,9 @@ with
         from backfilled_positions
 
     ),
+
+    -- The extract_ballotready landings win over both, as for every other api stream.
+    {{ ballotready_api_unioned("position", frozen_relation="frozen_and_backfilled") }}
 
     renamed as (
 

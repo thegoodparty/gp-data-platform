@@ -1,3 +1,12 @@
+-- Kept under its S3 name so its readers, and research's queries, are unchanged now
+-- that the
+-- BallotReady S3 files have stopped: it reads the same columns rebuilt from the
+-- GraphQL API.
+-- A term the API does not list keeps its last file row: the officeHolders query omits
+-- some terms
+-- that still exist (2,458 of the file's 571,676, 105 of them referenced by TechSpeed).
+-- A table, as the file side re-dedups every S3 delivery for each of its readers
+-- otherwise.
 {{ config(materialized="table") }}
 
 with
@@ -119,7 +128,100 @@ with
                 filter(urls, x -> x.type = 'twitter' and x.url is not null), 0
             ).url as twitter_url
         from renamed
+    ),
+
+    api as (select * from {{ ref("int__ballotready_api_office_holders") }}),
+
+    file_first_seen as (
+        select id as br_office_holder_id, first_seen
+        from {{ ballotready_s3_first_seen("office_holders_v3", "office_holder_id") }}
+    ),
+
+    file_only as (
+        select
+            flattened_contacts_and_urls.*,
+            cast(file_first_seen.first_seen as timestamp) as first_seen_at
+        from flattened_contacts_and_urls
+        left join
+            file_first_seen
+            on flattened_contacts_and_urls.br_office_holder_id
+            = file_first_seen.br_office_holder_id
+        left anti join
+            api
+            on flattened_contacts_and_urls.br_office_holder_id = api.br_office_holder_id
     )
+
+    {#- Explicit column list: UNION ALL BY NAME is rejected on this warehouse. -#}
+    {% set columns %}
+    _ab_source_file_last_modified,
+    _ab_source_file_url,
+    _airbyte_extracted_at,
+    _airbyte_generation_id,
+    _airbyte_meta,
+    _airbyte_raw_id,
+    is_appointed,
+    br_candidacy_id,
+    br_candidate_id,
+    contacts,
+    end_at,
+    first_name,
+    br_geo_id,
+    br_geofence_id,
+    br_id,
+    is_judicial,
+    is_off_cycle,
+    is_vacant,
+    last_name,
+    level,
+    middle_name,
+    mtfcc,
+    nickname,
+    br_normalized_position_id,
+    normalized_position_name,
+    number_of_seats,
+    office_holder_created_at,
+    br_office_holder_id,
+    office_holder_mailing_address_line_1,
+    office_holder_mailing_address_line_2,
+    office_holder_mailing_city,
+    office_holder_mailing_state,
+    office_holder_mailing_zip,
+    office_holder_updated_at,
+    office_title,
+    party_names,
+    br_position_id,
+    position_name,
+    start_at,
+    state,
+    sub_area_name,
+    sub_area_name_secondary,
+    sub_area_value,
+    sub_area_value_secondary,
+    suffix,
+    term_date_specificity,
+    br_position_tier,
+    urls,
+    email,
+    office_phone,
+    central_phone,
+    phone,
+    website_url,
+    linkedin_url,
+    facebook_url,
+    twitter_url,
+    first_seen_at
+    {% endset %}
+
 select *
-from flattened_contacts_and_urls
+from
+    (
+        select {{ columns }}
+        from api
+        union all
+        select {{ columns }}
+        from file_only
+    ) as combined
+-- On both branches: the register is the DSAR control for these rows, and for office
+-- holders
+-- this is the only place a term's suppressed winning candidacy is enforced.
 where {{ dsar_br_not_suppressed("br_candidate_id", "br_candidacy_id") }}
