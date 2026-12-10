@@ -205,8 +205,8 @@ select
     '{"sync_id":null,"changes":[]}' as _airbyte_meta,
     cast(null as string) as _airbyte_raw_id,
     shaped.is_appointed,
-    coalesce(
-        file_candidacy.candidacy_id, won_candidacy.candidacy_id
+    cast(
+        coalesce(file_candidacy.candidacy_id, won_candidacy.candidacy_id) as int
     ) as br_candidacy_id,
     shaped.person_database_id as br_candidate_id,
     shaped.file_contacts as contacts,
