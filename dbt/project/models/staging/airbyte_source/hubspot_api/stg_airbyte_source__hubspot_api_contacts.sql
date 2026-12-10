@@ -48,7 +48,7 @@
             )
         }}
     {%- endif -%}
-{%- endif -%}
+{%- endif %}
 
 with
     history as (select * from {{ ref("int__hubspot_contacts_history") }}),
