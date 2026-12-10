@@ -191,6 +191,11 @@ Copies upstream of the filter that still hold the rows:
   snapshot, because those are still what dbt reads. A probe moves when its table is physically
   retired, not when dbt stops reading it: until the drop, the live table still holds the rows and
   the sweep has to report them.
+
+  No probe reads a HubSpot activity table, frozen or archived, and none reads the December snapshot
+  copies. That is an accepted gap, not a property of the copies: the frozen engagement and call
+  tables were never probed, so a subject whose only record is a call, email, meeting or note is not
+  found by the sweep and has to be searched by hand. Adding those probes is its own change.
 - `historical.ballotready_records_sent_to_*`, `model_predictions.candidacy_ddhq_matches_*`.
 - `airbyte_source_finance.*`, the Stripe and QuickBooks landing tables. Finance staging
   applies no suppression filter, so `mart_finance` carries what they hold. Anonymizing a
