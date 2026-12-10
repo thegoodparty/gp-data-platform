@@ -194,10 +194,16 @@ def plan(client: RegistryClient, entry: Entry) -> Action:
             return Action(entry, "noop", target_version=str(entry.version))
         return Action(entry, "alias", target_version=str(entry.version))
 
+    # An existing copy is checked before the source, because a dev or PR schema
+    # that held the source can be dropped after a successful promotion. Failing
+    # the whole build over a source nothing needs any more would turn every
+    # scheduled run red.
+    existing = _existing_copy(client, entry)
     source_version = _version_or_none(client, entry.source, str(entry.version))
-    if source_version is None:
+    if source_version is None and existing is None:
         raise PromoteError(f"{entry.source_uri} is not registered")
-    expected_tags = {**dict(source_version.tags), PROMOTED_FROM: entry.source_uri}
+    source_tags = dict(source_version.tags) if source_version is not None else {}
+    expected_tags = {**source_tags, PROMOTED_FROM: entry.source_uri}
     # The turnout scorers read their required tags off the registered model, so a
     # target that exists without them gets them too: a run that created the model
     # and then died would otherwise leave the target permanently untagged.
@@ -205,10 +211,11 @@ def plan(client: RegistryClient, entry: Entry) -> Action:
     source_model_tags = dict(source_model.tags) if source_model is not None else {}
     model_tags = _missing(source_model_tags, dict(model.tags)) if model is not None else source_model_tags
 
-    existing = _existing_copy(client, entry)
     if existing is not None:
         version = str(existing.version)
-        missing = _missing(expected_tags, dict(existing.tags))
+        existing_tags = dict(existing.tags)
+        # With the source gone, the copy is the only record of its own tags.
+        missing = _missing(expected_tags, existing_tags) if source_version is not None else {}
         if not missing and current == version:
             return Action(entry, "noop", target_version=version)
         return Action(entry, "alias", version, model_tags=model_tags, version_tags=missing)
@@ -257,7 +264,9 @@ def run(entries: list[Entry], client: RegistryClient, write: bool) -> list[dict[
             {
                 "model": action.entry.name,
                 "alias": action.entry.alias,
-                "version": version,
+                # A planned copy has no version yet: the registry assigns it. Empty
+                # rather than null so the column keeps one type across a mixed plan.
+                "version": version if version is not None else "",
                 "action": action.kind,
                 "mode": "applied" if write else "planned",
             }

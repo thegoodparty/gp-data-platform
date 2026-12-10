@@ -341,6 +341,56 @@ def test_validate_rejects_bad_entries(raw):
         validate(raw)
 
 
+def test_planned_copy_reports_no_version_rather_than_null():
+    """A null version in the preview would break the column's single type and its test."""
+    registry = FakeRegistry({f"{SANDBOX}.viability": Model(f"{SANDBOX}.viability")})
+    registry.models[f"{SANDBOX}.viability"].versions = {"4": Version("4")}
+
+    rows = run([entry("viability", f"{SANDBOX}.viability", 4)], registry, write=False)
+
+    assert rows[0]["action"] == "copy"
+    assert rows[0]["version"] == ""
+    assert registry.writes == []
+
+
+def test_planned_copy_beside_a_noop_keeps_one_column_type():
+    """A mixed plan mixing None and a string would make Spark infer two types."""
+    model = Model(f"{TARGET}.turnout", aliases={"production": "1"})
+    model.versions = {"1": Version("1")}
+    registry = FakeRegistry(
+        {f"{TARGET}.turnout": model, f"{SANDBOX}.viability": Model(f"{SANDBOX}.viability")}
+    )
+    registry.models[f"{SANDBOX}.viability"].versions = {"4": Version("4")}
+
+    rows = run([in_place("turnout", 1), entry("viability", f"{SANDBOX}.viability", 4)], registry, write=False)
+
+    assert all(isinstance(r["version"], str) for r in rows)
+
+
+def test_lost_source_still_converges_to_the_existing_copy():
+    """A dropped dev schema would turn every scheduled build red without this."""
+    source_uri = f"models:/{SANDBOX}.viability/4"
+    target = Model(f"{TARGET}.viability", aliases={"production": "2"})
+    target.versions = {"2": Version("2", {PROMOTED_FROM: source_uri}, source_uri)}
+    registry = FakeRegistry({f"{TARGET}.viability": target})
+
+    rows = run([entry("viability", f"{SANDBOX}.viability", 4)], registry, write=True)
+
+    assert registry.writes == []
+    assert [r["action"] for r in rows] == ["noop"]
+    assert registry.models[f"{TARGET}.viability"].aliases["production"] == "2"
+
+
+def test_lost_source_with_no_copy_still_fails():
+    """Skipping the source check when nothing was ever copied would alias a missing version."""
+    registry = FakeRegistry({f"{TARGET}.viability": Model(f"{TARGET}.viability")})
+
+    with pytest.raises(PromoteError):
+        run([entry("viability", f"{SANDBOX}.viability", 4)], registry, write=True)
+
+    assert registry.writes == []
+
+
 def test_plan_leaves_the_registry_untouched():
     """A plan that wrote would make the CI preview change prod."""
     model = Model(f"{TARGET}.turnout", aliases={"production": "1"})

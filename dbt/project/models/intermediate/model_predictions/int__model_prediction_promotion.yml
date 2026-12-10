@@ -83,7 +83,9 @@ models:
         data_tests:
           - not_null
       - name: version
-        description: The version that alias points at, after the build.
+        description: >
+          The version that alias points at, after the build. Empty on a planned
+          copy, because the registry assigns the version number when it copies.
         data_tests:
           - not_null
       - name: action
