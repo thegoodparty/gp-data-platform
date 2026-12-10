@@ -5,18 +5,24 @@ models:
     description: >
       Converges the MLflow registry in `model_predictions` to the model list
       below. One row per listed model: the alias, the version the alias points
-      at, and the action taken (no-op, alias or copy). Current state, rebuilt
-      each build.
+      at, the action taken (no-op, alias or copy), and whether this build
+      applied it or only planned it. Current state, rebuilt each build.
 
       To promote a model, register the MLflow model in a dev schema and change
       its `version` (and `source`, if it came from a dev schema) here in a pull
-      request. The next prod build copies it in and moves the `production`
-      alias; other targets only preview the plan. To roll back, restore the
-      previous `source` and `version` together and let the next build converge,
-      because a version number belongs to the model it came from.
+      request. A prod build with `ml_promotion_apply` on copies it in and moves
+      the `production` alias; other targets only preview the plan. To roll back,
+      restore the previous `source` and `version` together and let the next
+      build converge, because a version number belongs to the model it came
+      from.
     config:
       meta:
         target_name: "{{ target.name }}"
+        # Off until the ownership and CREATE_MODEL grants reach the build
+        # principal. Until then a prod build would attempt alias moves it cannot
+        # make, fail, and skip the scorers. Toggle this on to let prod converge
+        # the registry to the list below.
+        ml_promotion_apply: false
         ml_model_promotions:
           - name: goodparty_data_catalog.model_predictions.voter_turnout_model_midterm
             source: goodparty_data_catalog.model_predictions.voter_turnout_model_midterm

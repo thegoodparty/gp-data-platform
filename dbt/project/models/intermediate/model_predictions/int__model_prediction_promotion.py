@@ -288,8 +288,13 @@ def model(dbt, session):
 
     mlflow = _mlflow()
     entries = validate(dbt.config.meta_get("ml_model_promotions"))
-    # Only prod writes. The tag hook uses the same gate, so a dev or CI target
-    # reports the plan without touching the registry.
-    write = dbt.config.meta_get("target_name") == PROD_TARGET
+    # Writes stay off until ownership of the 12 models and CREATE_MODEL on the
+    # schema reach the build principal: until then any alias move it attempts
+    # fails and takes the whole build, and the scorers with it. Turn
+    # `ml_promotion_apply` on in this model's config when those grants land.
+    # The same prod gate the sensitive-tag hook uses keeps dev and CI reporting.
+    write = dbt.config.meta_get("target_name") == PROD_TARGET and bool(
+        dbt.config.meta_get("ml_promotion_apply")
+    )
     rows = run(entries, mlflow.MlflowClient(), write)
     return session.createDataFrame(pd.DataFrame(rows))

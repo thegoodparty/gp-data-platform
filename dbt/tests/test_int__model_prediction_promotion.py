@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import dbt.project.models.intermediate.model_predictions.int__model_prediction_promotion as pm
 import pytest
 from dbt.project.models.intermediate.model_predictions.int__model_prediction_promotion import (
     Entry,
@@ -389,6 +390,69 @@ def test_lost_source_with_no_copy_still_fails():
         run([entry("viability", f"{SANDBOX}.viability", 4)], registry, write=True)
 
     assert registry.writes == []
+
+
+class FakeConfig:
+    """`dbt.config` as the model uses it: meta reads, nothing else."""
+
+    def __init__(self, meta: dict[str, Any]):
+        self.meta = meta
+
+    def meta_get(self, key: str, default: Any = None) -> Any:
+        return self.meta.get(key, default)
+
+    def __call__(self, **kwargs: Any) -> None:
+        return None
+
+
+class FakeDbt:
+    def __init__(self, meta: dict[str, Any]):
+        self.config = FakeConfig(meta)
+
+
+class FakeSession:
+    """Stands in for the Spark session, returning the rows the model would build."""
+
+    def createDataFrame(self, pdf: Any) -> list[dict[str, Any]]:
+        return pdf.to_dict("records")
+
+
+def test_prod_build_writes_nothing_while_apply_is_off(monkeypatch: Any):
+    """The first prod build would attempt five alias moves it has no rights for, and go red."""
+    model = Model(f"{TARGET}.turnout", aliases={"production": "1"})
+    model.versions = {"1": Version("1"), "2": Version("2")}
+    registry = FakeRegistry({f"{TARGET}.turnout": model})
+    monkeypatch.setattr(pm, "_mlflow", lambda: type("M", (), {"MlflowClient": lambda: registry}))
+
+    entries = [
+        {"name": f"{TARGET}.turnout", "source": f"{TARGET}.turnout", "version": 2, "alias": "production"}
+    ]
+    rows = pm.model(
+        FakeDbt({"target_name": "prod", "ml_promotion_apply": False, "ml_model_promotions": entries}),
+        FakeSession(),
+    )
+
+    assert registry.writes == []
+    assert [r["mode"] for r in rows] == ["planned"]
+
+
+def test_prod_build_writes_when_apply_is_on(monkeypatch: Any):
+    """A gate that never opens would leave the manifest unable to apply anything."""
+    model = Model(f"{TARGET}.turnout", aliases={"production": "1"})
+    model.versions = {"1": Version("1"), "2": Version("2")}
+    registry = FakeRegistry({f"{TARGET}.turnout": model})
+    monkeypatch.setattr(pm, "_mlflow", lambda: type("M", (), {"MlflowClient": lambda: registry}))
+
+    entries = [
+        {"name": f"{TARGET}.turnout", "source": f"{TARGET}.turnout", "version": 2, "alias": "production"}
+    ]
+    rows = pm.model(
+        FakeDbt({"target_name": "prod", "ml_promotion_apply": True, "ml_model_promotions": entries}),
+        FakeSession(),
+    )
+
+    assert registry.models[f"{TARGET}.turnout"].aliases["production"] == "2"
+    assert [r["mode"] for r in rows] == ["applied"]
 
 
 def test_plan_leaves_the_registry_untouched():
