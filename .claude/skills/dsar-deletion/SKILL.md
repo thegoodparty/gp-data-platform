@@ -174,8 +174,10 @@ Copies upstream of the filter that still hold the rows:
   re-filter, but a row already merged stays until a `--full-refresh` of that model.
 - `snapshot__hubspot_api_*` and `snapshot__m_election_api__person`. A snapshot closes a
   row rather than deleting it.
-- `archives.airbyte_source__hubspot_api_*_20261210`, the December copies of the frozen HubSpot
-  engagement, call and owner streams. The engagement and call copies are unfiltered.
+- `archives.airbyte_source__hubspot_api_*_20260122` and
+  `archives.airbyte_source__hubspot_api_*_20261210`, the January and December copies of the frozen
+  HubSpot engagement, call, contact and owner streams. The December engagement and call copies are
+  unfiltered.
 - `archives.snapshot__hubspot_api_contacts_20261210` and
   `archives.snapshot__hubspot_api_companies_20261210`, the copies the 2025 civics chain and the
   contact-to-company backstop read next. Both were filtered against the register on the copy date,
