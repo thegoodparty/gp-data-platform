@@ -1,5 +1,5 @@
--- Frozen Airbyte calls plus the Lakeflow calls table. The frozen feed wins on
--- id: int__user_hubspot_touches drops an unassociated activity, so a
+-- The archived 2026-11-17 call feed plus the Lakeflow calls table. The archived
+-- feed wins on id: int__user_hubspot_touches drops an unassociated activity, so a
 -- Lakeflow-owned row taking its associations from a feed that lacked them would
 -- leave the touch history while the row count stayed flat.
 --
@@ -84,7 +84,13 @@ with
             properties_hs_activity_type as hs_activity_type,
             properties_hubspot_owner_id as hubspot_owner_id,
             _airbyte_extracted_at
-        from {{ source("airbyte_source", "hubspot_api_engagements_calls") }}
+        from
+            {{
+                source(
+                    "archives",
+                    "airbyte_source__hubspot_api_engagements_calls_20261210",
+                )
+            }}
     ),
 
     -- One row per call id either feed holds. Association columns other than the

@@ -110,11 +110,14 @@
                 cast(updatedat as timestamp) as updated_at,
                 cast(updatedat as timestamp) as lastmodifieddate
                 {{ airbyte_typed_columns }}
-            from {{ source("airbyte_source", "hubspot_api_contacts") }}
-            where id not in (select id from lakeflow_contacts where id is not null)
+            from {{ source("archives", "snapshot__hubspot_api_contacts_20261210") }}
+            -- One row per id: the archive holds every snapshot version.
+            where
+                dbt_valid_to is null
+                and id not in (select id from lakeflow_contacts where id is not null)
         ),
 
-        -- Lakeflow wins; frozen rows fill in the contacts HubSpot has dropped.
+        -- Lakeflow wins; archived rows fill in the contacts HubSpot has dropped.
         seeded as (
             select lakeflow_contacts.*, 'lakeflow' as _source
             from lakeflow_contacts
