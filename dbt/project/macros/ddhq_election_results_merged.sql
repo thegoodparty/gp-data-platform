@@ -28,8 +28,11 @@
     union all
 
     -- Each delivery restates its races, so a result appears once per file it is
-    -- in. Keep the latest file's row per candidate and race, as Airbyte's deduped
-    -- stream did: the cursor was the file's modification time.
+    -- in. Keep the latest delivery's row per candidate and race, as Airbyte's
+    -- deduped stream did. Latest is the date in the file name: redacting a file
+    -- moves its modification time, which then only breaks ties. A row with no
+    -- usable candidate_id keys on its own values, so each one still reaches the
+    -- invalid-rows model.
     select {{ columns | join(", ") }}
     from {{ source("ddhq", "election_results") }}
     where
@@ -40,8 +43,21 @@
         )
     qualify
         row_number() over (
-            partition by race_id, candidate_id
+            partition by
+                race_id,
+                coalesce(
+                    nullif(candidate_id, ''),
+                    concat(
+                        '__no_id__', coalesce(candidate, ''), '|', coalesce(votes, '')
+                    )
+                )
             order by
+                try_to_timestamp(
+                    regexp_extract(
+                        _file_metadata.file_name, 'goodparty_ddhq_([0-9]{8})', 1
+                    ),
+                    'yyyyMMdd'
+                ) desc,
                 _file_metadata.file_modification_time desc,
                 _file_metadata.file_name desc
         )
