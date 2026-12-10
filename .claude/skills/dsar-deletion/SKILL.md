@@ -176,8 +176,8 @@ Copies upstream of the filter that still hold the rows:
   contact ids landing. It holds the activity id and a JSON array of contact ids, no name,
   email or phone, so the sweep reaches it through the contact ids the HubSpot copies resolve.
   Append-only, so an id a later snapshot drops is still there.
-- `stg_airflow_source__ballotready_person_raw` and `stg_airflow_source__ballotready_candidacy_raw`,
-  incremental merges. Their filters stop new rows and the downstream `int__` views
+- `stg_airflow_source__ballotready_person_raw`, `..._candidacy_raw`, `..._stance_raw` and
+  `..._endorsement_raw`, incremental merges. Their filters stop new rows and the downstream `int__` views
   re-filter, but a row already merged stays until a `--full-refresh` of that model.
 - `snapshot__hubspot_api_*` and `snapshot__m_election_api__person`. A snapshot closes a
   row rather than deleting it.
@@ -227,11 +227,12 @@ the marts before matcha has rerun and they carry the person from the previous cl
 1. Rebuild the BallotReady tables if they have not been built since the register insert.
    They are tables, so their suppression filter applies when they are built, not when they are
    read. The two S3-named staging tables are built from the API rebuilds, and every
-   `int__er_prematch_*` reads them. Full-refresh the two incremental API feeds too, since a
-   row merged before the insert stays otherwise:
+   `int__er_prematch_*` reads them. Full-refresh the four incremental API feeds that carry
+   a person too (person, candidacy, stance, endorsement), since a row merged before the
+   insert stays otherwise:
 
    ```bash
-   dbt build --full-refresh --select stg_airflow_source__ballotready_person_raw stg_airflow_source__ballotready_candidacy_raw
+   dbt build --full-refresh --select stg_airflow_source__ballotready_person_raw stg_airflow_source__ballotready_candidacy_raw stg_airflow_source__ballotready_stance_raw stg_airflow_source__ballotready_endorsement_raw
    dbt build --select int__ballotready_api_candidacies int__ballotready_api_office_holders stg_airbyte_source__ballotready_s3_candidacies_v3 stg_airbyte_source__ballotready_s3_office_holders_v3
    ```
 

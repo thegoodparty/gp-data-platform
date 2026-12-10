@@ -48,7 +48,8 @@ The three tables downstream models read, `stg_airbyte_source__ballotready_s3_can
 `..._office_holders_v3` and `..._recruitment_v1`, kept their S3 names but are rebuilt from
 the API (`int__ballotready_api_*`), plus the S3 rows the API no longer returns. Both
 layers are filtered with `dsar_not_suppressed`, and so is every API staging model that
-carries a person.
+carries a person: person, candidacy, office holder, and the candidate's stances and
+endorsements (by candidacy, or by the person the candidacy landing names).
 
 Re-querying the API can bring a suppressed person back into the landing tables; it
 cannot bring them past staging. The register is the control, as for the S3 drops.

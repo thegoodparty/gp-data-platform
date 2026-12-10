@@ -46,3 +46,5 @@ select
     {{ br_preserved_created_at() }} as created_at,
     current_timestamp() as updated_at
 from current_rows
+-- A candidate's own statements, so suppression applies here, by candidacy or person.
+where {{ dsar_br_candidacy_not_suppressed("requested_id") }}
