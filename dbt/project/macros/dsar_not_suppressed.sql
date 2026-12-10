@@ -178,22 +178,134 @@
     predicates read are projected, so this stays cheap against a table that holds every vintage.
 -#}
 {% macro ballotready_candidacies_both_layers() %}
+    {#- The S3 file layers plus the API landing, which holds every candidacy since the files
+        stopped. Names come from the person landing, as the API candidacy carries only ids. -#}
     (
         select candidate_id, candidacy_id, race_id, first_name, last_name
         from {{ source("airbyte_source", "ballotready_s3_candidacies_v3") }}
         union all
         select candidate_id, candidacy_id, race_id, first_name, last_name
         from {{ source("ballotready", "candidacies_v3") }}
+        union all
+        select
+            get_json_object(
+                candidacy.payload, '$.candidate.databaseId'
+            ) as candidate_id,
+            cast(candidacy.requested_id as string) as candidacy_id,
+            get_json_object(candidacy.payload, '$.race.databaseId') as race_id,
+            get_json_object(person.payload, '$.firstName') as first_name,
+            get_json_object(person.payload, '$.lastName') as last_name
+        from {{ source("airflow_source", "ballotready_candidacy_raw") }} as candidacy
+        left join
+            {{ source("airflow_source", "ballotready_person_raw") }} as person
+            on person.requested_id = cast(
+                get_json_object(candidacy.payload, '$.candidate.databaseId') as bigint
+            )
+            and person.payload is not null
+        where candidacy.payload is not null
     )
 {% endmacro %}
 
 
 {% macro ballotready_office_holders_both_layers() %}
+    {#- The S3 file layers plus every API term with the candidacy that won it. The landing carries
+        no candidacy, so the winning one is resolved here exactly as int__ballotready_api_office_holders
+        resolves it: the person's latest general or runoff win for the position, on or before the
+        term start, from the unsuppressed candidacy landing. -#}
     (
         select candidate_id, candidacy_id, office_holder_id
         from {{ source("airbyte_source", "ballotready_s3_office_holders_v3") }}
         union all
         select candidate_id, candidacy_id, office_holder_id
         from {{ source("ballotready", "office_holders_v3") }}
+        union all
+        select
+            cast(term.person_id as string) as candidate_id,
+            cast(won.candidacy_id as string) as candidacy_id,
+            cast(term.office_holder_id as string) as office_holder_id
+        from
+            (
+                select
+                    requested_id as office_holder_id,
+                    cast(
+                        get_json_object(payload, '$.person.databaseId') as int
+                    ) as person_id,
+                    cast(
+                        get_json_object(payload, '$.position.databaseId') as int
+                    ) as position_id,
+                    cast(get_json_object(payload, '$.startAt') as date) as start_at
+                from {{ source("airflow_source", "ballotready_office_holder_raw") }}
+                where payload is not null and requested_id <> 0
+            ) as term
+        left join
+            (
+                select
+                    term_win.office_holder_id,
+                    candidacy.requested_id as candidacy_id,
+                    row_number() over (
+                        partition by term_win.office_holder_id
+                        order by election.election_day desc, candidacy.requested_id desc
+                    ) as win_rank
+                from
+                    (
+                        select
+                            requested_id as office_holder_id,
+                            cast(
+                                get_json_object(payload, '$.person.databaseId') as int
+                            ) as person_id,
+                            cast(
+                                get_json_object(payload, '$.position.databaseId') as int
+                            ) as position_id,
+                            cast(
+                                get_json_object(payload, '$.startAt') as date
+                            ) as start_at
+                        from
+                            {{
+                                source(
+                                    "airflow_source", "ballotready_office_holder_raw"
+                                )
+                            }}
+                        where payload is not null and requested_id <> 0
+                    ) as term_win
+                inner join
+                    {{ source("airflow_source", "ballotready_candidacy_raw") }}
+                    as candidacy
+                    on candidacy.payload is not null
+                    and cast(
+                        get_json_object(
+                            candidacy.payload, '$.candidate.databaseId'
+                        ) as int
+                    )
+                    = term_win.person_id
+                    and cast(
+                        get_json_object(
+                            candidacy.payload, '$.position.databaseId'
+                        ) as int
+                    )
+                    = term_win.position_id
+                    and get_json_object(candidacy.payload, '$.result') = 'WON'
+                inner join
+                    {{
+                        ref(
+                            "stg_airbyte_source__ballotready_api_race_with_superseded"
+                        )
+                    }} as race
+                    on race.database_id = cast(
+                        get_json_object(candidacy.payload, '$.race.databaseId') as int
+                    )
+                    and not race.is_primary
+                inner join
+                    {{ ref("stg_airbyte_source__ballotready_api_election") }}
+                    as election
+                    on election.database_id = cast(
+                        get_json_object(
+                            candidacy.payload, '$.election.databaseId'
+                        ) as int
+                    )
+                    and election.election_day
+                    <= coalesce(term_win.start_at, current_date())
+            ) as won
+            on won.office_holder_id = term.office_holder_id
+            and won.win_rank = 1
     )
 {% endmacro %}
