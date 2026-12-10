@@ -117,8 +117,6 @@ with
             end as companies,
             history.created_at,
             history.updated_at,
-            history.email,
-            history.phone
             {%- for prop in hubspot_generated_contact_properties() %}
                 , {{ prop.column_name }}
             {%- endfor %}
