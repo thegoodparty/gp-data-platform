@@ -9,10 +9,11 @@ models:
       1. **This is not invoiced cost.** It is the gateway's own computed number from its pricing
       catalog, which is what the gateway shows its own operators, not what a provider bills.
 
-      2. **It does not overlap the Anthropic org reports.** The gateway routes only to Bedrock
-      and Fireworks, and the `anthropic_analytics_*` reports cover the Anthropic org directly, so
-      the two never bill the same traffic. They are different billers, and `ai_usage_daily` sums
-      both arms without de-duplicating anything.
+      2. **It does not overlap the Anthropic org reports.** The gateway's provider is a cloud
+      that bills its own traffic, and only Anthropic's own API bills through the Anthropic org,
+      which the `anthropic_analytics_*` reports cover directly, so the two never bill the same
+      traffic. They are different billers, and `ai_usage_daily` sums both arms without
+      de-duplicating anything.
 
       3. **The newest `usage_date` is partial.** A request is re-exported for a week, so a day's
       newest export moves past that day only once an export after its midnight has covered it.
@@ -61,17 +62,17 @@ models:
           - not_null
       - name: provider
         description: >
-          The provider the gateway routed the requests to. Pinned to these two because the whole
-          no-de-duplication rule in `ai_usage_daily` rests on it: the gateway routes only to
-          Bedrock and Fireworks, so its traffic never reaches the Anthropic org that the other arm
-          bills. A new gateway provider, Anthropic direct say, would break that premise and has to
-          force a de-duplication decision before the page counts the same spend twice. Failing here
-          skips `ai_usage_daily`, so the page goes stale rather than wrong.
+          The provider the gateway routed the requests to. Any provider is accepted except
+          `anthropic`, which is the one that bills through the Anthropic org: the whole
+          no-de-duplication rule in `ai_usage_daily` rests on the gateway never reaching it, and
+          every other provider is billed by its own cloud. Putting the Anthropic org behind the
+          gateway means de-duplicating in `ai_usage_daily` first. Failing here skips
+          `ai_usage_daily`, so the page goes stale rather than wrong.
         data_tests:
           - not_null
-          - accepted_values:
+          - dbt_utils.not_accepted_values:
               arguments:
-                values: [bedrock, fireworks]
+                values: [anthropic]
       - name: model
         description: The model the requests named. Never blank here.
         data_tests:
@@ -210,10 +211,11 @@ models:
       gateway's own pricing catalog, `vendor_reported` is Anthropic's own report. They are not
       the same kind of number: one is a calculation, the other a bill.
 
-      2. **The sources do not overlap.** Bifrost routes only to Bedrock and Fireworks, and the
-      Anthropic arm is the Anthropic org directly, so nothing is counted twice and nothing needs
-      de-duplicating. That is why summing across `source` is safe, and why a new Bifrost provider
-      fails a test on `bifrost_daily_usage` rather than here.
+      2. **The sources do not overlap.** The gateway's provider never bills through the Anthropic
+      org, and the Anthropic arm is the Anthropic org directly, so nothing is counted twice and
+      nothing needs de-duplicating. That is why summing across `source` is safe, and why a gateway
+      provider that did bill through the Anthropic org fails a test on `bifrost_daily_usage`
+      rather than here.
 
       3. **`claude_all_models` is a label, not a model id.** The vendor does not split Claude cost
       by model at the grain we ingest, so the Anthropic arm carries one fixed label. Never add it
@@ -253,8 +255,8 @@ models:
           - not_null
       - name: provider
         description: >
-          The provider behind that source. `bedrock` and `fireworks` under Bifrost, `anthropic`
-          on the Anthropic arm.
+          The provider behind that source: the gateway's provider under `bifrost`, `anthropic` on
+          the Anthropic arm.
         data_tests:
           - not_null
       - name: model
