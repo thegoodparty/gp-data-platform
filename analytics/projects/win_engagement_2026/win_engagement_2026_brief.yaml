@@ -67,8 +67,8 @@ population:
     dbt.int__user_revenue_profile
     Upstream, each with a stated reason:
       - airbyte_source.gp_api_db_contact_interaction_text: replies and opt-outs, not modeled
-      - airbyte_source.hubspot_api_engagements.metadata_meetingOutcome: meeting held or
-        not, not modeled
+      - archives.airbyte_source__hubspot_api_engagements_20261210.metadata_meetingOutcome:
+        meeting held or not, not modeled
 
 data_provenance:
   schema_status: prod (power user v2, bar measured among senders)
