@@ -15,8 +15,11 @@ with
 
     frozen as (
         select id, from_json(companies, 'array<string>') as frozen_companies
-        from {{ source("airbyte_source", "hubspot_api_contacts") }}
-        where companies is not null and trim(companies) not in ('', '[]')
+        from {{ source("archives", "snapshot__hubspot_api_contacts_20261210") }}
+        where
+            dbt_valid_to is null
+            and companies is not null
+            and trim(companies) not in ('', '[]')
     )
 
 select

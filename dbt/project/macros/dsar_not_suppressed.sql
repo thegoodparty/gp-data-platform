@@ -154,11 +154,17 @@
         missing from both producers passes; the caller's own hs_contact_id predicate
         covers that case.
 
-        Reads the two feeds, not int__hubspot_contacts_history. That table's DSAR
-        post_hook deletes every row suppressed by id, email or phone, and it builds
-        before this lookup runs, so a suppressed row is never there to be found and
-        filtering on it would silently pass every email- or phone-suppressed contact.
-        The feeds keep their values, so the suppressed set is computed from both.
+        Reads the live feed and the archived copy, not int__hubspot_contacts_history.
+        That table's DSAR post_hook deletes every row suppressed by id, email or phone,
+        and it builds before this lookup runs, so a suppressed row is never there to be
+        found and filtering on it would silently pass every email- or phone-suppressed
+        contact. The feed and the copy keep their values.
+
+        The copy was made after the erasures known at 2026-12-10 were removed, so a
+        contact erased by email or phone before then and registered by no id is in
+        neither side. The DSAR procedure registers the HubSpot contact id, and the
+        caller's hs_contact_id predicate covers that. A suppression registered later
+        matches the copy, whose row it did not remove.
 
         Residual: a contact created after 2026-11-17, suppressed only by email or
         phone and then deleted from HubSpot, is in neither feed. The DSAR procedure
@@ -177,7 +183,16 @@
                             cast(id as string) as id,
                             get_json_object(properties, '$.email') as email,
                             get_json_object(properties, '$.phone') as phone
-                        from {{ source("airbyte_source", "hubspot_api_contacts") }}
+                        from
+                            {{
+                                source(
+                                    "archives",
+                                    "snapshot__hubspot_api_contacts_20261210",
+                                )
+                            }}
+                        -- The archive keeps every version and the live parse reads one
+                        -- row per contact, so this stays one row per id.
+                        where dbt_valid_to is null
                     )
                 select id as suppressed_contact_id
                 from contacts

@@ -1,7 +1,7 @@
--- Frozen Airbyte engagements plus a v1 projection of the five Lakeflow activity
--- tables. The name still says airbyte because 138 models ref it.
+-- The archived 2026-11-17 engagement feed plus a v1 projection of the five Lakeflow
+-- activity tables. The name still says airbyte because every consumer refs it.
 --
--- The frozen feed wins on id for every type. int__user_hubspot_touches drops
+-- The archived feed wins on id for every type. int__user_hubspot_touches drops
 -- unassociated activities, so a Lakeflow-owned row taking its associations from a
 -- feed that lacked them would leave the touch history while the row count stayed
 -- flat. lakeflow_authoritative_engagement_types holds the exceptions and is empty.
@@ -208,7 +208,8 @@ with
             metadata_internalmeetingnotes as internal_meeting_notes,
             metadata_text as email_text,
             _airbyte_extracted_at
-        from {{ source("airbyte_source", "hubspot_api_engagements") }}
+        from
+            {{ source("archives", "airbyte_source__hubspot_api_engagements_20261210") }}
     ),
 
     -- Whether this row comes from Lakeflow. A Lakeflow-only row must, having no

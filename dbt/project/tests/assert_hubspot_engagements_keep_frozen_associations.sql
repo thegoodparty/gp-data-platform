@@ -9,8 +9,12 @@ with
         select staged.id
         from {{ ref("stg_airbyte_source__hubspot_api_engagements_calls") }} as staged
         inner join
-            {{ source("airbyte_source", "hubspot_api_engagements_calls") }} as frozen
-            on frozen.id = staged.id
+            {{
+                source(
+                    "archives",
+                    "airbyte_source__hubspot_api_engagements_calls_20261210",
+                )
+            }} as frozen on frozen.id = staged.id
         where
             frozen.contacts is not null
             and trim(frozen.contacts) not in ('', '[]')
@@ -29,7 +33,8 @@ with
         select staged.id
         from {{ ref("stg_airbyte_source__hubspot_api_engagements") }} as staged
         inner join
-            {{ source("airbyte_source", "hubspot_api_engagements") }} as frozen
+            {{ source("archives", "airbyte_source__hubspot_api_engagements_20261210") }}
+            as frozen
             on frozen.id = cast(staged.id as string)
         where
             staged.engagement_type in (

@@ -5,15 +5,12 @@
 {%- if not execute -%}
     {%- do ref("int__hubspot_contact_company_snapshot") -%}
 {%- endif -%}
--- Plain projection of the never-delete history layer over a frozen Airbyte feed
--- plus Lakeflow; the registry loop that types the properties runs there.
+-- Plain projection of the never-delete history layer over Lakeflow; the registry
+-- loop that types the properties runs there.
 --
 -- A contact's companies are history.companies (the Lakeflow primary), the companion
--- loader's snapshot and the frozen 2026-11-17 array, which is kept so an unlinked
--- company still shows.
---
--- No coalesce between the branches: a contact created between a loader run and this
--- build has no snapshot, and a coalesce would drop its Lakeflow primary.
+-- loader's snapshot and the archived pre-freeze array, which is kept so a company
+-- unlinked since still shows.
 --
 -- A snapshot applies only to a contact present in Lakeflow and named by no other
 -- current row as merged into itself, since history is never-delete.
@@ -46,125 +43,100 @@
         {{
             log(
                 this.name
-                ~ " reads the frozen company arrays alone: the landing tables are absent",
+                ~ " reads the archived company arrays alone: the landing tables are absent",
                 info=True,
             )
         }}
     {%- endif -%}
-{%- endif -%}
-{% if landed %}
-    with
-        history as (select * from {{ ref("int__hubspot_contacts_history") }}),
+{%- endif %}
 
-        -- Frozen extras: the 2026-11-17 array, so a company unlinked since still
-        -- shows. Kept here because the history table stays Lakeflow-pure.
-        frozen_associations as (
-            select cast(id as string) as id, companies
-            from {{ source("airbyte_source", "hubspot_api_contacts") }}
-            where companies is not null and trim(companies) not in ('', '[]')
-        ),
+with
+    history as (select * from {{ ref("int__hubspot_contacts_history") }}),
 
+    -- Archived extras: the 2026-11-17 array, so a company unlinked since still shows.
+    -- Kept here because the history table stays Lakeflow-pure.
+    frozen_associations as (
+        select cast(id as string) as id, companies
+        from {{ source("archives", "snapshot__hubspot_api_contacts_20261210") }}
+        where
+            dbt_valid_to is null
+            and companies is not null
+            and trim(companies) not in ('', '[]')
+    ),
+    {%- if landed %}
         applicable_snapshot as (
             select contact_id, company_ids
             from {{ ref("int__hubspot_contact_company_snapshot") }}
-        )
+        ),
+    {%- endif %}
 
-    select
-        history.id,
-        case
-            when applicable_snapshot.contact_id is not null
-            then
-                to_json(
-                    array_distinct(
-                        concat(
-                            coalesce(
-                                from_json(history.companies, 'array<string>'), array()
-                            ),
-                            applicable_snapshot.company_ids,
-                            coalesce(
+    -- No coalesce: a contact created between a loader run and this build has no
+    -- snapshot, and a coalesce would drop its Lakeflow primary.
+    resolved as (
+        select
+            history.id,
+            case
+                {%- if landed %}
+                    when applicable_snapshot.contact_id is not null
+                    then
+                        to_json(
+                            array_distinct(
+                                concat(
+                                    coalesce(
+                                        from_json(history.companies, 'array<string>'),
+                                        array()
+                                    ),
+                                    applicable_snapshot.company_ids,
+                                    coalesce(
+                                        from_json(
+                                            frozen_associations.companies,
+                                            'array<string>'
+                                        ),
+                                        array()
+                                    )
+                                )
+                            )
+                        )
+                {%- endif %}
+                when history._source = 'lakeflow' and frozen_associations.id is not null
+                then
+                    to_json(
+                        array_distinct(
+                            concat(
+                                coalesce(
+                                    from_json(history.companies, 'array<string>'),
+                                    array()
+                                ),
                                 from_json(
                                     frozen_associations.companies, 'array<string>'
-                                ),
-                                array()
+                                )
                             )
                         )
                     )
-                )
-            when history._source = 'lakeflow' and frozen_associations.id is not null
-            then
-                to_json(
-                    array_distinct(
-                        concat(
-                            coalesce(
-                                from_json(history.companies, 'array<string>'), array()
-                            ),
-                            from_json(frozen_associations.companies, 'array<string>')
-                        )
-                    )
-                )
-            else history.companies
-        end as companies,
-        history.created_at,
-        history.updated_at
-        {%- for prop in hubspot_generated_contact_properties() %}
-            , {{ prop.column_name }}
-        {%- endfor %}
-    from history
-    left join frozen_associations on history.id = frozen_associations.id
-    left join applicable_snapshot on history.id = applicable_snapshot.contact_id
-    -- On the resolved row: a Lakeflow row has no `properties`, and a NULL identifier
-    -- passes dsar_not_suppressed. Qualified because the bridge joins a second relation.
-    where
-        {{
-            dsar_first_party_not_suppressed(
-                "history.id",
-                "hs_contact_id",
-                "history.email",
-                "history.phone",
-            )
-        }}
+                else history.companies
+            end as companies,
+            history.created_at,
+            history.updated_at
+            {%- for prop in hubspot_generated_contact_properties() %}
+                , {{ prop.column_name }}
+            {%- endfor %}
+        from history
+        left join frozen_associations on history.id = frozen_associations.id
+        {%- if landed %}
+            left join applicable_snapshot on history.id = applicable_snapshot.contact_id
+        {%- endif %}
+    )
 
-{% else %}
-    with
-        history as (select * from {{ ref("int__hubspot_contacts_history") }}),
-
-        frozen_associations as (
-            select cast(id as string) as id, companies
-            from {{ source("airbyte_source", "hubspot_api_contacts") }}
-            where companies is not null and trim(companies) not in ('', '[]')
+select *
+from resolved
+-- On the resolved row: a Lakeflow row has no `properties`, and a NULL identifier
+-- passes dsar_not_suppressed.
+where
+    {{
+        dsar_first_party_not_suppressed(
+            "id",
+            "hs_contact_id",
+            "email",
+            "phone",
         )
-
-    select
-        history.id,
-        case
-            when history._source = 'lakeflow' and frozen_associations.id is not null
-            then
-                to_json(
-                    array_distinct(
-                        concat(
-                            coalesce(
-                                from_json(history.companies, 'array<string>'), array()
-                            ),
-                            from_json(frozen_associations.companies, 'array<string>')
-                        )
-                    )
-                )
-            else history.companies
-        end as companies,
-        history.created_at,
-        history.updated_at
-        {%- for prop in hubspot_generated_contact_properties() %}
-            , {{ prop.column_name }}
-        {%- endfor %}
-    from history
-    left join frozen_associations on history.id = frozen_associations.id
-    where
-        {{
-            dsar_first_party_not_suppressed(
-                "history.id",
-                "hs_contact_id",
-                "history.email",
-                "history.phone",
-            )
-        }}
-{% endif %}
+    }}

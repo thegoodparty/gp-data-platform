@@ -83,8 +83,10 @@
                         )
                     ) as {{ p.column_name }}{{ "," if not loop.last }}
                 {%- endfor %}
-            from {{ source("airbyte_source", "hubspot_api_contacts") }}
-            where id in (select id from airbyte_ids where id is not null)
+            from {{ source("archives", "snapshot__hubspot_api_contacts_20261210") }}
+            where
+                dbt_valid_to is null
+                and id in (select id from airbyte_ids where id is not null)
         ),
         raw_lakeflow as (
             select
