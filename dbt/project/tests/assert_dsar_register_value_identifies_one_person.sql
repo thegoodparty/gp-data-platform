@@ -38,7 +38,6 @@ with
                 contact.identifier_value,
                 {{ id_column }} as person_id
             from {{ source(source_label, source_name) }}
-            where {{ keep }}
             lateral view
                 stack(
                     2,
@@ -48,7 +47,7 @@ with
                     {{ dsar_normalize(phone_column, "phone") }}
                 ) contact as identifier_type,
                 identifier_value
-                {{ "union all" if not loop.last }}
+            where {{ keep }} {{ "union all" if not loop.last }}
         {%- endfor %}
     )
 
