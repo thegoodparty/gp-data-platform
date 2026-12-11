@@ -136,9 +136,16 @@ Also the December copies `airbyte_source__hubspot_api_engagements_20261210`,
 person registered after the copy date stays in all of them, as they stay in `airbyte_source`, so
 the register plus the staging filter is the control.
 
-The contact and company probes still run against the live `airbyte_source` tables and the live
-contacts snapshot. A probe moves when its table is physically retired, not when dbt stops reading
-it: until the drop, the live table still holds the rows and the sweep has to report them.
+The contact and company probes run against both the live `airbyte_source` tables and the December
+copies, and the contacts probe also reads the live `dbt.snapshot__hubspot_api_contacts`. A probe
+moves when its table is physically retired, not when dbt stops reading it: until the drop, the live
+table still holds the rows and the sweep has to report them. Both sides are swept because the two
+`snapshot__` copies had the erasures known on 2026-12-10 removed, so a registered subject's rows
+can sit in the live table alone.
+
+Two frozen tables have no replacement copy, so they are read live and nothing else: the tickets
+table, whose conversation should be read in HubSpot, and `airbyte_internal`'s raw JSON. When step 5
+drops the frozen feed, the tickets probe goes with it and the sweep loses that source.
 
 **Other copies to check:** Databricks Delta time travel on every touched table, dbt
 Cloud run artifacts and logs, Airflow task logs on Astronomer (the loader logs row

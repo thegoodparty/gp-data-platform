@@ -198,10 +198,16 @@ Copies upstream of the filter that still hold the rows:
   13 versions of the 3 registered ids, and the companies filter removed none, so neither copy can
   promote a lower-ranked version of a suppressed object.
 
-  The contact and company probes read these copies now, because the frozen tables they used to
-  read are retired in the same change. The contacts probe reads every version, so a subject whose
-  record was later closed is still found; the surname anchor and the guard read the open versions,
-  because both count people.
+  The contact and company probes read these copies **and** the live `airbyte_source` tables, and
+  the contacts probe also reads the live `dbt.snapshot__hubspot_api_contacts`. A probe moves when
+  its table is physically retired, and nothing is dropped until step 5, so both sides are swept
+  until then. That matters because the two `snapshot__` copies had the erasures known on 2026-12-10
+  removed: a registered subject's rows can sit in the live table alone. In the copies, the
+  whole-contact probe reads every version so a subject whose record was later closed is still
+  found, while the surname anchor and the guard read the open versions because both count people.
+
+  The tickets probe has no copy, so it reads the live table and nothing else. When step 5 drops the
+  frozen feed that probe goes with it, and the sweep loses that source.
 
   No probe reads a HubSpot activity table, frozen or archived. That is an accepted gap, not a
   property of the copies: the frozen engagement and call tables were never probed, so a subject
