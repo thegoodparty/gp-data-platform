@@ -1,0 +1,203 @@
+"""Tests for VpcEcsTaskOperator and per-run task definition registration."""
+
+import json
+from unittest.mock import MagicMock
+
+import pytest
+from airflow.providers.amazon.aws.operators.ecs import EcsRunTaskOperator
+from include.operators import vpc_ecs
+from include.operators.vpc_ecs import VpcEcsConfig, VpcEcsTaskOperator, load_config
+
+CONFIG = {
+    "cluster": "data-platform-jobs-dev",
+    "launcher_function": "data-platform-jobs-launcher-dev",
+    "log_group": "/ecs/data-platform-jobs-dev",
+    "region": "us-west-2",
+}
+SHA = "0123456789abcdef" * 4
+
+
+@pytest.fixture
+def config(monkeypatch):
+    raw = {"value": json.dumps(CONFIG)}
+    monkeypatch.setattr(vpc_ecs, "_read_config_variable", lambda: raw["value"])
+    return raw
+
+
+def _operator(**kwargs) -> VpcEcsTaskOperator:
+    kwargs.setdefault("image_tag", SHA)
+    return VpcEcsTaskOperator(
+        task_id="step",
+        command=["load-staging", "--table", "district"],
+        environment={"AIRFLOW_VAR_DATABRICKS_CATALOG": "cat"},
+        **kwargs,
+    )
+
+
+def _executed(monkeypatch, op) -> EcsRunTaskOperator:
+    """Run execute() with the provider's own execute stubbed; return the state it saw."""
+    seen = {}
+
+    def fake_execute(self, context):
+        seen["op"] = self
+        return "ok"
+
+    monkeypatch.setattr(EcsRunTaskOperator, "execute", fake_execute)
+    op.execute({})
+    return seen["op"]
+
+
+def test_operator_sets_no_network_placement(config, monkeypatch):
+    """Placement is the launcher function's; nothing here can choose it."""
+    op = _executed(monkeypatch, _operator())
+    assert op.network_configuration is None
+    assert op.cluster == "data-platform-jobs-dev"
+
+
+def test_operator_is_deferrable_and_pushes_the_last_log_line():
+    op = _operator()
+    assert op.deferrable is True
+    assert op.do_xcom_push is True
+    assert op.reattach is True
+    assert op.stop_task_on_failure is True
+    assert op.aws_conn_id == "aws_vpc_ecs"
+
+
+def test_rendered_overrides_show_the_command():
+    op = _operator()
+    assert op.overrides == {
+        "containerOverrides": [{"name": "job", "command": ["load-staging", "--table", "district"]}]
+    }
+
+
+def test_stream_prefix_matches_the_container_streams(config, monkeypatch):
+    """Task definition prefix `job` + container `job` gives streams job/job/<task id>."""
+    op = _executed(monkeypatch, _operator())
+    assert op.awslogs_group == "/ecs/data-platform-jobs-dev"
+    assert op.awslogs_region == "us-west-2"
+    op.arn = "arn:aws:ecs:us-west-2:333022194791:task/data-platform-jobs-dev/abc123"
+    assert op._get_logs_stream_name() == "job/job/abc123"
+
+
+def test_resumed_task_reads_its_logs_from_the_same_stream(config, monkeypatch):
+    """A deferred task resumes on a fresh instance: execute_complete must see the config too."""
+    seen = {}
+
+    def fake_complete(self, context, event=None):
+        seen.update(group=self.awslogs_group, region=self.region_name)
+        return "1234"
+
+    monkeypatch.setattr(EcsRunTaskOperator, "execute_complete", fake_complete)
+    assert _operator().execute_complete({}, {"status": "success"}) == "1234"
+    assert seen == {"group": "/ecs/data-platform-jobs-dev", "region": "us-west-2"}
+
+
+def test_config_is_not_read_at_parse_time(monkeypatch):
+    def boom():
+        raise AssertionError("Variable read at parse time")
+
+    monkeypatch.setattr(vpc_ecs, "_read_config_variable", boom)
+    _operator()
+
+
+def test_missing_config_key_is_named(config):
+    config["value"] = json.dumps({k: v for k, v in CONFIG.items() if k != "launcher_function"})
+    with pytest.raises(ValueError, match="launcher_function"):
+        load_config()
+
+
+def test_config_round_trip(config):
+    assert load_config() == VpcEcsConfig(**CONFIG)
+
+
+# --- starting through the launcher -----------------------------------------
+
+
+@pytest.fixture
+def launcher(config, monkeypatch):
+    calls = []
+
+    def invoke(self, payload):
+        calls.append((self.aws_conn_id, payload))
+        return {"task_arn": "arn:aws:ecs:us-west-2:333022194791:task/data-platform-jobs-dev/abc123"}
+
+    monkeypatch.setattr(VpcEcsTaskOperator, "_invoke_launcher", invoke)
+    return calls
+
+
+def _started(op) -> dict:
+    op._apply_config()
+    op._started_by = "4f9e3c1a-0000-4000-8000-000000000001"
+    op._start_task()
+    return op
+
+
+def test_start_goes_through_the_launcher_with_only_what_a_step_varies(launcher):
+    op = _started(_operator())
+    [(conn, payload)] = launcher
+    assert conn == "aws_vpc_ecs"
+    assert payload == {
+        "image_tag": SHA,
+        "started_by": "4f9e3c1a-0000-4000-8000-000000000001",
+        "command": ["load-staging", "--table", "district"],
+        "environment": {"AIRFLOW_VAR_DATABRICKS_CATALOG": "cat"},
+    }
+    assert op.arn == "arn:aws:ecs:us-west-2:333022194791:task/data-platform-jobs-dev/abc123"
+    assert op._get_logs_stream_name() == "job/job/abc123"
+
+
+def test_start_never_calls_run_task_directly(launcher, monkeypatch):
+    client = MagicMock()
+    monkeypatch.setattr(VpcEcsTaskOperator, "client", client)
+    _started(_operator())
+    client.run_task.assert_not_called()
+    client.register_task_definition.assert_not_called()
+
+
+def test_a_launcher_error_fails_the_step(config, monkeypatch):
+    def invoke(self, payload):
+        raise RuntimeError("launcher: RunTask failed: RESOURCE:MEMORY")
+
+    monkeypatch.setattr(VpcEcsTaskOperator, "_invoke_launcher", invoke)
+    with pytest.raises(RuntimeError, match="RESOURCE:MEMORY"):
+        _started(_operator())
+
+
+@pytest.mark.parametrize(
+    "tag", ["", "latest", SHA[:-1], SHA.upper(), "0123456789abcdef0123456789abcdef01234567"]
+)
+def test_a_malformed_image_tag_fails_before_launch(launcher, tag):
+    with pytest.raises(ValueError, match="image tag"):
+        _started(_operator(image_tag=tag))
+    assert launcher == []
+
+
+def test_image_tag_is_templated():
+    assert "image_tag" in VpcEcsTaskOperator.template_fields
+
+
+def test_default_image_is_the_digest_of_the_include_tree():
+    from include.vpc_jobs.image_tag import image_tag
+
+    op = VpcEcsTaskOperator(task_id="step", command=["swap"])
+    assert op.image_tag == image_tag()
+
+
+def test_the_launcher_gets_the_rendered_command_and_environment(launcher):
+    """Counts reach a step through templates; the launcher must receive the
+    rendered values, not the template text."""
+    op = VpcEcsTaskOperator(
+        task_id="step",
+        image_tag="{{ params.tag }}",
+        command=["quality-checks", "--count", "{{ params.count }}"],
+        environment={"AIRFLOW_VAR_DATABRICKS_CATALOG": "{{ params.catalog }}"},
+        params={"tag": SHA, "count": "1200", "catalog": "cat"},
+    )
+    from jinja2 import Environment
+
+    op.render_template_fields({"params": op.params}, jinja_env=Environment())
+    _started(op)
+    [(_, payload)] = launcher
+    assert payload["command"] == ["quality-checks", "--count", "1200"]
+    assert payload["environment"] == {"AIRFLOW_VAR_DATABRICKS_CATALOG": "cat"}
+    assert payload["image_tag"] == SHA
