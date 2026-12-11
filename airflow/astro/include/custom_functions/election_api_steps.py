@@ -11,11 +11,10 @@ from `AIRFLOW_CONN_*` / `AIRFLOW_VAR_*` environment variables (the task
 definition and the operator's overrides set them), so no Airflow server is
 needed.
 
-The last line on stdout is the step's result, which the operator pushes as
-XCom: a row count for `load-staging` and `build-indexes-and-fk`, `ok` for the
-rest. Logs go to stdout too (`configure_logging`), because awslogs keeps no
-order between stdout and stderr; on one stream, the result is last because it
-is printed only after every connection has closed, the last thing that logs.
+The step's result is its last line starting `RESULT `, which the operator
+pushes as XCom: a row count for `load-staging` and `build-indexes-and-fk`, `ok`
+for the rest. It is marked rather than simply printed last, because a library
+can log after it: the Databricks connector does, at interpreter shutdown.
 """
 
 import argparse
@@ -46,6 +45,9 @@ PG_CONN_ID = "election_api_db"
 # image holds anything else, so it never touches the database with gates or
 # a table list the DAG doesn't show.
 FINGERPRINT_ENV = "ELECTION_API_CODE_FINGERPRINT"
+
+# The line the operator reads as this step's result (VpcEcsTaskOperator).
+RESULT_PREFIX = "RESULT "
 
 
 def code_fingerprint() -> str:
@@ -167,8 +169,10 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(f"{args.step} needs --count")
         result = runner(TABLES_BY_GROUP[args.table], args.count)
 
-    # Every connection has closed by now: this is the last line on stdout.
-    print(result, flush=True)
+    # Marked, because a library can still log after this (the Databricks
+    # connector does, at interpreter shutdown); the operator takes the last
+    # RESULT line, not the last line.
+    print(f"{RESULT_PREFIX}{result}", flush=True)
     return 0
 
 

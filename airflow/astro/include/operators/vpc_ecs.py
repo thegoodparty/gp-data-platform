@@ -11,7 +11,7 @@ any environment's security group. Each environment has a launcher function
 network placement and Terraform-managed base revision, and pins the image.
 `VpcEcsTaskOperator` is `EcsRunTaskOperator` with only the start replaced by a
 call to that function. Reattaching, deferring, stopping on failure and
-returning the last log line are the provider's, unchanged.
+the provider's; the result is the step's last `RESULT` line.
 
 A DAG passes a command. The image is the one CI built from this same
 `include/` tree: its tag is that tree's digest (`include/vpc_jobs/image_tag.py`),
@@ -29,7 +29,10 @@ from dataclasses import dataclass, fields
 from typing import Any
 
 from airflow.providers.amazon.aws.hooks.lambda_function import LambdaHook
+from airflow.providers.amazon.aws.hooks.logs import AwsLogsHook
 from airflow.providers.amazon.aws.operators.ecs import EcsRunTaskOperator
+from airflow.providers.amazon.aws.utils import validate_execute_complete_event
+from airflow.providers.common.compat.sdk import AirflowException
 from airflow.sdk import Variable
 from include.vpc_jobs.image_tag import image_tag as include_digest
 
@@ -42,6 +45,16 @@ CONTAINER_NAME = "job"
 STREAM_PREFIX = f"{CONTAINER_NAME}/{CONTAINER_NAME}"
 
 _DIGEST = re.compile(r"[0-9a-f]{64}")
+
+# A step marks its result, because a library can log after it (the Databricks
+# connector does, at interpreter shutdown). Must match the steps' prefix.
+RESULT_PREFIX = "RESULT "
+# How far back from the end of the log to look for it.
+_RESULT_TAIL = 200
+
+
+def _logs_client(op: "VpcEcsTaskOperator"):
+    return AwsLogsHook(aws_conn_id=op.aws_conn_id, region_name=op.resolve_awslogs_region()).conn
 
 
 @dataclass(frozen=True)
@@ -68,7 +81,7 @@ def load_config() -> VpcEcsConfig:
 class VpcEcsTaskOperator(EcsRunTaskOperator):
     """Run `command` in the `job` container, as a Fargate task in our VPC.
 
-    The container's last log line is the task's XCom value. Deferrable, so no
+    The container's last `RESULT` line is the task's XCom value. Deferrable, so no
     Astro worker is held while the step runs. `reattach` makes a retry pick up
     a still-running task instead of starting a second one beside it.
     """
@@ -158,6 +171,31 @@ class VpcEcsTaskOperator(EcsRunTaskOperator):
 
     def execute_complete(self, context, event=None):
         # A deferred task resumes on a fresh operator instance, which has not
-        # seen execute(); it reads the log group to fetch the last line.
+        # seen execute(); it reads the log group to fetch the result.
         self._apply_config()
-        return super().execute_complete(context, event)
+        # The provider's own completion returns the single newest log line,
+        # which a library logging after the step's result can displace. Do
+        # what it does up to that point, then read the result here.
+        validated = validate_execute_complete_event(event)
+        if validated["status"] != "success":
+            raise AirflowException(f"Error in task execution: {validated}")
+        self.arn = validated["task_arn"]
+        self.cluster = validated["cluster"]
+        self._after_execution()
+        return self._read_result()
+
+    def _read_result(self) -> str:
+        events = _logs_client(self).get_log_events(
+            logGroupName=self.awslogs_group,
+            logStreamName=self._get_logs_stream_name(),
+            startFromHead=False,
+            limit=_RESULT_TAIL,
+        )["events"]
+        for event in reversed(events):
+            message = event["message"].rstrip("\n")
+            if message.startswith(RESULT_PREFIX):
+                return message.removeprefix(RESULT_PREFIX)
+        raise RuntimeError(
+            f"step finished without a {RESULT_PREFIX.strip()} line in the last {_RESULT_TAIL} log lines "
+            f"of {self._get_logs_stream_name()}"
+        )

@@ -117,3 +117,19 @@ def test_every_step_carries_the_dags_code_fingerprint():
     for t in _DAG.tasks:
         if isinstance(t, VpcEcsTaskOperator):
             assert t.environment[FINGERPRINT_ENV] == code_fingerprint(), t.task_id
+
+
+def test_staging_builds_run_one_at_a_time():
+    """Each build drops its old staging table CASCADE, which locks the sibling
+    staging tables holding FKs to it; run in parallel, two drops deadlock. The
+    builds are chained, so no two can ever be running at once."""
+    builds = [f"{t.group_id}.build_staging" for t in TABLES]
+    for before, after in itertools.pairwise(builds):
+        assert before in _task(after).upstream_task_ids, (before, after)
+
+
+def test_each_load_waits_only_for_its_own_build():
+    """Serialising the builds must not serialise the loads behind them."""
+    for table in TABLES:
+        load = _task(f"{table.group_id}.load_staging")
+        assert load.upstream_task_ids == {f"{table.group_id}.build_staging"}

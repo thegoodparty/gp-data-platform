@@ -49,8 +49,10 @@ def variables(monkeypatch):
 
 
 def _last_line(capsys) -> str:
-    lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.strip()]
-    return lines[-1]
+    """The step's result: the value of its last RESULT line on stdout."""
+    lines = [ln for ln in capsys.readouterr().out.splitlines() if ln.startswith("RESULT ")]
+    assert lines, "the step printed no RESULT line"
+    return lines[-1].removeprefix("RESULT ")
 
 
 def test_load_staging_prints_the_loaded_count_last(pg, variables, monkeypatch, capsys):
@@ -213,3 +215,9 @@ def test_a_missing_fingerprint_refuses_to_run(pg, monkeypatch):
     with pytest.raises(SystemExit):
         steps.main(["swap"])
     assert pg.opened == []
+
+
+def test_the_result_is_printed_with_its_marker(pg, monkeypatch, capsys):
+    monkeypatch.setattr(steps, "swap_staging_into_target", MagicMock())
+    steps.main(["swap"])
+    assert "RESULT ok" in capsys.readouterr().out.splitlines()
