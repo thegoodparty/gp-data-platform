@@ -116,9 +116,10 @@ clean these all up and implement a fail safe scheduled "tidy" job going forward.
 
   The three definitions are retired from dbt and the tables drop with the rest of the frozen
   HubSpot feed in step 5: the 2025 civics chain reads the `archives` copies below instead, and
-  deals retired with its staging model. Both tables are still probed until then: the sweep reads
-  `dbt.snapshot__hubspot_api_contacts` live, all versions, so a subject whose record was closed is
-  still found. Nothing has ever probed the deals snapshot, and deals are checked by hand.
+  deals retired with its staging model. Of the three, only the contacts snapshot is probed, and it
+  is read live until then, all versions, so a subject whose record was closed is still found.
+  Nothing has ever probed the companies or deals snapshots; companies are probed from the companies
+  copy and deals are checked by hand.
 - `snapshot__int__civics_person_canonical_ids`. Person id mint history, `hard_deletes:
   invalidate`, so removal is recorded rather than erased.
 - `snapshot__int__l2_nationwide_uniform`. Covered in group C, but this deletion

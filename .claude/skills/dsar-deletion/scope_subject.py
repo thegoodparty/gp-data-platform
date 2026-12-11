@@ -227,8 +227,15 @@ def build_probes(
             f"""select contact_id, company_ids_json, max(loaded_at) as newest_load
                 from raw.hubspot.companion_contact_company_associations
                 where contact_id in (
-                    -- Every version, so a contact whose matching row was later closed is
-                    -- still resolved; the union dedupes the ids.
+                    -- Live table, the copy (every version, so a contact whose matching
+                    -- row was later closed still resolves) and Lakeflow; the union
+                    -- dedupes the ids.
+                    select id
+                    from {CATALOG}.airbyte_source.hubspot_api_contacts
+                    where lower(coalesce(properties_email,'')) = {e}
+                       or lower(coalesce(properties_lastname,'')) like {last_like}
+                       or {sql_phone_digits("properties_phone")} like {phone_like}
+                    union
                     select id
                     from {CATALOG}.archives.snapshot__hubspot_api_contacts_20261210
                     where lower(coalesce(properties_email,'')) = {e}
@@ -267,7 +274,13 @@ def build_probes(
                         from raw.hubspot.companion_activity_contact_associations
                     )
                     where cid in (
-                        -- Every version here too; the union dedupes the ids.
+                        -- Live table, the copy (every version) and Lakeflow, as above.
+                        select id
+                        from {CATALOG}.airbyte_source.hubspot_api_contacts
+                        where lower(coalesce(properties_email,'')) = {e}
+                           or lower(coalesce(properties_lastname,'')) like {last_like}
+                           or {sql_phone_digits("properties_phone")} like {phone_like}
+                        union
                         select id
                         from {CATALOG}.archives.snapshot__hubspot_api_contacts_20261210
                         where lower(coalesce(properties_email,'')) = {e}
