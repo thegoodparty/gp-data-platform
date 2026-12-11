@@ -146,7 +146,7 @@ coverage, and it is orthogonal to everything already in the model (which sees on
 
 ### 4.2 HubSpot companies, candidacy grain (96.6% coverage)
 
-`stg_airbyte_source__hubspot_api_companies` on `hubspot_id`. 38 columns, and it is a sales-maintained
+`stg_hubspot__companies` on `hubspot_id`. 38 columns, and it is a sales-maintained
 mirror of the candidacy, so treat every field as mutable unless proven otherwise.
 
 Possibly useful, all needing an as-of-date check first:

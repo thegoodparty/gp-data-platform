@@ -329,7 +329,7 @@ c as (
          cast(hs_object_id as string)      as c_object_id,
          cast(goodparty_user_id as string) as c_gp_user_id,
          lower(trim(email))                as c_email
-  from goodparty_data_catalog.dbt.stg_airbyte_source__hubspot_api_contacts
+  from goodparty_data_catalog.dbt.stg_hubspot__contacts
 ),
 u as (
   select p.user_id, cast(p.hubspot_id as string) as hubspot_id, lower(trim(uw.user_email)) as email
@@ -357,7 +357,7 @@ c as (
          linkedin_url, instagram_handle, number_of_opponents, is_incumbent, population,
          is_filed_candidate, is_confirmed_candidate, verified_candidate_status,
          candidate_id_source, candidate_id_tier, br_position_id
-  from goodparty_data_catalog.dbt.stg_airbyte_source__hubspot_api_contacts
+  from goodparty_data_catalog.dbt.stg_hubspot__contacts
   where goodparty_user_id is not null
 )
 select case when p.signup_date < date'2025-01-01' then 'pre2025'
@@ -416,7 +416,7 @@ c as (
          max(is_incumbent)                       as is_incumbent,
          max(population)                         as population,
          max(verified_candidate_status)          as verified_status
-  from goodparty_data_catalog.dbt.stg_airbyte_source__hubspot_api_contacts
+  from goodparty_data_catalog.dbt.stg_hubspot__contacts
   where email is not null
   group by 1
 )
@@ -454,7 +454,7 @@ c as (
          hs_analytics_first_visit_timestamp as first_visit,
          hs_analytics_first_timestamp       as first_ts,
          hs_analytics_source                as src
-  from goodparty_data_catalog.dbt.stg_airbyte_source__hubspot_api_contacts
+  from goodparty_data_catalog.dbt.stg_hubspot__contacts
   where goodparty_user_id is not null
 )
 select count(*)                                                                   as joined_rows,

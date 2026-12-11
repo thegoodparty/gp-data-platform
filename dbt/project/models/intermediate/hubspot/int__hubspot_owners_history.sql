@@ -60,13 +60,12 @@
 {% endset %}
 
 {% if is_incremental() %}
-    select {{ normalized_columns }} from {{ source("lakeflow_source", "owners") }}
+    select {{ normalized_columns }} from {{ source("hubspot", "owners") }}
 
 {% else %}
     with
         lakeflow_owners as (
-            select {{ normalized_columns }}
-            from {{ source("lakeflow_source", "owners") }}
+            select {{ normalized_columns }} from {{ source("hubspot", "owners") }}
         ),
 
         airbyte_active as (

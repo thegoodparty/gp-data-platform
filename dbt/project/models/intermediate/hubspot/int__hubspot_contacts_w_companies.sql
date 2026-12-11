@@ -242,7 +242,7 @@ with
         left join
             contact_company_pairs as tbl_pairs on tbl_contacts.id = tbl_pairs.contact_id
         left join
-            {{ ref("stg_airbyte_source__hubspot_api_companies") }} as tbl_companies
+            {{ ref("stg_hubspot__companies") }} as tbl_companies
             on tbl_companies.id = tbl_pairs.company_id
         left join
             {{ ref("clean_states") }} as tbl_states_company

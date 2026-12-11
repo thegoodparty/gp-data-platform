@@ -1,4 +1,4 @@
--- Guard for the frozen-association bridge in stg_airbyte_source__hubspot_api_contacts:
+-- Guard for the frozen-association bridge in stg_hubspot__contacts:
 -- every company id in a contact's frozen Airbyte `companies` list must still appear in
 -- that contact's published `companies` after Lakeflow takes over the row. Lakeflow
 -- carries only `associatedcompanyid`, so without the bridge a multi-company contact
@@ -9,7 +9,7 @@
 with
     staged as (
         select id, from_json(companies, 'array<string>') as staged_companies
-        from {{ ref("stg_airbyte_source__hubspot_api_contacts") }}
+        from {{ ref("stg_hubspot__contacts") }}
         where companies is not null and trim(companies) not in ('', '[]')
     ),
 

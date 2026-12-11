@@ -22,5 +22,5 @@ select
     history.user_id_including_inactive
 from {{ ref("int__hubspot_owners_history") }} as history
 inner join
-    (select distinct id from {{ source("lakeflow_source", "owners") }}) as live
+    (select distinct id from {{ source("hubspot", "owners") }}) as live
     on history.id = live.id

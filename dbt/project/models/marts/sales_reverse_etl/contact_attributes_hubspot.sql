@@ -32,9 +32,7 @@ with
         from {{ ref("int__hubspot_contacts") }} as ours
         -- INNER join: a contact missing from the ingest no longer exists in
         -- HubSpot and would only error on import.
-        join
-            {{ ref("stg_airbyte_source__hubspot_api_contacts") }} as theirs
-            on ours.id = theirs.id
+        join {{ ref("stg_hubspot__contacts") }} as theirs on ours.id = theirs.id
         -- Staging keeps a merged-away contact's last extract looking live, so the
         -- inner join cannot drop it. HubSpot can route a write to its id onto the
         -- survivor, overwriting the survivor's own value.

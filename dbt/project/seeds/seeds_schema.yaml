@@ -884,7 +884,7 @@ seeds:
   - name: hubspot_contact_property_columns
     description: >
       Registry of the HubSpot contact properties surfaced as columns on
-      stg_airbyte_source__hubspot_api_contacts (and therefore on
+      stg_hubspot__contacts (and therefore on
       mart_analytics.hubspot_contacts, the Sigma-readable passthrough).
       One row per OUTPUT COLUMN: a property that feeds two columns (e.g.
       pledge_status -> is_pledged + pledge_status, or the *_raw pairs) has
@@ -959,7 +959,7 @@ seeds:
                 values: [existing, generated]
       - name: column_name
         description: >
-          Output column name on stg_airbyte_source__hubspot_api_contacts.
+          Output column name on stg_hubspot__contacts.
           Must be a valid lowercase SQL identifier (enforced below); a
           collision with a hand-written column fails the view creation
           loudly at build time.

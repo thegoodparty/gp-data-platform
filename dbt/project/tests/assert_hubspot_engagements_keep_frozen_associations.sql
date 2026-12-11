@@ -7,7 +7,7 @@ with
     -- Calls: the frozen stream's own `contacts` column.
     call_mismatches as (
         select staged.id
-        from {{ ref("stg_airbyte_source__hubspot_api_engagements_calls") }} as staged
+        from {{ ref("stg_hubspot__engagements_calls") }} as staged
         inner join
             {{
                 source(
@@ -31,7 +31,7 @@ with
     -- moved to Lakeflow without its associations loaded shows up here.
     engagement_mismatches as (
         select staged.id
-        from {{ ref("stg_airbyte_source__hubspot_api_engagements") }} as staged
+        from {{ ref("stg_hubspot__engagements") }} as staged
         inner join
             {{ source("archives", "airbyte_source__hubspot_api_engagements_20261210") }}
             as frozen

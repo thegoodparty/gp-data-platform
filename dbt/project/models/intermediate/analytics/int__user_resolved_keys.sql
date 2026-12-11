@@ -51,7 +51,7 @@ with
     -- extract, so those are dropped here.
     live_contacts as (
         select cast(c.id as string) as hs_contact_id
-        from {{ ref("stg_airbyte_source__hubspot_api_contacts") }} as c
+        from {{ ref("stg_hubspot__contacts") }} as c
         left anti join
             {{ ref("int__hubspot_contact_merges") }} as m on m.merged_contact_id = c.id
     ),

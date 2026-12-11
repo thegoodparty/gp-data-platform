@@ -4,7 +4,7 @@
 -- set, so the ranking puts first the contact whose values should win; the
 -- conflicting_properties column lists what each secondary would lose.
 with
-    contacts as (select * from {{ ref("stg_airbyte_source__hubspot_api_contacts") }}),
+    contacts as (select * from {{ ref("stg_hubspot__contacts") }}),
 
     -- A contact merged away in HubSpot keeps its last extract in the source, and
     -- the survivor names it in merged_object_ids. There is nothing left to merge.

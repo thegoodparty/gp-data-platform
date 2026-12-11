@@ -47,7 +47,7 @@ with
             pa_onboarded,
             cast(createdate as timestamp) as created_at,
             cast(hs_lastmodifieddate as timestamp) as updated_at
-        from {{ source("lakeflow_source", "companies") }}
+        from {{ source("hubspot", "companies") }}
     )
 
 select

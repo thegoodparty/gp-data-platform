@@ -10,7 +10,7 @@ with
 
     deduped_calls as (
         select *
-        from {{ ref("stg_airbyte_source__hubspot_api_engagements_calls") }}
+        from {{ ref("stg_hubspot__engagements_calls") }}
         qualify
             row_number() over (partition by id order by _airbyte_extracted_at desc) = 1
     ),

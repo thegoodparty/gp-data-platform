@@ -8,13 +8,13 @@
 with
     active as (
         select id, first_name, last_name, teams, false as is_archived
-        from {{ ref("stg_airbyte_source__hubspot_api_owners") }}
+        from {{ ref("stg_hubspot__owners") }}
     ),
     -- Archived owners come from their own stream. Some ids are in both
     -- (reactivated owners); the active row is the current state.
     archived as (
         select id, first_name, last_name, teams, true as is_archived
-        from {{ ref("stg_airbyte_source__hubspot_api_owners_archived") }}
+        from {{ ref("stg_hubspot__owners_archived") }}
         where id not in (select id from active where id is not null)
     ),
     owners as (

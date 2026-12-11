@@ -8,7 +8,7 @@ with
 
     submissions as (
         select *
-        from {{ ref("stg_airbyte_source__hubspot_api_feedback_submissions") }}
+        from {{ ref("stg_hubspot__feedback_submissions") }}
         where hs_survey_id in ('9', '10')
     ),
 
@@ -22,7 +22,7 @@ with
             type,
             verified_candidate_status,
             office_level
-        from {{ ref("stg_airbyte_source__hubspot_api_contacts") }}
+        from {{ ref("stg_hubspot__contacts") }}
     ),
 
     final as (

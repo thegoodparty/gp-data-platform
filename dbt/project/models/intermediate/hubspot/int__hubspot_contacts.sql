@@ -37,7 +37,7 @@ with
         select
             contacts.id as contact_id,
             explode(from_json(contacts.companies, 'array<string>')) as company_id
-        from {{ ref("stg_airbyte_source__hubspot_api_contacts") }} as contacts
+        from {{ ref("stg_hubspot__contacts") }} as contacts
         where
             contacts.companies is not null
             and trim(contacts.companies) not in ('', '[]')
@@ -76,7 +76,7 @@ with
                 br_candidacy.position_database_id,
                 contact_position_via_campaign.ballotready_position_id
             ) as effective_br_position_id
-        from {{ ref("stg_airbyte_source__hubspot_api_contacts") }} as contacts
+        from {{ ref("stg_hubspot__contacts") }} as contacts
         left join br_race on contacts.br_race_id = br_race.race_database_id
         left join
             br_candidacy

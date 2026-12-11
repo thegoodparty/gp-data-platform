@@ -6,7 +6,7 @@ with
         select
             id as listing_contact_id,
             explode(split(merged_object_ids, ';')) as merged_contact_id
-        from {{ ref("stg_airbyte_source__hubspot_api_contacts") }}
+        from {{ ref("stg_hubspot__contacts") }}
     ),
 
     -- A survivor that kept its id lists itself.

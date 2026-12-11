@@ -101,7 +101,7 @@ with
             {{ parse_party_affiliation("c.party_affiliation") }} as party
         from records as r
         inner join
-            {{ ref("stg_airbyte_source__hubspot_api_contacts") }} as c
+            {{ ref("stg_hubspot__contacts") }} as c
             on cast(c.id as string) = r.source_id
         left join clean_states as cs on upper(trim(c.state)) = upper(trim(cs.state_raw))
         where r.source_name = 'hubspot'
@@ -259,7 +259,7 @@ with
             r.gp_person_id, 2, r.first_seen_at, r.source_id, nullif(trim(c.email), '')
         from records as r
         inner join
-            {{ ref("stg_airbyte_source__hubspot_api_contacts") }} as c
+            {{ ref("stg_hubspot__contacts") }} as c
             on cast(c.id as string) = r.source_id
         where r.source_name = 'hubspot'
         union all

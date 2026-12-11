@@ -60,7 +60,7 @@ def _load_sweep():
 
 def _source_table(name: str) -> dict:
     doc = yaml.safe_load(SOURCES.read_text())
-    source = next(s for s in doc["sources"] if s["name"] == "hubspot_companion")
+    source = next(s for s in doc["sources"] if s["name"] == "hubspot")
     return next(t for t in source["tables"] if t["name"] == name)
 
 
@@ -119,6 +119,7 @@ def test_the_sweep_probe_finds_the_contact_id_through_both_contact_copies():
 
     assert "raw.hubspot.companion_contact_company_associations" in sql
     assert "airbyte_source.hubspot_api_contacts" in sql
+    assert "archives.snapshot__hubspot_api_contacts_20261210" in sql
     assert "raw.hubspot.contacts" in sql
 
 

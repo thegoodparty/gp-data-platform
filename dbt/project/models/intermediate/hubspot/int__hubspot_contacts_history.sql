@@ -80,9 +80,7 @@
         -- Which producer the row won from. Not published; the cast-loss test
         -- compares within one source at a time with it.
         'lakeflow' as _source
-    from
-        {{ source("lakeflow_source", "contacts") }}
-        {{ hubspot_contacts_history_watermark() }}
+    from {{ source("hubspot", "contacts") }} {{ hubspot_contacts_history_watermark() }}
 
 {% else %}
     with
@@ -99,7 +97,7 @@
                 cast(lastmodifieddate as timestamp) as updated_at,
                 cast(lastmodifieddate as timestamp) as lastmodifieddate
                 {{ lakeflow_typed_columns }}
-            from {{ source("lakeflow_source", "contacts") }}
+            from {{ source("hubspot", "contacts") }}
         ),
 
         airbyte_contacts as (

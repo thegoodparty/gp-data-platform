@@ -10,7 +10,7 @@ with
 
     companion as (
         select {{ columns | map(attribute="0") | join(", ") }}, suppressed_in_any_run
-        from {{ ref("stg_hubspot_companion__feedback_submissions") }}
+        from {{ ref("stg_hubspot__feedback_submissions_unvetoed") }}
     ),
 
     vetoed as (

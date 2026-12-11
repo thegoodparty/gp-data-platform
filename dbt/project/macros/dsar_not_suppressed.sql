@@ -177,7 +177,7 @@
                 with
                     contacts as (
                         select cast(hs_object_id as string) as id, email, phone
-                        from {{ source("lakeflow_source", "contacts") }}
+                        from {{ source("hubspot", "contacts") }}
                         union all
                         select
                             cast(id as string) as id,

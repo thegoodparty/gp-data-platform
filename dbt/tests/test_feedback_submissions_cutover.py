@@ -20,11 +20,9 @@ COMPAT = (
     / "staging"
     / "airbyte_source"
     / "hubspot_api"
-    / "stg_airbyte_source__hubspot_api_feedback_submissions.sql"
+    / "stg_hubspot__feedback_submissions.sql"
 )
-COMPAT_YAML = (
-    PROJECT / "models" / "staging" / "airbyte_source" / "hubspot_api" / "stg_airbyte_source__hubspot_api.yaml"
-)
+COMPAT_YAML = PROJECT / "models" / "staging" / "airbyte_source" / "hubspot_api" / "stg_hubspot.yaml"
 LOADER = (
     Path(__file__).resolve().parents[2]
     / "airflow"
@@ -84,7 +82,7 @@ def test_the_companion_projection_is_ephemeral():
         / "models"
         / "staging"
         / "hubspot_companion"
-        / "stg_hubspot_companion__feedback_submissions.sql"
+        / "stg_hubspot__feedback_submissions_unvetoed.sql"
     )
     assert re.search(r'materialized\s*=\s*["\']ephemeral["\']', projection.read_text())
 
@@ -92,9 +90,7 @@ def test_the_companion_projection_is_ephemeral():
 def test_exactly_the_expected_columns_are_tagged_on_the_published_model():
     """Exact set, so a dropped or added classification is a failure rather than a silent pass."""
     doc = yaml.safe_load(COMPAT_YAML.read_text())
-    model = next(
-        m for m in doc["models"] if m["name"] == "stg_airbyte_source__hubspot_api_feedback_submissions"
-    )
+    model = next(m for m in doc["models"] if m["name"] == "stg_hubspot__feedback_submissions")
     tagged = {
         column["name"]: column["databricks_tags"]["sensitive"]
         for column in model["columns"]
@@ -112,7 +108,7 @@ def test_every_declared_sensitive_column_is_one_the_loader_lands():
     landed = {name for name, _type in _load_loader().LANDING_COLUMNS}
 
     doc = yaml.safe_load(SOURCES.read_text())
-    source = next(s for s in doc["sources"] if s["name"] == "hubspot_companion")
+    source = next(s for s in doc["sources"] if s["name"] == "hubspot")
     table = next(t for t in source["tables"] if t["name"] == "companion_feedback_submissions")
     declared = {
         column["name"]

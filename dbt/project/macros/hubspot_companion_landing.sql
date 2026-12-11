@@ -1,16 +1,12 @@
 {#-
     Whether a missing landing table fails the build.
 
-    The `hubspot_companion_landing_schema` default is `raw.hubspot`, where prod lands and CI
+    The `hubspot_landing_schema` default is `raw.hubspot`, where prod lands and CI
     reads, so a missing table there is an outage. A dev run overrides the var, so it keeps the
     empty set.
 -#}
 {% macro companion_landing_must_exist() %}
-    {{
-        return(
-            var("hubspot_companion_landing_schema", "raw.hubspot") == "raw.hubspot"
-        )
-    }}
+    {{ return(var("hubspot_landing_schema", "raw.hubspot") == "raw.hubspot") }}
 {% endmacro %}
 
 {#-

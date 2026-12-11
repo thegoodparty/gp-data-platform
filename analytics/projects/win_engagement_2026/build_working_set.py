@@ -161,7 +161,7 @@ select t.user_id, t.touch_id, t.channel, t.is_outbound_touch, t.is_connected_cal
 from {CAT}.mart_analytics.user_hubspot_touches t
 join pop using (user_id)
 left join {CAT}.mart_analytics.hubspot_owner_teams o on o.hs_owner_id = cast(t.hubspot_owner_id as string)
-left join {CAT}.airbyte_source.hubspot_api_engagements e on cast(e.id as string) = cast(t.touch_id as string)
+left join {CAT}.archives.airbyte_source__hubspot_api_engagements_20261210 e on cast(e.id as string) = cast(t.touch_id as string)
 where t.touch_at >= '2025-01-01'"""
 
 

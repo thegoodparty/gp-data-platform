@@ -2836,7 +2836,7 @@ unit_tests:
           - {id: "c1", outcome_family: "not_connected", hs_call_body: "[Nooks] [Sequence: Example - Sales Open]", hs_call_summary: "The call went to voicemail and a message was left for the candidate."}
           - {id: "c2", outcome_family: "connected_pledge", hs_call_body: "[NOOKS] - Asked about the voter file for the county race.", hs_call_summary: "Candidate wants help with texting."}
           - {id: "c3", outcome_family: "not_connected", hs_call_body: "Left VM", hs_call_summary: "A long description of the voicemail that was left for the candidate."}
-      - input: ref('stg_airbyte_source__hubspot_api_engagements')
+      - input: ref('stg_hubspot__engagements')
         rows:
           - {id: "m1", engagement_type: "MEETING", body: "We'll discuss your campaign and how GoodParty.org can help you win.", internal_meeting_notes: "Wants to run for school board and asked about Pro pricing."}
           - {id: "n1", engagement_type: "NOTE", body: "<p>Grain: Discussed the path to victory&nbsp;report and next steps.</p>", internal_meeting_notes: null}

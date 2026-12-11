@@ -2,13 +2,25 @@
 -- (a campaign inbox, an office line). Warn only; the fix is a register correction.
 {{ config(severity="warn") }}
 
+{#- Both contact sources until the frozen table drops: the copy had the erasures
+    known on 2026-12-10 removed, so it cannot stand in for the live table yet. -#}
 {%- set first_party = [
-    ("gp_api_db_user", "id", "email", "phone"),
+    ("airbyte_source", "gp_api_db_user", "id", "email", "phone", "true"),
     (
+        "airbyte_source",
         "hubspot_api_contacts",
         "id",
         "get_json_object(properties, '$.email')",
         "get_json_object(properties, '$.phone')",
+        "true",
+    ),
+    (
+        "archives",
+        "snapshot__hubspot_api_contacts_20261210",
+        "id",
+        "get_json_object(properties, '$.email')",
+        "get_json_object(properties, '$.phone')",
+        "dbt_valid_to is null",
     ),
 ] %}
 
@@ -29,13 +41,13 @@ with
 
     -- One (type, value, person) row per contact field, from a single pass per source.
     people as (
-        {%- for source_name, id_column, email_column, phone_column in first_party %}
+        {%- for source_label, source_name, id_column, email_column, phone_column, keep in first_party %}
             select
                 '{{ source_name }}' as source_name,
                 contact.identifier_type,
                 contact.identifier_value,
                 {{ id_column }} as person_id
-            from {{ source("airbyte_source", source_name) }}
+            from {{ source(source_label, source_name) }}
             lateral view
                 stack(
                     2,
@@ -45,7 +57,7 @@ with
                     {{ dsar_normalize(phone_column, "phone") }}
                 ) contact as identifier_type,
                 identifier_value
-                {{ "union all" if not loop.last }}
+            where {{ keep }} {{ "union all" if not loop.last }}
         {%- endfor %}
     )
 

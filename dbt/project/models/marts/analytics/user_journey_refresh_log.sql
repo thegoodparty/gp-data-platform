@@ -52,7 +52,7 @@ with
     -- the same connection.
     hubspot_load as (
         select max(_airbyte_extracted_at) as hubspot_loaded_at
-        from {{ ref("stg_airbyte_source__hubspot_api_engagements") }}
+        from {{ ref("stg_hubspot__engagements") }}
     ),
 
     stripe_load as (

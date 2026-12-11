@@ -10,24 +10,24 @@ select
     'CALL' as activity_type,
     hs_object_id as activity_id,
     _metadata.file_modification_time as loaded_at
-from {{ source("lakeflow_source", "calls") }}
+from {{ source("hubspot", "calls") }}
 
 union all
 
 select 'EMAIL', hs_object_id, _metadata.file_modification_time
-from {{ source("lakeflow_source", "emails") }}
+from {{ source("hubspot", "emails") }}
 
 union all
 
 select 'MEETING', hs_object_id, _metadata.file_modification_time
-from {{ source("lakeflow_source", "meetings") }}
+from {{ source("hubspot", "meetings") }}
 
 union all
 
 select 'NOTE', hs_object_id, _metadata.file_modification_time
-from {{ source("lakeflow_source", "notes") }}
+from {{ source("hubspot", "notes") }}
 
 union all
 
 select 'TASK', hs_object_id, _metadata.file_modification_time
-from {{ source("lakeflow_source", "tasks") }}
+from {{ source("hubspot", "tasks") }}

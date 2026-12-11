@@ -44,7 +44,19 @@ DEEP_ONLY = {"airbyte_internal raw hubspot contacts"}
 ANCHOR_TABLES = [
     ("gp_api_db_user", f"{CATALOG}.airbyte_source.gp_api_db_user", "last_name"),
     ("mart_civics.people", f"{CATALOG}.mart_civics.people", "last_name"),
-    ("hubspot_contacts", f"{CATALOG}.airbyte_source.hubspot_api_contacts", "properties_lastname"),
+    # Both sides until the frozen table drops, and open versions in the copy only: the
+    # anchor counts people, and the copy holds every version.
+    (
+        "hubspot_contacts",
+        f"{CATALOG}.airbyte_source.hubspot_api_contacts",
+        "properties_lastname",
+    ),
+    (
+        "hubspot_contacts_copy",
+        f"(select * from {CATALOG}.archives.snapshot__hubspot_api_contacts_20261210"
+        " where dbt_valid_to is null)",
+        "properties_lastname",
+    ),
     # The contact columns have the same names, and this is the only copy of a contact that
     # first appears after the freeze. Without it the anchor and every HubSpot id it resolves
     # miss the people this landing table exists for.
@@ -192,6 +204,18 @@ def build_probes(
         ),
         (
             "A product",
+            "archives.snapshot__hubspot_api_contacts_20261210",
+            f"""select id, properties_email, properties_phone, properties_firstname,
+                       properties_lastname, properties_state, properties_address, archived,
+                       dbt_valid_from, dbt_valid_to
+                from {CATALOG}.archives.snapshot__hubspot_api_contacts_20261210
+                where lower(coalesce(properties_email,'')) = {e}
+                   or lower(coalesce(properties_lastname,'')) like {last_like}
+                   or {sql_phone_digits("properties_phone")} like {phone_like}
+                   or {blob("properties")}""",
+        ),
+        (
+            "A product",
             "raw.hubspot.companion_contact_company_associations",
             # The companion loader's contact-to-company landing, one row per contact per read.
             # It carries no name, email or phone, only the contact id and the company ids, so
@@ -203,8 +227,17 @@ def build_probes(
             f"""select contact_id, company_ids_json, max(loaded_at) as newest_load
                 from raw.hubspot.companion_contact_company_associations
                 where contact_id in (
+                    -- Live table, the copy (every version, so a contact whose matching
+                    -- row was later closed still resolves) and Lakeflow; the union
+                    -- dedupes the ids.
                     select id
                     from {CATALOG}.airbyte_source.hubspot_api_contacts
+                    where lower(coalesce(properties_email,'')) = {e}
+                       or lower(coalesce(properties_lastname,'')) like {last_like}
+                       or {sql_phone_digits("properties_phone")} like {phone_like}
+                    union
+                    select id
+                    from {CATALOG}.archives.snapshot__hubspot_api_contacts_20261210
                     where lower(coalesce(properties_email,'')) = {e}
                        or lower(coalesce(properties_lastname,'')) like {last_like}
                        or {sql_phone_digits("properties_phone")} like {phone_like}
@@ -241,8 +274,15 @@ def build_probes(
                         from raw.hubspot.companion_activity_contact_associations
                     )
                     where cid in (
+                        -- Live table, the copy (every version) and Lakeflow, as above.
                         select id
                         from {CATALOG}.airbyte_source.hubspot_api_contacts
+                        where lower(coalesce(properties_email,'')) = {e}
+                           or lower(coalesce(properties_lastname,'')) like {last_like}
+                           or {sql_phone_digits("properties_phone")} like {phone_like}
+                        union
+                        select id
+                        from {CATALOG}.archives.snapshot__hubspot_api_contacts_20261210
                         where lower(coalesce(properties_email,'')) = {e}
                            or lower(coalesce(properties_lastname,'')) like {last_like}
                            or {sql_phone_digits("properties_phone")} like {phone_like}
@@ -261,6 +301,14 @@ def build_probes(
             "airbyte_source.hubspot_api_companies",
             f"""select id, properties_candidate_name, properties_phone, properties_address, properties_state
                 from {CATALOG}.airbyte_source.hubspot_api_companies
+                where {blob("properties")}""",
+        ),
+        (
+            "A product",
+            "archives.snapshot__hubspot_api_companies_20261210",
+            f"""select id, properties_candidate_name, properties_phone, properties_address,
+                       properties_state, dbt_valid_from, dbt_valid_to
+                from {CATALOG}.archives.snapshot__hubspot_api_companies_20261210
                 where {blob("properties")}""",
         ),
         (
@@ -289,14 +337,6 @@ def build_probes(
                 where lower(cast(_airbyte_data as string)) like {email_like}
                    or {blob("_airbyte_data")}
                 having count(*) > 0""",
-        ),
-        (
-            "record of request",
-            "airbyte_source.hubspot_api_tickets",
-            f"""select id, createdAt, properties_subject
-                from {CATALOG}.airbyte_source.hubspot_api_tickets
-                where lower(coalesce(properties_content,'')) like {email_like}
-                   or lower(coalesce(properties_content,'')) like {last_like}""",
         ),
         (
             "A product",
@@ -344,6 +384,14 @@ def build_probes(
                     )
                    or lower(to_json(user_properties)) like {email_like}
                 having count(*) > 0""",
+        ),
+        (
+            "record of request",
+            "airbyte_source.hubspot_api_tickets",
+            f"""select id, createdAt, properties_subject
+                from {CATALOG}.airbyte_source.hubspot_api_tickets
+                where lower(coalesce(properties_content,'')) like {email_like}
+                   or lower(coalesce(properties_content,'')) like {last_like}""",
         ),
         (
             "record of request",
@@ -529,20 +577,33 @@ def build_guard(email: str, phone: str) -> str:
     ph = digits(phone)
     ph_lit = lit(ph) if ph else NOMATCH
     sources = [
-        ("gp_api_db_user", "id", "email", "phone"),
+        ("airbyte_source", "gp_api_db_user", "id", "email", "phone", "true"),
+        # Both sides until the frozen table drops; the copy is filtered to open versions
+        # because the guard counts people and the copy holds every version.
         (
+            "airbyte_source",
             "hubspot_api_contacts",
             "id",
             "get_json_object(properties, '$.email')",
             "get_json_object(properties, '$.phone')",
+            "true",
+        ),
+        (
+            "archives",
+            "snapshot__hubspot_api_contacts_20261210",
+            "id",
+            "get_json_object(properties, '$.email')",
+            "get_json_object(properties, '$.phone')",
+            "dbt_valid_to is null",
         ),
     ]
     parts = [
         f"""select {lit(name)} as source,
                    count(distinct case when lower(trim({email_col})) = {e} then {id_col} end) as people_on_email,
                    count(distinct case when {sql_phone_digits(phone_col)} = {ph_lit} then {id_col} end) as people_on_phone
-            from {CATALOG}.airbyte_source.{name}"""
-        for name, id_col, email_col, phone_col in sources
+            from {CATALOG}.{schema}.{name}
+            where {keep}"""
+        for schema, name, id_col, email_col, phone_col, keep in sources
     ]
     parts.append(
         f"""select 'ballotready_s3_office_holders_v3 (not filtered on phone; shown for scale)',

@@ -82,7 +82,7 @@ with
             is_open_seat as hs_open_seat,
             is_partisan as hs_partisan,
             seats_available as hs_seats
-        from {{ ref("stg_airbyte_source__hubspot_api_companies") }}
+        from {{ ref("stg_hubspot__companies") }}
     )
 
 -- INNER join: a Record ID missing from the ingest no longer exists in HubSpot and

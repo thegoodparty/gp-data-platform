@@ -6,9 +6,7 @@
 -- batch lands nothing and a partial run leaves an activity at its last read.
 -- contact_ids_json passes through as landed; each staging model rebuilds its frozen
 -- form. A missing landing fails prod and CI; a dev override gets the empty set.
-{%- set landing = source(
-    "hubspot_companion", "companion_activity_contact_associations"
-) -%}
+{%- set landing = source("hubspot", "companion_activity_contact_associations") -%}
 {%- set landed = (
     execute
     and adapter.get_relation(
