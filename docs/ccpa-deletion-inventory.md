@@ -116,8 +116,9 @@ clean these all up and implement a fail safe scheduled "tidy" job going forward.
 
   The three definitions are retired from dbt: the 2025 civics chain reads the `archives`
   copies below instead, and deals retired with its staging model. **The tables themselves
-  still exist and are still probed**, because removing a definition does not drop a
-  relation. They drop in step 5 of the HubSpot work, and the probes move then.
+  still exist**, because removing a definition does not drop a relation. Only the contacts
+  snapshot is probed by the sweep; companies and deals must be checked by hand. They drop
+  in step 5 of the HubSpot work, and any probe moves then.
 - `snapshot__int__civics_person_canonical_ids`. Person id mint history, `hard_deletes:
   invalidate`, so removal is recorded rather than erased.
 - `snapshot__int__l2_nationwide_uniform`. Covered in group C, but this deletion
