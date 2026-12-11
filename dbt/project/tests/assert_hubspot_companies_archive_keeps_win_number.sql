@@ -1,14 +1,14 @@
 -- properties_win_number must be populated on the HubSpot companies archive.
 --
--- The archive is a select * over snapshot__hubspot_api_companies, so it carries
--- whatever columns the snapshot happens to have, and it now rebuilds
--- properties_win_number from the properties JSON. That matters on both shapes of
--- snapshot: one built after the HubSpot companies stream stopped narrowing the
--- property has no column at all, and one built before it has the column but
--- leaves it NULL on every version written since. A dbt snapshot adds columns and
--- never drops them, so prod is the second shape and would otherwise keep a
--- nearly-empty column while the value sat in the JSON. Asserting on the archive
--- rather than on the snapshot's column list is what makes that visible.
+-- The archive model is a select * over the December copy, so it carries whatever
+-- columns that copy happens to have, and it rebuilds properties_win_number from the
+-- properties JSON. That matters on both shapes of copy: one taken after the HubSpot
+-- companies stream stopped narrowing the property has no column at all, and one taken
+-- before it has the column but leaves it NULL on every version written since. A dbt
+-- snapshot only ever added columns, so the copy carries the second shape: the column
+-- exists and is mostly empty (442,280 of 1,347,916 versions) while the JSON carries
+-- 1,040,722. Asserting on the archive model rather than on the copy's column list is
+-- what makes a lost column visible.
 --
 -- The reference is the companies archive's own population of the same property,
 -- so this fails on a lost column rather than on a legitimately sparse property.

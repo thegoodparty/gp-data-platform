@@ -181,8 +181,9 @@ Copies upstream of the filter that still hold the rows:
 - `stg_airflow_source__ballotready_person_raw`, `..._candidacy_raw`, `..._stance_raw` and
   `..._endorsement_raw`, incremental merges. Their filters stop new rows and the downstream `int__` views
   re-filter, but a row already merged stays until a `--full-refresh` of that model.
-- `snapshot__hubspot_api_*` and `snapshot__m_election_api__person`. A snapshot closes a
-  row rather than deleting it.
+- `snapshot__m_election_api__person`. A snapshot closes a row rather than deleting it.
+  The three `snapshot__hubspot_api_*` tables are gone: the contacts and companies copies
+  below replaced them, and deals retired with its staging model.
 - `archives.airbyte_source__hubspot_api_*_20260122` and
   `archives.airbyte_source__hubspot_api_*_20261210`, the January and December copies of the frozen
   HubSpot engagement, call, contact and owner streams. The December engagement and call copies are
