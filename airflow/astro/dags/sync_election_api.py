@@ -132,6 +132,7 @@ on PR merge alone. Check `_prisma_migrations` on the target Postgres before
 kicking a sync that depends on new columns.
 """
 
+import itertools
 import logging
 
 from airflow.sdk import Variable, dag, task, task_group
@@ -231,6 +232,13 @@ def _build_group(table: MartSync) -> dict:
 )
 def sync_election_api():
     handles = {table.group_id: _build_group(table) for table in TABLES}
+    # The staging builds run one after another. Each drops its old staging
+    # table CASCADE, which also locks the sibling staging tables holding FKs
+    # to it, and two such drops in parallel deadlock. A build takes seconds,
+    # so the chain costs a minute or two; each load waits only for its own
+    # build, so the loads still run in parallel.
+    for before, after in itertools.pairwise(TABLES):
+        handles[before.group_id]["build_staging"] >> handles[after.group_id]["build_staging"]
     for table in TABLES:
         # Self-references need no edge: the PK lands in the same transaction,
         # before the FK.

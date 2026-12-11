@@ -81,15 +81,19 @@ def test_stream_prefix_matches_the_container_streams(config, monkeypatch):
 
 def test_resumed_task_reads_its_logs_from_the_same_stream(config, monkeypatch):
     """A deferred task resumes on a fresh instance: execute_complete must see the config too."""
-    seen = {}
+    calls = _logs(monkeypatch, ["RESULT 1234"])
+    monkeypatch.setattr(EcsRunTaskOperator, "_after_execution", lambda self: None)
+    op = _operator()
+    assert _finish(op) == "1234"
+    assert calls[0]["logGroupName"] == "/ecs/data-platform-jobs-dev"
+    assert op.region_name == "us-west-2"
 
-    def fake_complete(self, context, event=None):
-        seen.update(group=self.awslogs_group, region=self.region_name)
-        return "1234"
 
-    monkeypatch.setattr(EcsRunTaskOperator, "execute_complete", fake_complete)
-    assert _operator().execute_complete({}, {"status": "success"}) == "1234"
-    assert seen == {"group": "/ecs/data-platform-jobs-dev", "region": "us-west-2"}
+def test_a_failed_task_raises_before_reading_logs(config, monkeypatch):
+    calls = _logs(monkeypatch, ["RESULT 1234"])
+    with pytest.raises(Exception, match="Error in task execution"):
+        _operator().execute_complete({}, {"status": "error", "message": "boom"})
+    assert calls == []
 
 
 def test_config_is_not_read_at_parse_time(monkeypatch):
@@ -201,3 +205,65 @@ def test_the_launcher_gets_the_rendered_command_and_environment(launcher):
     assert payload["command"] == ["quality-checks", "--count", "1200"]
     assert payload["environment"] == {"AIRFLOW_VAR_DATABRICKS_CATALOG": "cat"}
     assert payload["image_tag"] == SHA
+
+
+# --- the step's result, read from the log ---------------------------------
+
+
+def _logs(monkeypatch, messages):
+    """Stub CloudWatch: the stream holds `messages`, oldest first."""
+    client = MagicMock()
+    calls = []
+
+    def get_log_events(**kwargs):
+        calls.append(kwargs)
+        events = [{"message": m} for m in messages]
+        return {"events": events[-kwargs.get("limit", 10000) :]}
+
+    client.get_log_events.side_effect = get_log_events
+    monkeypatch.setattr(vpc_ecs, "_logs_client", lambda op: client)
+    return calls
+
+
+def _completed(monkeypatch, config) -> VpcEcsTaskOperator:
+    op = _operator()
+    monkeypatch.setattr(EcsRunTaskOperator, "_after_execution", lambda self: None)
+    return op
+
+
+def _finish(op):
+    return op.execute_complete(
+        {},
+        {
+            "status": "success",
+            "task_arn": "arn:aws:ecs:us-west-2:333022194791:task/data-platform-jobs-dev/abc123",
+            "cluster": "data-platform-jobs-dev",
+        },
+    )
+
+
+def test_the_result_is_the_last_marked_line_even_if_a_library_logs_after_it(config, monkeypatch):
+    """The Databricks connector logs during interpreter shutdown, after the step
+    printed its count; that line must not become the result."""
+    calls = _logs(
+        monkeypatch,
+        [
+            "2026-12-11 04:23:23,477 INFO airflow.task: Loaded 132509 rows into staging.District_new",
+            "RESULT 132509",
+            "2026-12-11 04:23:23,495 INFO databricks.sql.auth.retry: Received status code 200 for POST request",
+        ],
+    )
+    assert _finish(_completed(monkeypatch, config)) == "132509"
+    assert calls[0]["logStreamName"] == "job/job/abc123"
+    assert calls[0]["logGroupName"] == "/ecs/data-platform-jobs-dev"
+
+
+def test_a_step_that_printed_no_result_fails_rather_than_passing_a_log_line_on(config, monkeypatch):
+    _logs(monkeypatch, ["2026-12-11 INFO something", "2026-12-11 INFO something else"])
+    with pytest.raises(RuntimeError, match="RESULT"):
+        _finish(_completed(monkeypatch, config))
+
+
+def test_an_unmarked_number_is_not_mistaken_for_the_result(config, monkeypatch):
+    _logs(monkeypatch, ["RESULT 12", "99"])
+    assert _finish(_completed(monkeypatch, config)) == "12"
