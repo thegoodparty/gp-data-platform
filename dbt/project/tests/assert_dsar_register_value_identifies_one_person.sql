@@ -31,13 +31,13 @@ with
 
     -- One (type, value, person) row per contact field, from a single pass per source.
     people as (
-        {%- for source, source_name, id_column, email_column, phone_column, keep in first_party %}
+        {%- for source_label, source_name, id_column, email_column, phone_column, keep in first_party %}
             select
                 '{{ source_name }}' as source_name,
                 contact.identifier_type,
                 contact.identifier_value,
                 {{ id_column }} as person_id
-            from {{ source(source, source_name) }}
+            from {{ source(source_label, source_name) }}
             where {{ keep }}
             lateral view
                 stack(
