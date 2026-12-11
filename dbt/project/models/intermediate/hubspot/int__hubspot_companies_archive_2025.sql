@@ -1,8 +1,7 @@
 -- Archived HubSpot companies prioritizing 2025 election dates
--- Selects from snapshot to get historical data with 2025 election dates
-{% set snapshot_columns = adapter.get_columns_in_relation(
-    ref("snapshot__hubspot_api_companies")
-) %}
+-- Selects from the archive to get historical data with 2025 election dates
+{% set archive = source("archives", "snapshot__hubspot_api_companies_20261210") %}
+{% set snapshot_columns = adapter.get_columns_in_relation(archive) %}
 {% set snapshot_column_names = (
     snapshot_columns | map(attribute="name") | map("lower") | list
 ) %}
@@ -11,7 +10,10 @@ with
     -- removes the company rather than promoting an older version of it.
     current_version as (
         select *
-        from {{ ref("snapshot__hubspot_api_companies") }}
+        -- Every version, not only the open ones: the ranking below picks 2025
+        -- election dates across them, and 223 companies resolve through a closed
+        -- version. Suppression runs after the pick, as before.
+        from {{ archive }}
         qualify
             row_number() over (
                 partition by id

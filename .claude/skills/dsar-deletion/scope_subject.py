@@ -274,9 +274,9 @@ def build_probes(
         ),
         (
             "D copies",
-            "dbt.snapshot__hubspot_api_contacts",
+            "archives.snapshot__hubspot_api_contacts_20261210",
             f"""select id, properties_email, dbt_valid_from, dbt_valid_to
-                from {CATALOG}.dbt.snapshot__hubspot_api_contacts
+                from {CATALOG}.archives.snapshot__hubspot_api_contacts_20261210
                 where lower(coalesce(properties_email,'')) = {e}
                    or lower(coalesce(properties_lastname,'')) like {last_like}
                    or {blob("properties")}""",

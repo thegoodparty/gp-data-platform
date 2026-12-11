@@ -1,11 +1,13 @@
 -- Archived HubSpot contacts prioritizing 2025 election dates
--- Selects from snapshot to get historical data with 2025 election dates
+-- Selects from the archive to get historical data with 2025 election dates
 with
     -- Pick the version first, then suppress, so a registered value on one version
     -- removes the contact rather than promoting an older version of it.
     current_version as (
         select *
-        from {{ ref("snapshot__hubspot_api_contacts") }}
+        -- Every version, not only the open ones: the ranking below picks 2025
+        -- election dates across them. Suppression runs after the pick, as before.
+        from {{ source("archives", "snapshot__hubspot_api_contacts_20261210") }}
         qualify
             row_number() over (
                 partition by id

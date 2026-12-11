@@ -106,13 +106,13 @@ clean these all up and implement a fail safe scheduled "tidy" job going forward.
   `private_samuel`, `private_tristan`.
 - `dbt_staging`, `dbt_staging_source`, `dbt_preview`, `sandbox`, `models_mban`.
 
-**dbt snapshots.** Five snapshot tables in the `dbt` schema, with duplicates in
+**dbt snapshots.** Three snapshot tables in the `dbt` schema, with duplicates in
 `dbt_staging` and various PR schemas:
 
-- `snapshot__hubspot_api_contacts`, `..._companies`, `..._deals`. These retain every
-  past version of a HubSpot contact. Deleting the contact in HubSpot does not touch
-  them, and because the strategy is `timestamp` on `updatedAt`, a deleted contact just
-  stops updating.
+- The three HubSpot snapshots are gone: `snapshot__hubspot_api_contacts` and `..._companies`
+  were replaced by the `archives` copies below, which the 2025 civics chain reads, and
+  `..._deals` retired with its staging model. While they existed they retained every past
+  version of a HubSpot contact, and deleting the contact in HubSpot did not touch them.
 - `snapshot__int__civics_person_canonical_ids`. Person id mint history, `hard_deletes:
   invalidate`, so removal is recorded rather than erased.
 - `snapshot__int__l2_nationwide_uniform`. Covered in group C, but this deletion
@@ -129,9 +129,10 @@ Also the December copies `airbyte_source__hubspot_api_engagements_20261210`,
 person registered after the copy date stays in all of them, as they stay in `airbyte_source`, so
 the register plus the staging filter is the control.
 
-The contact and company probes still run against the live `airbyte_source` tables and the live
-contacts snapshot. A probe moves when its table is physically retired, not when dbt stops reading
-it: until the drop, the live table still holds the rows and the sweep has to report them.
+The contact and company probes still run against the live `airbyte_source` tables. A probe moves
+when its table is physically retired, not when dbt stops reading it: until the drop, the live
+table still holds the rows and the sweep has to report them. The contacts snapshot probe moved to
+`archives.snapshot__hubspot_api_contacts_20261210` because that snapshot table is gone.
 
 **Other copies to check:** Databricks Delta time travel on every touched table, dbt
 Cloud run artifacts and logs, Airflow task logs on Astronomer (the loader logs row

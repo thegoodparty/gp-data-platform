@@ -10,10 +10,11 @@
 -- nearly-empty column while the value sat in the JSON. Asserting on the archive
 -- rather than on the snapshot's column list is what makes that visible.
 --
--- The reference is the raw stream's own population of the same property, read
--- from the same catalog, so this fails on a lost column rather than on a
--- legitimately sparse property. The archive holds at least one row per raw row,
--- so half is a wide margin: a lost column reads zero against thousands.
+-- The reference is the companies archive's own population of the same property,
+-- so this fails on a lost column rather than on a legitimately sparse property.
+-- The archive holds every version, so the reference reads the open ones only and
+-- the grain stays one row per company. Half is a wide margin: a lost column
+-- reads zero against tens of thousands.
 with
     archive as (
 
@@ -25,7 +26,8 @@ with
     raw_stream as (
 
         select count(get_json_object(properties, '$.win_number')) as populated
-        from {{ source("airbyte_source", "hubspot_api_companies") }}
+        from {{ source("archives", "snapshot__hubspot_api_companies_20261210") }}
+        where dbt_valid_to is null
 
     )
 

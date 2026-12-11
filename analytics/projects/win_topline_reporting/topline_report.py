@@ -131,7 +131,7 @@ hs AS (
         id AS hubspot_id,
         COALESCE(properties_combined_pro_upgrade_date, properties_pro_upgrade_date)
             AS hs_upgrade_date
-    FROM goodparty_data_catalog.dbt.snapshot__hubspot_api_companies
+    FROM goodparty_data_catalog.archives.snapshot__hubspot_api_companies_20261210
     WHERE dbt_valid_to IS NULL
         AND COALESCE(properties_combined_pro_upgrade_date, properties_pro_upgrade_date)
             IS NOT NULL
