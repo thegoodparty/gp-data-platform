@@ -130,41 +130,6 @@ sources:
         config:
           # Frozen: this file stopped updating in 2025-03 and nothing loads it any more.
           freshness: null
-      - name: ddhq_gdrive_election_results
-        description: raw data load from ddhq google drive for election results
-        columns:
-          - name: race_name
-            data_tests:
-              - dbt_expectations.expect_column_values_to_match_regex:
-                  arguments:
-                    regex: "^[A-Z]{2} "
-                  config:
-                    where: "race_name is not null"
-      - name: ddhq_gdrive_election_results_master
-        description: >
-          One-off consolidated backfill (2026-07-01) re-stating all results
-          through DDHQ's horizon; identical schema to ddhq_gdrive_election_results.
-          Merged under the live feed via the ddhq_gdrive_election_results_merged
-          macro. Not updated going forward.
-        config:
-          # never re-synced; suppress inherited airbyte_source freshness
-          freshness: null
-        columns:
-          - name: race_name
-            data_tests:
-              - dbt_expectations.expect_column_values_to_match_regex:
-                  arguments:
-                    regex: "^[A-Z]{2} "
-                  config:
-                    where: "race_name is not null"
-      - name: ddhq_elections_gsheet_reported_races
-        description: >
-          Race-level data loaded from the DDHQ Elections gsheet for races whose
-          results have been reported. One row per ddhq_race_id.
-      - name: ddhq_elections_gsheet_upcoming_races
-        description: >
-          Race-level data loaded from the DDHQ Elections gsheet for races whose
-          results have not yet been reported. One row per ddhq_race_id.
       - name: gp_api_db_annotation
         description: raw data load from gp_api_db postgres db from table `annotation`
       # EO annotation/feedback tables are written sporadically and can go >31d
@@ -816,6 +781,64 @@ sources:
         # Last loaded 2025-12-02; the feed is no longer syncing and has no
         # downstream consumers, so freshness is disabled to stop the source
         # from going STALE. Source is retained in dbt for now.
+        config:
+          freshness: null
+
+  - name: ddhq
+    database: raw
+    schema: ddhq
+    description: >
+      DDHQ's Google Drive deliveries, landed by the Databricks Lakeflow Connect
+      Google Drive connector, which replaced the Airbyte syncs. Every CSV column
+      arrives as a string; the Sheet's tabs keep their cell types. Each row
+      carries `_file_metadata` with its file's name and modification time.
+    config:
+      # A delivery's file time, not a sync time: DDHQ delivers about every two
+      # weeks, so the thresholds sit above that gap.
+      loaded_at_field: "_file_metadata.file_modification_time"
+      freshness:
+        warn_after: { count: 21, period: day }
+        error_after: { count: 45, period: day }
+
+    tables:
+      - name: election_results
+        description: >
+          One row per row of each dated delivery file (goodparty_ddhq_YYYYMMDD.csv),
+          read once per file.
+        columns:
+          - name: race_name
+            data_tests:
+              - dbt_expectations.expect_column_values_to_match_regex:
+                  arguments:
+                    regex: "^[A-Z]{2} "
+                  config:
+                    where: "race_name is not null"
+      - name: election_results_master
+        description: >
+          One-off consolidated backfill (2026-07-01) re-stating all results
+          through DDHQ's horizon. Merged under the live feed via the
+          ddhq_election_results_merged macro. Not updated going forward.
+        config:
+          freshness: null
+        columns:
+          - name: race_name
+            data_tests:
+              - dbt_expectations.expect_column_values_to_match_regex:
+                  arguments:
+                    regex: "^[A-Z]{2} "
+                  config:
+                    where: "race_name is not null"
+      - name: elections_reported_races
+        description: >
+          The DDHQ Elections Sheet's "Master List" tab: races whose results have
+          been reported. One row per ddhq_race_id. Fully refreshed each run.
+        config:
+          # The Sheet is re-read in full, so its file time is DDHQ's last edit.
+          freshness: null
+      - name: elections_upcoming_races
+        description: >
+          The DDHQ Elections Sheet's "Upcoming Race List" tab: races whose results
+          have not been reported yet. One row per ddhq_race_id.
         config:
           freshness: null
 

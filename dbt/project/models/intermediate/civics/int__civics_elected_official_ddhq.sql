@@ -28,7 +28,7 @@ with
             district,
             election_date,
             try_cast(votes as bigint) as votes
-        from {{ ref("stg_airbyte_source__ddhq_gdrive_election_results") }}
+        from {{ ref("stg_ddhq__election_results") }}
         where
             is_winner
             and lower(election_stage) like '%general%'

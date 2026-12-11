@@ -1,12 +1,24 @@
 with
-    source as ({{ ddhq_gdrive_election_results_merged() }}),
+    source as ({{ ddhq_election_results_merged() }}),
 
     renamed as (
         select
-            _airbyte_raw_id,
-            _airbyte_extracted_at,
-            _airbyte_meta,
-            _airbyte_generation_id,
+            -- The CSV rows carry no key; a hash of the row and its file is
+            -- stable across reloads and shared with the invalid-rows model.
+            sha2(to_json(struct(*)), 256) as source_row_id,
+            _file_metadata.file_name as source_file,
+            _file_metadata.file_modification_time as source_file_modified_at,
+            -- The delivery date in the file name, null for the master file. Unlike
+            -- the modification time, it does not move when a file is redacted.
+            to_date(
+                try_to_timestamp(
+                    regexp_extract(
+                        _file_metadata.file_name, 'goodparty_ddhq_([0-9]{8})', 1
+                    ),
+                    'yyyyMMdd'
+                )
+            ) as source_file_date,
+            first_delivered_date,
             cast(date as date) as election_date,
             votes,
             cast(try_cast(race_id as float) as int) as ddhq_race_id,
@@ -23,11 +35,9 @@ with
             election_type,
             cast(is_uncontested as boolean) as is_uncontested,
             candidate_party,
-            _ab_source_file_url,
             cast(
                 try_cast(number_of_seats_in_election as float) as int
             ) as number_of_seats_in_election,
-            _ab_source_file_last_modified,
             total_number_of_ballots_in_race
         from source
     ),
@@ -86,13 +96,12 @@ with
     ),
 
     invalid as (
-        select _airbyte_raw_id
-        from {{ ref("stg_airbyte_source__ddhq_gdrive_election_results_invalid") }}
+        select source_row_id from {{ ref("stg_ddhq__election_results_invalid") }}
     )
 
 select *
 from with_derived_fields
 where
-    _airbyte_raw_id
-    not in (select _airbyte_raw_id from invalid where _airbyte_raw_id is not null)
+    source_row_id
+    not in (select source_row_id from invalid where source_row_id is not null)
     and {{ dsar_not_suppressed("candidate_id", "ddhq_candidate_id") }}

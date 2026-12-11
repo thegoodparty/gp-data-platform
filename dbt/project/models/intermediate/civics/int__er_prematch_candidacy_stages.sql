@@ -227,7 +227,7 @@ with
     -- from the staging model.
     ddhq_staging as (
         select *
-        from {{ ref("stg_airbyte_source__ddhq_gdrive_election_results") }}
+        from {{ ref("stg_ddhq__election_results") }}
         where
             ddhq_race_id is not null
             and candidate_id is not null
@@ -278,9 +278,16 @@ with
             cast(null as string) as br_candidacy_id,
             cast(null as string) as seat_name,
             cast(null as string) as partisan_type,
-            -- DDHQ has no native created field; the single master CSV shares one
-            -- extract time, so this is deterministic and full-refresh safe.
-            d._airbyte_extracted_at as first_seen_at
+            -- DDHQ has no native created field, so this is the date of the first
+            -- delivery file to carry the result. A file name's date does not move
+            -- when a file is redacted, and the earliest one does not move when DDHQ
+            -- restates the race later. It is floored at DDHQ's first load under
+            -- Airbyte, so the move to raw.ddhq does not make rows look earlier;
+            -- master rows, which carry no delivery date, take the floor.
+            greatest(
+                cast(d.first_delivered_date as timestamp),
+                timestamp '2026-07-01T23:51:08.244Z'
+            ) as first_seen_at
         from ddhq_staging as d
     ),
 

@@ -106,7 +106,7 @@ with
             on s.gp_candidacy_id = m.gp_candidacy_id
             and s.stage_type = m.stage_type
         left join
-            {{ ref("stg_airbyte_source__ddhq_gdrive_election_results") }} as r
+            {{ ref("stg_ddhq__election_results") }} as r
             on r.ddhq_race_id = m.ddhq_race_id
             and r.candidate_id = m.ddhq_candidate_id
         qualify

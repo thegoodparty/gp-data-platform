@@ -36,13 +36,10 @@ with
         from {{ ref("stg_airbyte_source__techspeed_gdrive_candidates") }}
     ),
 
-    ddhq_load_date as (
-        select
-            least(
-                min(_airbyte_extracted_at), timestamp '2026-07-02 00:00:00'
-            ) as first_seen_at
-        from {{ ref("stg_airbyte_source__ddhq_gdrive_election_results") }}
-    ),
+    -- DDHQ's first load under Airbyte, frozen when the feed moved to raw.ddhq.
+    -- The new rows carry their files' modification times, which are earlier,
+    -- and would move this anchor.
+    ddhq_load_date as (select timestamp '2026-07-01T23:51:08.244Z' as first_seen_at),
 
     members as (
         select

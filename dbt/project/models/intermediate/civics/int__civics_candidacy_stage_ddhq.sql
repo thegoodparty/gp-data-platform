@@ -6,7 +6,7 @@
 with
     source as (
         select *
-        from {{ ref("stg_airbyte_source__ddhq_gdrive_election_results") }}
+        from {{ ref("stg_ddhq__election_results") }}
         where
             ddhq_race_id is not null
             and candidate_id is not null
@@ -226,7 +226,7 @@ with
             s.votes,
             s.number_of_seats_in_election,
             s.total_number_of_ballots_in_race,
-            s._airbyte_extracted_at,
+            s.source_file_modified_at,
 
             -- === Candidacy-level dates (for candidacy rollup) ===
             cd.general_date as candidacy_general_date,
@@ -319,7 +319,7 @@ with
         from with_stage_pk
         qualify
             row_number() over (
-                partition by gp_candidacy_stage_id order by _airbyte_extracted_at desc
+                partition by gp_candidacy_stage_id order by source_file_modified_at desc
             )
             = 1
     )
@@ -369,6 +369,6 @@ select
     election_result_source,
 
     -- Timestamps
-    _airbyte_extracted_at as created_at,
-    _airbyte_extracted_at as updated_at
+    source_file_modified_at as created_at,
+    source_file_modified_at as updated_at
 from deduplicated
