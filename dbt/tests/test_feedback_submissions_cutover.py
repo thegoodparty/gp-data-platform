@@ -108,7 +108,7 @@ def test_every_declared_sensitive_column_is_one_the_loader_lands():
     landed = {name for name, _type in _load_loader().LANDING_COLUMNS}
 
     doc = yaml.safe_load(SOURCES.read_text())
-    source = next(s for s in doc["sources"] if s["name"] == "hubspot_companion")
+    source = next(s for s in doc["sources"] if s["name"] == "hubspot")
     table = next(t for t in source["tables"] if t["name"] == "companion_feedback_submissions")
     declared = {
         column["name"]

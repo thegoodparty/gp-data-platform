@@ -60,7 +60,7 @@ def _load_sweep():
 
 def _source_table(name: str) -> dict:
     doc = yaml.safe_load(SOURCES.read_text())
-    source = next(s for s in doc["sources"] if s["name"] == "hubspot_companion")
+    source = next(s for s in doc["sources"] if s["name"] == "hubspot")
     return next(t for t in source["tables"] if t["name"] == name)
 
 
