@@ -15,7 +15,7 @@ with
 
     submissions as (
         select *
-        from {{ ref("stg_airbyte_source__hubspot_api_feedback_submissions") }}
+        from {{ ref("stg_hubspot__feedback_submissions") }}
         where survey_name ilike 'Serve PMF%' or survey_name ilike 'Win PMF%'
     ),
 
@@ -29,7 +29,7 @@ with
             type,
             verified_candidate_status,
             office_level
-        from {{ ref("stg_airbyte_source__hubspot_api_contacts") }}
+        from {{ ref("stg_hubspot__contacts") }}
     ),
 
     contact_icp as (

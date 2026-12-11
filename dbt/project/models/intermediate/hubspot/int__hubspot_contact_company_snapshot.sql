@@ -5,17 +5,13 @@
 --
 -- Ephemeral so a dev build without the landing tables never materialises it, and
 -- so a dbt unit test can run this SQL over fixtures.
-{% set landing = source(
-    "hubspot_companion", "companion_contact_company_associations"
-) %}
-{% set runs = source(
-    "hubspot_companion", "companion_contact_company_associations_runs"
-) %}
+{% set landing = source("hubspot", "companion_contact_company_associations") %}
+{% set runs = source("hubspot", "companion_contact_company_associations_runs") %}
 
 with
     live_contacts as (
         select cast(hs_object_id as string) as id, hs_merged_object_ids
-        from {{ source("lakeflow_source", "contacts") }}
+        from {{ source("hubspot", "contacts") }}
         where hs_object_id is not null
     ),
 

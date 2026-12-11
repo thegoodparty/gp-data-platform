@@ -1,5 +1,5 @@
 -- The archived 2026-11-17 engagement feed plus a v1 projection of the five Lakeflow
--- activity tables. The name still says airbyte because every consumer refs it.
+-- activity tables.
 --
 -- The archived feed wins on id for every type. int__user_hubspot_touches drops
 -- unassociated activities, so a Lakeflow-owned row taking its associations from a
@@ -41,7 +41,7 @@
         cast(null as string) as internal_meeting_notes,
         cast(null as string) as email_text,
         lt.loaded_at as _airbyte_extracted_at
-    from {{ source("lakeflow_source", "calls") }} as c
+    from {{ source("hubspot", "calls") }} as c
     inner join
         {{ ref("int__hubspot_lakeflow_activity_loaded_at") }} as lt
         on lt.activity_id = c.hs_object_id and lt.activity_type = 'CALL'
@@ -83,7 +83,7 @@
         cast(null as string) as internal_meeting_notes,
         nullif(c.hs_email_text, '') as email_text,
         lt.loaded_at as _airbyte_extracted_at
-    from {{ source("lakeflow_source", "emails") }} as c
+    from {{ source("hubspot", "emails") }} as c
     inner join
         {{ ref("int__hubspot_lakeflow_activity_loaded_at") }} as lt
         on lt.activity_id = c.hs_object_id and lt.activity_type = 'EMAIL'
@@ -108,7 +108,7 @@
         nullif(c.hs_internal_meeting_notes, '') as internal_meeting_notes,
         cast(null as string) as email_text,
         lt.loaded_at as _airbyte_extracted_at
-    from {{ source("lakeflow_source", "meetings") }} as c
+    from {{ source("hubspot", "meetings") }} as c
     inner join
         {{ ref("int__hubspot_lakeflow_activity_loaded_at") }} as lt
         on lt.activity_id = c.hs_object_id and lt.activity_type = 'MEETING'
@@ -135,7 +135,7 @@
         cast(null as string) as internal_meeting_notes,
         cast(null as string) as email_text,
         lt.loaded_at as _airbyte_extracted_at
-    from {{ source("lakeflow_source", "notes") }} as c
+    from {{ source("hubspot", "notes") }} as c
     inner join
         {{ ref("int__hubspot_lakeflow_activity_loaded_at") }} as lt
         on lt.activity_id = c.hs_object_id and lt.activity_type = 'NOTE'
@@ -162,7 +162,7 @@
         cast(null as string) as internal_meeting_notes,
         cast(null as string) as email_text,
         lt.loaded_at as _airbyte_extracted_at
-    from {{ source("lakeflow_source", "tasks") }} as c
+    from {{ source("hubspot", "tasks") }} as c
     inner join
         {{ ref("int__hubspot_lakeflow_activity_loaded_at") }} as lt
         on lt.activity_id = c.hs_object_id and lt.activity_type = 'TASK'

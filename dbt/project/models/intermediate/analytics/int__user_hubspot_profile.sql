@@ -37,7 +37,7 @@ with
             hs_analytics_first_timestamp,
             last_contacted_at,
             lower(trim(email)) as contact_email
-        from {{ ref("stg_airbyte_source__hubspot_api_contacts") }}
+        from {{ ref("stg_hubspot__contacts") }}
     ),
 
     -- An exact email edge would reach 4,074 of the users who resolve to no
@@ -54,9 +54,7 @@ with
     contact_support as (
         select cw.contact_id, co.is_cas_supported
         from {{ ref("int__hubspot_contacts_w_companies") }} as cw
-        inner join
-            {{ ref("stg_airbyte_source__hubspot_api_companies") }} as co
-            on co.id = cw.company_id
+        inner join {{ ref("stg_hubspot__companies") }} as co on co.id = cw.company_id
     ),
 
     own_ids as (

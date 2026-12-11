@@ -118,7 +118,7 @@ def test_the_sweep_probe_finds_the_contact_id_through_both_contact_copies():
     sql = next(sql for _group, source, sql in probes if source == SWEEP_SOURCE)
 
     assert "raw.hubspot.companion_contact_company_associations" in sql
-    assert "airbyte_source.hubspot_api_contacts" in sql
+    assert "archives.snapshot__hubspot_api_contacts_20261210" in sql
     assert "raw.hubspot.contacts" in sql
 
 

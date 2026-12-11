@@ -10,7 +10,7 @@
 -- name are still included.
 with
 
-    contacts as (select * from {{ ref("stg_airbyte_source__hubspot_api_contacts") }}),
+    contacts as (select * from {{ ref("stg_hubspot__contacts") }}),
 
     -- Resolved ICP at the position level. Renamed here to make the
     -- position-basis explicit in column names (these flags describe the

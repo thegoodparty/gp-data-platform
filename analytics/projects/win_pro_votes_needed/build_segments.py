@@ -28,9 +28,9 @@ team as (
   group by 1
 ),
 owners as (
-  select cast(id as string) as owner_id, teams from {CAT}.dbt.stg_airbyte_source__hubspot_api_owners
+  select cast(id as string) as owner_id, teams from {CAT}.dbt.stg_hubspot__owners
   union all
-  select cast(id as string), teams from {CAT}.dbt.stg_airbyte_source__hubspot_api_owners_archived
+  select cast(id as string), teams from {CAT}.dbt.stg_hubspot__owners_archived
 ),
 -- CaS ("Campaign Success" in HubSpot). Every upgrade is offered a CaS call, so contact, not ownership,
 -- is what separates customers. Counted up to the end of election day, and up to the run, matching
@@ -102,9 +102,9 @@ with pop as (
   as v(user_id, ws, we)
 ),
 owners as (
-  select cast(id as string) as owner_id, teams from {CAT}.dbt.stg_airbyte_source__hubspot_api_owners
+  select cast(id as string) as owner_id, teams from {CAT}.dbt.stg_hubspot__owners
   union all
-  select cast(id as string), teams from {CAT}.dbt.stg_airbyte_source__hubspot_api_owners_archived
+  select cast(id as string), teams from {CAT}.dbt.stg_hubspot__owners_archived
 ),
 t as (
   select p.user_id, t.channel, t.touch_at,

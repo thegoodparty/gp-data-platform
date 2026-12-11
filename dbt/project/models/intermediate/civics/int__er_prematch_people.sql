@@ -45,7 +45,7 @@ with
             party_affiliation as party_raw,
             cast(null as string) as br_candidate_id,
             coalesce(contact_created_at, created_at) as first_seen_at
-        from {{ ref("stg_airbyte_source__hubspot_api_contacts") }}
+        from {{ ref("stg_hubspot__contacts") }}
     ),
 
     gp_api_raw as (

@@ -42,7 +42,7 @@
         nullif(hubspot_owner_id, '') as hubspot_owner_id,
         -- Lakeflow has no loader timestamp column.
         lt.loaded_at as _airbyte_extracted_at
-    from {{ source("lakeflow_source", "calls") }} as c
+    from {{ source("hubspot", "calls") }} as c
     inner join
         {{ ref("int__hubspot_lakeflow_activity_loaded_at") }} as lt
         on lt.activity_id = c.hs_object_id

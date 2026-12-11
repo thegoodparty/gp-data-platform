@@ -17,12 +17,8 @@
 --
 -- A missing landing relation raises in prod and CI and logs in dev; otherwise the
 -- snapshot is read. A short or empty snapshot only adds fewer links.
-{%- set landing = source(
-    "hubspot_companion", "companion_contact_company_associations"
-) -%}
-{%- set runs = source(
-    "hubspot_companion", "companion_contact_company_associations_runs"
-) -%}
+{%- set landing = source("hubspot", "companion_contact_company_associations") -%}
+{%- set runs = source("hubspot", "companion_contact_company_associations_runs") -%}
 {%- set landed = (
     execute
     and adapter.get_relation(

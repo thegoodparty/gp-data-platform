@@ -51,8 +51,9 @@ Collect the receipt date, the name, and every contact detail given. Compute resp
 receipt plus 45 calendar days.
 
 Read the whole HubSpot conversation, not only the first message. The warehouse copy of
-`airbyte_source.hubspot_api_tickets` holds only the opening message, and a later message
-may widen the request (a profile removal that becomes a full deletion) or add identifiers.
+the ticket held only the opening message, and it is being retired, so read the conversation
+in HubSpot itself. A later message may widen the request (a profile removal that becomes a
+full deletion) or add identifiers.
 The ClickUp custom field naming the HubSpot ticket has been wrong before, so match on
 content and correct the field if it disagrees.
 
@@ -181,8 +182,9 @@ Copies upstream of the filter that still hold the rows:
 - `stg_airflow_source__ballotready_person_raw`, `..._candidacy_raw`, `..._stance_raw` and
   `..._endorsement_raw`, incremental merges. Their filters stop new rows and the downstream `int__` views
   re-filter, but a row already merged stays until a `--full-refresh` of that model.
-- `snapshot__hubspot_api_*` and `snapshot__m_election_api__person`. A snapshot closes a
-  row rather than deleting it.
+- `snapshot__m_election_api__person`. A snapshot closes a row rather than deleting it.
+  The three `snapshot__hubspot_api_*` tables are dropped with the frozen feed, so no probe
+  reads them any more; the contacts copy below replaced the contacts one.
 - `archives.airbyte_source__hubspot_api_*_20260122` and
   `archives.airbyte_source__hubspot_api_*_20261210`, the January and December copies of the frozen
   HubSpot engagement, call, contact and owner streams. The December engagement and call copies are
@@ -196,15 +198,15 @@ Copies upstream of the filter that still hold the rows:
   13 versions of the 3 registered ids, and the companies filter removed none, so neither copy can
   promote a lower-ranked version of a suppressed object.
 
-  The contact and company probes still read the live `airbyte_source` tables and the live contacts
-  snapshot, because those are still what dbt reads. A probe moves when its table is physically
-  retired, not when dbt stops reading it: until the drop, the live table still holds the rows and
-  the sweep has to report them.
+  The contact and company probes read these copies now, because the frozen tables they used to
+  read are retired in the same change. The contacts probe reads every version, so a subject whose
+  record was later closed is still found; the surname anchor and the guard read the open versions,
+  because both count people.
 
-  No probe reads a HubSpot activity table, frozen or archived, and none reads the December snapshot
-  copies. That is an accepted gap, not a property of the copies: the frozen engagement and call
-  tables were never probed, so a subject whose only record is a call, email, meeting or note is not
-  found by the sweep and has to be searched by hand. Adding those probes is its own change.
+  No probe reads a HubSpot activity table, frozen or archived. That is an accepted gap, not a
+  property of the copies: the frozen engagement and call tables were never probed, so a subject
+  whose only record is a call, email, meeting or note is not found by the sweep and has to be
+  searched by hand. Adding those probes is its own change.
 - `historical.ballotready_records_sent_to_*`, `model_predictions.candidacy_ddhq_matches_*`.
 - `airbyte_source_finance.*`, the Stripe and QuickBooks landing tables. Finance staging
   applies no suppression filter, so `mart_finance` carries what they hold. Anonymizing a

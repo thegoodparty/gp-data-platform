@@ -46,8 +46,7 @@ with
         from latest_campaigns as c
         inner join user_hubspot as uh on c.user_id = uh.user_id
         inner join
-            {{ ref("stg_airbyte_source__hubspot_api_contacts") }} as hc
-            on uh.hubspot_contact_id = hc.id
+            {{ ref("stg_hubspot__contacts") }} as hc on uh.hubspot_contact_id = hc.id
         where trim(hc.verified_candidate_status) = 'Yes'
     ),
 

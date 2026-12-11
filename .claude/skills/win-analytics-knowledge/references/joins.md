@@ -28,7 +28,7 @@ Part of the **win-analytics-knowledge** skill. The ID landscape and canonical jo
 | **Election (GP-internal)** | `gp_election_id` (uuid) | `election.gp_election_id`, `candidacy.gp_election_id` | The election year × position. |
 | **Election stage** | `gp_election_stage_id` (uuid) | `election_stage.gp_election_stage_id`, `candidacy_stage.gp_election_stage_id` | One per stage. |
 | **TechSpeed candidate code** | `techspeed_candidate_code` (string) | `int__civics_candidacy_techspeed.candidate_code` | Hashed first/last/state/office/city. |
-| **HubSpot contact** | `hubspot_contact_id` (int) on candidate side; `hs_contact_id` (string, cast to BIGINT) on survey staging | `candidate.hubspot_contact_id`, `stg_airbyte_source__hubspot_api_feedback_submissions.hs_contact_id` | Same logical key, two column names by source. Use this to attach survey responses to candidates. |
+| **HubSpot contact** | `hubspot_contact_id` (int) on candidate side; `hs_contact_id` (string, cast to BIGINT) on survey staging | `candidate.hubspot_contact_id`, `stg_hubspot__feedback_submissions.hs_contact_id` | Same logical key, two column names by source. Use this to attach survey responses to candidates. |
 | **HubSpot company** | `hubspot_company_id` (int) | `candidacy.hubspot_company_ids` (array), `users_win_candidacy.hubspot_id` | Used in 2025-archive viability join: `tbl_companies.company_id ↔ stg_model_predictions__viability_scores.id`. **Note `users_win_candidacy.hubspot_id` is the COMPANY id, not the contact id** — joining survey `hs_contact_id` to it returns zero matches; use the 2-hop recipe below. |
 | **BR position** | `br_position_database_id` (int) | `candidacy.br_position_database_id` | Join key to `int__icp_offices` (district-grain L2 context, ICP flags). |
 
@@ -93,7 +93,7 @@ candidacy.br_position_database_id = int__icp_offices.br_database_position_id
 
 **Win user → HubSpot survey response (PMF / CSAT), 2-hop:**
 ```
-CAST(stg_airbyte_source__hubspot_api_feedback_submissions.hs_contact_id AS BIGINT)
+CAST(stg_hubspot__feedback_submissions.hs_contact_id AS BIGINT)
     = mart_civics.candidate.hubspot_contact_id
 candidate.prod_db_user_id = users_win_candidacy.user_id
 ```

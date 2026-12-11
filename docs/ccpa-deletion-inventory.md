@@ -114,11 +114,12 @@ clean these all up and implement a fail safe scheduled "tidy" job going forward.
   them, and because the strategy is `timestamp` on `updatedAt`, a deleted contact just
   stops updating.
 
-  The three definitions are retired from dbt: the 2025 civics chain reads the `archives`
-  copies below instead, and deals retired with its staging model. **The tables themselves
-  still exist**, because removing a definition does not drop a relation. Only the contacts
-  snapshot is probed by the sweep; companies and deals must be checked by hand. They drop
-  in step 5 of the HubSpot work, and any probe moves then.
+  The three definitions are retired from dbt and the tables drop with the rest of the frozen
+  HubSpot feed in step 5: the 2025 civics chain reads the `archives` copies below instead, and
+  deals retired with its staging model. The sweep's contacts probe reads
+  `archives.snapshot__hubspot_api_contacts_20261210`, all versions, so it still finds a subject
+  whose record was closed. Nothing probes the companies or deals snapshots, and nothing did;
+  companies are probed from the companies copy instead and deals are checked by hand.
 - `snapshot__int__civics_person_canonical_ids`. Person id mint history, `hard_deletes:
   invalidate`, so removal is recorded rather than erased.
 - `snapshot__int__l2_nationwide_uniform`. Covered in group C, but this deletion

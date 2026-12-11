@@ -79,7 +79,7 @@ with
             hubspot_owner_id,
             cast(null as string) as call_outcome_family,
             explode(from_json(contact_ids, 'array<string>')) as contact_id
-        from {{ ref("stg_airbyte_source__hubspot_api_engagements") }}
+        from {{ ref("stg_hubspot__engagements") }}
         where
             engagement_type <> 'CALL'
             and contact_ids is not null

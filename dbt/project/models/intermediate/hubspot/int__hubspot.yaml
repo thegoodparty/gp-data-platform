@@ -165,7 +165,7 @@ models:
       One row per HubSpot contact merged into another contact. A merged-away
       contact no longer exists in HubSpot (HubSpot redirects its id to the
       survivor), but Airbyte never re-extracts it, so its last extract stays in
-      stg_airbyte_source__hubspot_api_contacts looking live. Join here to tell a
+      stg_hubspot__contacts looking live. Join here to tell a
       live contact from an alias.
     columns:
       - name: merged_contact_id
@@ -304,7 +304,7 @@ models:
       - name: goodparty_user_id
         description: >
           Direct HubSpot contact-to-product-DB user link (from
-          stg_airbyte_source__hubspot_api_contacts.goodparty_user_id).
+          stg_hubspot__contacts.goodparty_user_id).
           Nullable — most contacts without a product account have this as
           NULL. Used as the preferred gp_user_id source in the prospects
           mart, ahead of the candidate-mediated prod_db_user_id path.
@@ -493,7 +493,7 @@ unit_tests:
                  timestamp '2026-11-15 00:00:00' as updated_at
           union all
           select 'unchanged_set', 'c1', array('c1'), timestamp '2026-11-15 00:00:00'
-      - input: ref('stg_airbyte_source__hubspot_api_companies')
+      - input: ref('stg_hubspot__companies')
         rows:
           - {id: "c1", candidate_name: "Campaign One", candidate_email: "one@example.com", state: "NE"}
           - {id: "c2", candidate_name: "Campaign Two", candidate_email: "two@example.com", state: "NE"}
@@ -515,15 +515,15 @@ unit_tests:
   - name: contact_company_snapshot_skips_a_contact_another_row_merged_away
     model: int__hubspot_contact_company_snapshot
     given:
-      - input: source('lakeflow_source', 'contacts')
+      - input: source('hubspot', 'contacts')
         rows:
           - {hs_object_id: "survivor", hs_merged_object_ids: "absorbed"}
           - {hs_object_id: "absorbed", hs_merged_object_ids: null}
-      - input: source('hubspot_companion', 'companion_contact_company_associations')
+      - input: source('hubspot', 'companion_contact_company_associations')
         rows:
           - {contact_id: "survivor", company_ids_json: '["c2"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
           - {contact_id: "absorbed", company_ids_json: '["c3"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
-      - input: source('hubspot_companion', 'companion_contact_company_associations_runs')
+      - input: source('hubspot', 'companion_contact_company_associations_runs')
         rows:
           - {run_id: "r2", completed_at: "2026-12-02 00:00:00"}
       - input: ref('stg_source_dsar__suppressed_identifiers')
@@ -538,13 +538,13 @@ unit_tests:
   - name: contact_company_snapshot_keeps_a_survivor_that_lists_its_own_id
     model: int__hubspot_contact_company_snapshot
     given:
-      - input: source('lakeflow_source', 'contacts')
+      - input: source('hubspot', 'contacts')
         rows:
           - {hs_object_id: "self_lister", hs_merged_object_ids: "self_lister"}
-      - input: source('hubspot_companion', 'companion_contact_company_associations')
+      - input: source('hubspot', 'companion_contact_company_associations')
         rows:
           - {contact_id: "self_lister", company_ids_json: '["c2"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
-      - input: source('hubspot_companion', 'companion_contact_company_associations_runs')
+      - input: source('hubspot', 'companion_contact_company_associations_runs')
         rows:
           - {run_id: "r2", completed_at: "2026-12-02 00:00:00"}
       - input: ref('stg_source_dsar__suppressed_identifiers')
@@ -559,15 +559,15 @@ unit_tests:
   - name: contact_company_snapshot_takes_the_newest_marked_row_only
     model: int__hubspot_contact_company_snapshot
     given:
-      - input: source('lakeflow_source', 'contacts')
+      - input: source('hubspot', 'contacts')
         rows:
           - {hs_object_id: "c1", hs_merged_object_ids: null}
-      - input: source('hubspot_companion', 'companion_contact_company_associations')
+      - input: source('hubspot', 'companion_contact_company_associations')
         rows:
           - {contact_id: "c1", company_ids_json: '["older"]', run_id: "r1", loaded_at: "2026-12-01 00:00:00"}
           - {contact_id: "c1", company_ids_json: '["newer"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
           - {contact_id: "c1", company_ids_json: '["unmarked"]', run_id: "r9", loaded_at: "2026-12-03 00:00:00"}
-      - input: source('hubspot_companion', 'companion_contact_company_associations_runs')
+      - input: source('hubspot', 'companion_contact_company_associations_runs')
         rows:
           - {run_id: "r1", completed_at: "2026-12-01 00:00:00"}
           - {run_id: "r2", completed_at: "2026-12-02 00:00:00"}
@@ -583,13 +583,13 @@ unit_tests:
   - name: contact_company_snapshot_keeps_an_explicit_empty_snapshot
     model: int__hubspot_contact_company_snapshot
     given:
-      - input: source('lakeflow_source', 'contacts')
+      - input: source('hubspot', 'contacts')
         rows:
           - {hs_object_id: "c1", hs_merged_object_ids: null}
-      - input: source('hubspot_companion', 'companion_contact_company_associations')
+      - input: source('hubspot', 'companion_contact_company_associations')
         rows:
           - {contact_id: "c1", company_ids_json: '[]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
-      - input: source('hubspot_companion', 'companion_contact_company_associations_runs')
+      - input: source('hubspot', 'companion_contact_company_associations_runs')
         rows:
           - {run_id: "r2", completed_at: "2026-12-02 00:00:00"}
       - input: ref('stg_source_dsar__suppressed_identifiers')
@@ -604,14 +604,14 @@ unit_tests:
   - name: contact_company_snapshot_skips_a_contact_not_in_the_lakeflow_relation
     model: int__hubspot_contact_company_snapshot
     given:
-      - input: source('lakeflow_source', 'contacts')
+      - input: source('hubspot', 'contacts')
         rows:
           - {hs_object_id: "live", hs_merged_object_ids: null}
-      - input: source('hubspot_companion', 'companion_contact_company_associations')
+      - input: source('hubspot', 'companion_contact_company_associations')
         rows:
           - {contact_id: "live", company_ids_json: '["c1"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
           - {contact_id: "gone", company_ids_json: '["c2"]', run_id: "r2", loaded_at: "2026-12-02 00:00:00"}
-      - input: source('hubspot_companion', 'companion_contact_company_associations_runs')
+      - input: source('hubspot', 'companion_contact_company_associations_runs')
         rows:
           - {run_id: "r2", completed_at: "2026-12-02 00:00:00"}
       - input: ref('stg_source_dsar__suppressed_identifiers')

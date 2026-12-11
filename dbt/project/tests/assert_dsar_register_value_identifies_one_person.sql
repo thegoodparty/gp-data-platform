@@ -3,12 +3,14 @@
 {{ config(severity="warn") }}
 
 {%- set first_party = [
-    ("gp_api_db_user", "id", "email", "phone"),
+    ("airbyte_source", "gp_api_db_user", "id", "email", "phone", "true"),
     (
-        "hubspot_api_contacts",
+        "archives",
+        "snapshot__hubspot_api_contacts_20261210",
         "id",
         "get_json_object(properties, '$.email')",
         "get_json_object(properties, '$.phone')",
+        "dbt_valid_to is null",
     ),
 ] %}
 
@@ -29,13 +31,14 @@ with
 
     -- One (type, value, person) row per contact field, from a single pass per source.
     people as (
-        {%- for source_name, id_column, email_column, phone_column in first_party %}
+        {%- for source, source_name, id_column, email_column, phone_column, keep in first_party %}
             select
                 '{{ source_name }}' as source_name,
                 contact.identifier_type,
                 contact.identifier_value,
                 {{ id_column }} as person_id
-            from {{ source("airbyte_source", source_name) }}
+            from {{ source(source, source_name) }}
+            where {{ keep }}
             lateral view
                 stack(
                     2,

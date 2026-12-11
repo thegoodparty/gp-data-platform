@@ -8,8 +8,7 @@
 -- it failed a 25-minute CI run on a sync that landed 4 minutes before the test.
 select m.contact_id
 from {{ ref("int__hubspot_contacts_w_companies") }} as m
-inner join
-    {{ ref("stg_airbyte_source__hubspot_api_contacts") }} as c on c.id = m.contact_id
+inner join {{ ref("stg_hubspot__contacts") }} as c on c.id = m.contact_id
 where
     c.companies is not null
     and trim(c.companies) not in ('', '[]')

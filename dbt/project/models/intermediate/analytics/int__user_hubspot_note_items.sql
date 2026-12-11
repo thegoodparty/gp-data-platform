@@ -59,7 +59,7 @@ with
                     ' '
                 )
             ) as item_text
-        from {{ ref("stg_airbyte_source__hubspot_api_engagements") }}
+        from {{ ref("stg_hubspot__engagements") }}
         where engagement_type in ('NOTE', 'MEETING')
     ),
 

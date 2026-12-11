@@ -29,7 +29,7 @@ with
             cast(id as string) as id_string,
             goodparty_user_id,
             cast(br_candidacy_id as string) as br_candidacy_id
-        from {{ ref("stg_airbyte_source__hubspot_api_contacts") }}
+        from {{ ref("stg_hubspot__contacts") }}
     ),
 
     -- E1/E2: HubSpot contact <-> gp_api user via bidirectional native ids.

@@ -1,7 +1,7 @@
 version: 2
 
 models:
-  - name: stg_hubspot_companion__office_holders
+  - name: stg_hubspot__office_holders
     description: >
       One row per live HubSpot Office Holder record (the Office Holder custom object), read
       from the companion loader's landing table. The object is a custom object, so Lakeflow

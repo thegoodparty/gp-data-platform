@@ -60,7 +60,7 @@ select p.user_id,
        ct.hs_analytics_first_visit_timestamp
 from pop p
 join bridge b on b.campaign_id = p.campaign_id
-join goodparty_data_catalog.dbt.stg_airbyte_source__hubspot_api_contacts ct
+join goodparty_data_catalog.dbt.stg_hubspot__contacts ct
   on ct.id = b.hubspot_contact_id
 """
 

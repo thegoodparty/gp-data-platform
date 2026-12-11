@@ -13,7 +13,7 @@
 -- The history layer's _source says which producer a row came from.
 -- depends_on: {{ ref("hubspot_contact_property_columns") }}
 -- depends_on: {{ ref("int__hubspot_contacts_history") }}
--- depends_on: {{ ref("stg_airbyte_source__hubspot_api_contacts") }}
+-- depends_on: {{ ref("stg_hubspot__contacts") }}
 {{ config(severity="error") }}
 
 {%- set typed = [] %}
@@ -49,7 +49,7 @@
                 history.id is not null
                 and history.id in (
                     select id
-                    from {{ ref("stg_airbyte_source__hubspot_api_contacts") }}
+                    from {{ ref("stg_hubspot__contacts") }}
                     where id is not null
                 )
         ),
@@ -63,7 +63,7 @@
         ),
         live_lakeflow_rows as (
             select cast(hs_object_id as string) as id, lastmodifieddate
-            from {{ source("lakeflow_source", "contacts") }}
+            from {{ source("hubspot", "contacts") }}
         ),
         lakeflow_ids as (
             select live_lakeflow_rows.id
@@ -95,7 +95,7 @@
                         nullif(trim(cast({{ p.internal_name }} as string)), '')
                     ) as {{ p.column_name }}{{ "," if not loop.last }}
                 {%- endfor %}
-            from {{ source("lakeflow_source", "contacts") }}
+            from {{ source("hubspot", "contacts") }}
             where hs_object_id in (select id from lakeflow_ids where id is not null)
         ),
         model_airbyte as (
@@ -105,7 +105,7 @@
                         {{ p.column_name }}
                     ) as {{ p.column_name }}{{ "," if not loop.last }}
                 {%- endfor %}
-            from {{ ref("stg_airbyte_source__hubspot_api_contacts") }}
+            from {{ ref("stg_hubspot__contacts") }}
             where id in (select id from airbyte_ids where id is not null)
         ),
         model_lakeflow as (
@@ -115,7 +115,7 @@
                         {{ p.column_name }}
                     ) as {{ p.column_name }}{{ "," if not loop.last }}
                 {%- endfor %}
-            from {{ ref("stg_airbyte_source__hubspot_api_contacts") }}
+            from {{ ref("stg_hubspot__contacts") }}
             where id in (select id from lakeflow_ids where id is not null)
         ),
         raw_airbyte_long as (

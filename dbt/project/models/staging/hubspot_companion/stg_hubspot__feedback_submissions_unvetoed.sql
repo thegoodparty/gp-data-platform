@@ -8,8 +8,8 @@
 -- a later snapshot drops cannot revive a submission it suppressed.
 --
 -- Ephemeral: it projects both copies before the veto, so a view would expose them.
-{%- set landing = source("hubspot_companion", "companion_feedback_submissions") -%}
-{%- set runs = source("hubspot_companion", "companion_feedback_submissions_runs") -%}
+{%- set landing = source("hubspot", "companion_feedback_submissions") -%}
+{%- set runs = source("hubspot", "companion_feedback_submissions_runs") -%}
 {%- set columns = hubspot_feedback_submission_columns() -%}
 {%- set landed = (
     execute

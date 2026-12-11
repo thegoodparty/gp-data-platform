@@ -1644,7 +1644,7 @@ models:
                 severity: warn
           - relationships:
               arguments:
-                to: ref('stg_airbyte_source__hubspot_api_contacts')
+                to: ref('stg_hubspot__contacts')
                 field: id
       - name: contact_email
         description: Email address of the respondent
@@ -1873,7 +1873,7 @@ models:
                 severity: warn
           - relationships:
               arguments:
-                to: ref('stg_airbyte_source__hubspot_api_contacts')
+                to: ref('stg_hubspot__contacts')
                 field: id
 
   - name: amplitude_api_events
@@ -2090,12 +2090,12 @@ models:
 
   - name: hubspot_contacts
     description: >
-      Passthrough exposure of stg_airbyte_source__hubspot_api_contacts
+      Passthrough exposure of stg_hubspot__contacts
       into mart_analytics for Sigma BI POV. View materialization; the only
       added column is is_merged_away. Columns documented at the upstream
       staging model.
 
-      Source: stg_airbyte_source__hubspot_api_contacts.
+      Source: stg_hubspot__contacts.
     columns:
       - name: id
         description: HubSpot contact ID (primary key).
