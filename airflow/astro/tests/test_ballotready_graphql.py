@@ -2867,7 +2867,7 @@ def test_office_holder_carries_its_position_inline():
 def test_race_future_is_a_weekly_whole_listing_of_future_races_with_the_shrink_guard():
     """the race task never re-lists a race it is not told changed, so a future race
     BallotReady deletes or re-creates under another election lingers. A complete weekly listing
-    of every future race is what lets staging drop it."""
+    of every future race is what lets staging flag it."""
     spec = ENTITY_SPECS["race_future"]
     assert (spec.list_root, spec.node_type) == ("races", "Race")
     assert spec.refresh_every == timedelta(days=7)

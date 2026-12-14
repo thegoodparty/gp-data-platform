@@ -24,7 +24,7 @@ position, position_to_place and position_geofence list what changed since the la
 election in a window around the run date, because a candidacy added to a race does not move the
 race's updatedAt. election is re-listed whole daily, since raceCount moves without its updatedAt.
 race_future lists only the ids of every race with an election on or after the run date, weekly, so
-staging can drop a future race BallotReady deleted or moved (the race task never re-lists one).
+staging can flag a future race BallotReady deleted or moved (the race task never re-lists one).
 place, mtfcc and office_holder have no change filter and are re-listed whole once a week.
 office_holder lists ids only, then fetches each term by id in parallel, because the list page is
 about a second (parties and urls); a full refresh is about 2 hours and holds one task slot.

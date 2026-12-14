@@ -1850,7 +1850,7 @@ _SPECS: tuple[EntitySpec, ...] = (
         list_filters=updated_since_list_filters,
     ),
     EntitySpec("race", "Race", RACE_SELECTION, 100, None, list_root="races", list_filters=race_list_filters),
-    # Weekly sweep of every future race's id, so staging can drop a future race BallotReady no
+    # Weekly sweep of every future race's id, so staging can flag a future race BallotReady no
     # longer returns (deleted, or re-created under another election). The shrink guard keeps a
     # truncated listing from reading as a mass deletion.
     EntitySpec(
