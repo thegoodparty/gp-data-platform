@@ -108,6 +108,10 @@ models:
       # every reader re-executes the full join.
       win:
         +materialized: table
+      # The points model scans the voter file; the rest are read by the mart and
+      # by several tests each.
+      resident_quotes:
+        +materialized: table
     # Applies to all files under models/governance/
     governance:
       # The functions behind the mask and row-filter policies. Prod builds them
@@ -171,6 +175,10 @@ models:
         +tags: ["segment", "monthly"]
       l2_commercial:
         +materialized: table
+      resident_quotes:
+        # Ephemeral for the same reason as airbyte_source_finance: speaker ids,
+        # exact homes and verbatim comments stay in the restricted landing schema.
+        +materialized: ephemeral
 
 # Seed tables are read by analyst, and a table the row filter does not see as
 # classified reads as empty to it. dbt writes no databricks_tags for seeds (the

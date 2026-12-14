@@ -1505,3 +1505,23 @@ seeds:
       - dbt_utils.expression_is_true:
           arguments:
             expression: hs_contact_id is not null or gp_person_id is not null
+
+  - name: internal_gp_api_user_additions
+    description: >
+      gp_api users that int__civics_internal_persons treats as internal although
+      neither their email domain nor their roles say so: staff test accounts made
+      on personal addresses. Reviewed in the pull request that adds the row.
+    config:
+      column_types:
+        gp_api_user_id: STRING
+        reason: STRING
+    columns:
+      - name: gp_api_user_id
+        description: gp_api user id, as a string to match the canonical ids record key.
+        data_tests:
+          - not_null
+          - unique
+      - name: reason
+        description: Why the account is internal.
+        data_tests:
+          - not_null

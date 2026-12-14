@@ -1,0 +1,49 @@
+version: 2
+
+models:
+  - name: district_resident_quotes
+    description: >
+      Resident quotes for the Win-to-Serve onboarding map, one row per quote in a
+      Pro Win campaign's district. Real quotes are first-person glosses (12 words
+      or fewer) of what residents said at public comment, in Serve polls, in 311
+      requests and similar. Synthetic quotes are LLM-written for districts with
+      fewer than 6 usable real ones and must be labeled synthetic wherever they
+      are shown. The map shows the rows with is_on_map: real quotes first, then
+      synthetic ones, up to 6 per district.
+    columns:
+      - name: quote_id
+        data_tests:
+          - not_null
+          - unique
+      - name: district_id
+        data_tests:
+          - not_null
+      - name: campaign_ids
+        description: Current Pro Win campaigns in the district.
+      - name: is_synthetic
+        description: True for an LLM-written quote, which is not something a resident said.
+        data_tests:
+          - not_null
+      - name: quote
+        data_tests:
+          - not_null
+      - name: tier
+        description: >
+          Real quotes only, lower is better: 1 a specific issue in the resident's
+          own words, 2 a short or general reply, 3 a 311 category, 4 an applicant
+          or organizer asking for their own project, permit, business or event.
+      - name: lat
+        description: >
+          Published point, never a real home. Null unless the point is verified in
+          the district.
+      - name: display_rank
+        description: Order within the district and within is_synthetic.
+      - name: map_rank
+        description: Map order within the district, null when the quote cannot go on the map.
+      - name: is_on_map
+        data_tests:
+          - not_null
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "not is_on_map or lat is not null"
