@@ -21,5 +21,16 @@ with
             updated_at
         from source
     )
+-- gp-api creates an organization for each prepared office (see the
+-- elected_office model) and shows neither until the office becomes real.
 select *
 from renamed
+where
+    slug not in (
+        select organization_slug
+        from {{ source("gp_api", "elected_office") }}
+        where
+            win_source = 'pending'
+            and onboarding_completed_at is null
+            and organization_slug is not null
+    )

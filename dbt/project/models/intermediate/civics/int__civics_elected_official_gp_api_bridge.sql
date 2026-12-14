@@ -31,7 +31,13 @@ with
             gp_api_organization_slug,
             term_start_date as sworn_in_date
         from clustered
-        where source_name = 'gp_api'
+        where
+            source_name = 'gp_api'
+            -- The clusters are a snapshot, so they can name an office gp-api
+            -- has since deleted. Bridge only offices that still exist.
+            and cast(source_id as string) in (
+                select id from {{ ref("stg_airbyte_source__gp_api_db_elected_office") }}
+            )
     ),
 
     br_resolvable as (

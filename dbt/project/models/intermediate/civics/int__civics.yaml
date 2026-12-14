@@ -3247,7 +3247,13 @@ models:
 
       - name: state
         data_tests:
-          - not_null
+          # A campaign with no state can still gain an office (the DDHQ
+          # result sweep creates them on old campaigns), so a few are
+          # expected; a jump points at the campaign join instead.
+          - not_null:
+              config:
+                warn_if: ">0"
+                error_if: ">20"
 
       - name: candidate_id_source
         data_tests:
