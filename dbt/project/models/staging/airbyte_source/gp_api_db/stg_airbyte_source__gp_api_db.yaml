@@ -338,6 +338,10 @@ models:
     description: >
       EO Meeting Briefing artifacts generated for an elected office and meeting
       date. One row per briefing.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: experiment_run_id is not null or agent_run_id is not null
     columns:
       - name: id
         description: "Primary key - unique identifier for the briefing"
@@ -349,9 +353,13 @@ models:
         data_tests:
           - not_null
       - name: experiment_run_id
-        description: "Foreign key to the experiment run that produced the briefing"
-        data_tests:
-          - not_null
+        description: >
+          Foreign key to the experiment run that produced the briefing. NULL on
+          briefings from the newer agent engine, which set agent_run_id instead.
+      - name: agent_run_id
+        description: >
+          Foreign key to the agent run that produced the briefing. NULL on
+          briefings from experiment runs.
       - name: meeting_date
         description: "Date of the meeting the briefing covers"
         data_tests:
@@ -575,10 +583,14 @@ models:
           `ElectedOfficeWinSource`). NULL for offices not created from a win.
           It marks where the office came from, not whether it is used: a Pro
           winner who opens Serve themselves also gets `self_reported`.
+          `pending` marks an office prepared for an ever-Pro campaign whose
+          election date has passed with no result yet. Such offices appear here
+          only after the holder finishes onboarding, the same rule gp-api reads
+          by.
         data_tests:
           - accepted_values:
               arguments:
-                values: ["self_reported", "staff", "ddhq"]
+                values: ["self_reported", "staff", "ddhq", "pending"]
       - name: self_reported
         description: "Whether the holder self-reported the office during Serve onboarding"
       - name: party

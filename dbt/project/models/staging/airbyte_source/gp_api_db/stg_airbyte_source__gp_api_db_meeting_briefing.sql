@@ -18,6 +18,7 @@ with
             meeting_timezone,
             elected_office_id,
             experiment_run_id,
+            agent_run_id,
             cast(`meeting_date` as date) as `meeting_date`,
             cast(`created_at` as timestamp) as `created_at`,
             cast(`updated_at` as timestamp) as `updated_at`

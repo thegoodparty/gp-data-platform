@@ -41,5 +41,9 @@ with
             term_end_date
         from source
     )
+-- A prepared office (win_source `pending`, onboarding not finished) is gp-api's
+-- placeholder for an ever-Pro campaign whose result is not in. It holds no
+-- office, and gp-api shows it on no read, so it stays out of the models too.
 select *
 from renamed
+where win_source is distinct from 'pending' or onboarding_completed_at is not null
