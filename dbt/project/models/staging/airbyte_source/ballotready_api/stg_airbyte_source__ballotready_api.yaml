@@ -217,9 +217,11 @@ models:
   - name: stg_airbyte_source__ballotready_api_race
     description: >
       Race data scan from [`races` query](https://developers.civicengine.com/docs/api/graphql/reference/queries/races),
-      one race per stage: copies BallotReady deleted and re-created are excluded, and so
-      are future races the weekly listing no longer returns
-      (see `stg_airbyte_source__ballotready_api_race_with_superseded`).
+      one race per stage: copies BallotReady deleted and re-created are excluded
+      (see `stg_airbyte_source__ballotready_api_race_with_superseded`). Future races
+      the weekly listing no longer returns are kept and flagged with
+      `is_missing_upstream`; consumers that list offices to choose from must filter
+      on it.
     columns:
       - name: is_missing_upstream
         description: >
