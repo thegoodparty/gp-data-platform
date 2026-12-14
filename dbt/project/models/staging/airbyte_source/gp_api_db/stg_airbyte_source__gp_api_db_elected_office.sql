@@ -1,13 +1,28 @@
 with
     source as (
-        select * from {{ source("airbyte_source", "gp_api_db_elected_office") }}
+        -- The mirror lands these as STRING or as narrower numbers. Cast back
+        -- to the Airbyte types so the model's output does not change.
+        select
+            * except (
+                `campaign_id`,
+                `created_at`,
+                `onboarding_completed_at`,
+                `pledged_at`,
+                `updated_at`,
+                `user_id`
+            ),
+            cast(`campaign_id` as bigint) as `campaign_id`,
+            cast(`created_at` as timestamp_ntz) as `created_at`,
+            cast(
+                `onboarding_completed_at` as timestamp_ntz
+            ) as `onboarding_completed_at`,
+            cast(`pledged_at` as timestamp_ntz) as `pledged_at`,
+            cast(`updated_at` as timestamp_ntz) as `updated_at`,
+            cast(`user_id` as bigint) as `user_id`
+        from {{ source("gp_api", "elected_office") }}
     ),
     renamed as (
         select
-            _airbyte_raw_id,
-            _airbyte_extracted_at,
-            _airbyte_meta,
-            _airbyte_generation_id,
             id,
             user_id,
             created_at,

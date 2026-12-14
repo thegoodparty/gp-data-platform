@@ -130,324 +130,6 @@ sources:
         config:
           # Frozen: this file stopped updating in 2025-03 and nothing loads it any more.
           freshness: null
-      - name: gp_api_db_annotation
-        description: raw data load from gp_api_db postgres db from table `annotation`
-      # EO annotation/feedback tables are written sporadically and can go >31d
-      # without a new row, so freshness is disabled to stop them going STALE.
-      - name: gp_api_db_annotation_bug_report
-        description: raw data load from gp_api_db postgres db from table `annotation_bug_report`
-        config:
-          freshness: null
-      - name: gp_api_db_annotation_note
-        description: raw data load from gp_api_db postgres db from table `annotation_note`
-        config:
-          freshness: null
-      - name: gp_api_db_annotation_note_attachment
-        description: raw data load from gp_api_db postgres db from table `annotation_note_attachment`
-        config:
-          freshness: null
-      - name: gp_api_db_annotation_review
-        description: raw data load from gp_api_db postgres db from table `annotation_review`
-        config:
-          freshness: null
-      - name: gp_api_db_artifact_feedback
-        description: raw data load from gp_api_db postgres db from table `artifact_feedback`
-        config:
-          freshness: null
-      - name: gp_api_db_artifact_review
-        description: raw data load from gp_api_db postgres db from table `artifact_review`
-        config:
-          freshness: null
-      - name: gp_api_db_campaign
-        columns:
-          - name: data
-            config:
-              meta:
-                sensitive: confidential
-          - name: details
-            config:
-              meta:
-                sensitive: confidential
-          - name: vendor_ts_data
-            config:
-              meta:
-                sensitive: confidential
-          - name: campaign_email
-            config:
-              meta:
-                sensitive: identifier
-          - name: formatted_address
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `campaign`
-      - name: gp_api_db_campaign_experiment_assignment
-        description: raw data load from gp_api_db postgres db from table `campaign_experiment_assignment`
-      - name: gp_api_db_chat_conversation
-        description: raw data load from gp_api_db postgres db from table `chat_conversation`
-      - name: gp_api_db_chat_message
-        columns:
-          - name: content
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `chat_message`
-      - name: gp_api_db_meeting_briefing
-        description: raw data load from gp_api_db postgres db from table `meeting_briefing`
-      - name: gp_api_db_experiment_run
-        description: raw data load from gp_api_db postgres db from table `experiment_run`
-      - name: gp_api_db_community_issue
-        description: raw data load from gp_api_db postgres db from table `community_issue`
-      - name: gp_api_db_campaign_position
-        description: raw data load from gp_api_db postgres db from table `campaign_position`
-      - name: gp_api_db_campaign_story
-        description: raw data load from gp_api_db postgres db from table `campaign_story`
-      - name: gp_api_db_domain
-        description: raw data load from gp_api_db postgres db from table `domain`
-      - name: gp_api_db_elected_office
-        description: raw data load from gp_api_db postgres db from table `elected_office`
-      - name: gp_api_db_ecanvasser
-        columns:
-          - name: api_key
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `ecanvas`
-      - name: gp_api_db_ecanvasser_contact
-        columns:
-          - name: first_name
-            config:
-              meta:
-                sensitive: confidential
-          - name: last_name
-            config:
-              meta:
-                sensitive: confidential
-          - name: email
-            config:
-              meta:
-                sensitive: identifier
-          - name: home_phone
-            config:
-              meta:
-                sensitive: identifier
-          - name: mobile_phone
-            config:
-              meta:
-                sensitive: identifier
-          - name: date_of_birth
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `ecanvas_contact`
-      - name: gp_api_db_ecanvasser_house
-        columns:
-          - name: address
-            config:
-              meta:
-                sensitive: confidential
-          - name: latitude
-            config:
-              meta:
-                sensitive: confidential
-          - name: longitude
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `ecanvasser_house`
-      - name: gp_api_db_ecanvasser_interaction
-        columns:
-          - name: notes
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `ecanvasser_interaction`
-        config:
-          freshness: null
-      # The in-product outreach apps that replace the ecanvasser integration. The
-      # door-knocking channel is still behind a feature flag, so its streams go
-      # legitimately quiet for days and opt out of the freshness default.
-      - name: gp_api_db_contact_interaction_door_knock
-        columns:
-          - name: note
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `contact_interaction_door_knock`
-        config:
-          freshness: null
-      - name: gp_api_db_contact_interaction_phone_banking
-        columns:
-          - name: note
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `contact_interaction_phone_banking`
-      - name: gp_api_db_contact_interaction_text
-        columns:
-          - name: note
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `contact_interaction_text`
-      - name: gp_api_db_contact_status_event
-        description: raw data load from gp_api_db postgres db from table `contact_status_event`
-      - name: gp_api_db_door_knocking_turf
-        description: raw data load from gp_api_db postgres db from table `door_knocking_turf`
-        config:
-          freshness: null
-      - name: gp_api_db_door_knocking_stop
-        columns:
-          - name: lat
-            config:
-              meta:
-                sensitive: confidential
-          - name: lng
-            config:
-              meta:
-                sensitive: confidential
-          - name: display_address
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `door_knocking_stop`
-        config:
-          freshness: null
-      - name: gp_api_db_door_knocking_stop_target
-        columns:
-          - name: name
-            config:
-              meta:
-                sensitive: confidential
-          - name: address_key
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `door_knocking_stop_target`
-        config:
-          freshness: null
-      - name: gp_api_db_phone_banking_list
-        description: raw data load from gp_api_db postgres db from table `phone_banking_list`
-      - name: gp_api_db_phone_banking_list_entry
-        columns:
-          - name: phone
-            config:
-              meta:
-                sensitive: identifier
-        description: raw data load from gp_api_db postgres db from table `phone_banking_list_entry`
-      - name: gp_api_db_phone_banking_list_entry_person
-        columns:
-          - name: name
-            config:
-              meta:
-                sensitive: confidential
-          - name: first_name
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `phone_banking_list_entry_person`
-      - name: gp_api_db_election_type
-        description: raw data load from gp_api_db postgres db from table `election_type`
-        config:
-          freshness: null
-      - name: gp_api_db_tcr_compliance
-        columns:
-          - name: email
-            config:
-              meta:
-                sensitive: identifier
-          - name: phone
-            config:
-              meta:
-                sensitive: identifier
-          - name: candidate_name
-            config:
-              meta:
-                sensitive: confidential
-          - name: filing_address_line1
-            config:
-              meta:
-                sensitive: confidential
-          - name: filing_address_line2
-            config:
-              meta:
-                sensitive: confidential
-          - name: postalAddress
-            config:
-              meta:
-                sensitive: confidential
-          - name: pin_delivery_destination
-            config:
-              meta:
-                sensitive: confidential
-          # The Peerly brand submission key is a credential, the same kind as
-          # the ecanvasser api_key. Null on every row today; tagged so the
-          # column is closed before the product starts writing to it.
-          - name: peerly_10dlc_brand_submission_key
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `tcr_compliance`
-      - name: gp_api_db_outreach
-        description: raw data load from gp_api_db postgres db from table `outreach`
-      - name: gp_api_db_voter_file_filter
-        description: raw data load from gp_api_db postgres db from table `voter_file_filter`
-        config:
-          freshness: null
-      # The election-eve robocall offer: precinct assignments are written once per
-      # experiment and runs are booked around elections, so both streams go
-      # legitimately quiet for weeks and opt out of the freshness default.
-      - name: gp_api_db_outreach_robocall
-        description: raw data load from gp_api_db postgres db from table `outreach_robocall`
-        config:
-          freshness: null
-      - name: gp_api_db_robocall_experiment_precinct
-        description: raw data load from gp_api_db postgres db from table `robocall_experiment_precinct`
-        config:
-          freshness: null
-      # Social posts are almost all Win and can go quiet for weeks after an
-      # election; the connection's busier gp-api streams still catch a stalled sync.
-      - name: gp_api_db_outreach_social
-        description: raw data load from gp_api_db postgres db from table `outreach_social`
-        config:
-          freshness: null
-      - name: gp_api_db_outreach_social_asset
-        description: raw data load from gp_api_db postgres db from table `outreach_social_asset`
-        config:
-          freshness: null
-      - name: gp_api_db_path_to_victory
-        description: raw data load from gp_api_db postgres db from table `path_to_victory`
-        # The upstream `path_to_victory` table was dropped from gp-api on 2026-04-15
-        # (https://github.com/thegoodparty/gp-api/pull/1444). No new rows will load,
-        # so freshness is disabled here to stop the source from going STALE. Source
-        # is retained in dbt for now; remove once downstream usage is cleaned up.
-        config:
-          freshness: null
-      - name: gp_api_db_position
-        description: raw data load from gp_api_db postgres db from table `position`
-        config:
-          freshness: null
-      - name: gp_api_db_top_issue
-        description: raw data load from gp_api_db postgres db from table `top_issues`
-        config:
-          freshness: null
-      - name: gp_api_db_poll
-        description: raw data load from gp_api_db postgres db from table `poll`
-      - name: gp_api_db_poll_issues
-        description: raw data load from gp_api_db postgres db from table `poll_issues`
-      - name: gp_api_db_poll_individual_message
-        columns:
-          - name: person_cell_phone
-            config:
-              meta:
-                sensitive: identifier
-          - name: content
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `poll_individual_message`
-      - name: gp_api_db_organization
-        description: raw data load from gp_api_db postgres db from table `organization`
       - name: gp_api_db_user
         columns:
           - name: email
@@ -479,50 +161,6 @@ sources:
               meta:
                 sensitive: confidential
         description: raw data load from gp_api_db postgres db from table `user`
-      - name: gp_api_db_website
-        description: raw data load from gp_api_db postgres db from table `website`
-      - name: gp_api_db_website_contact
-        columns:
-          - name: name
-            config:
-              meta:
-                sensitive: confidential
-          - name: email
-            config:
-              meta:
-                sensitive: identifier
-          - name: phone
-            config:
-              meta:
-                sensitive: identifier
-          - name: message
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `website_contact`
-      - name: gp_api_db_website_view
-        description: raw data load from gp_api_db postgres db from table `website_view`
-      # The race_opponent family is written on demand (campaigns exercising
-      # those flows), so rows can stop landing for arbitrary stretches:
-      # contrast and research are still empty, and any of the four would read
-      # ERROR STALE after a usage lull outlasts the inherited error_after.
-      # Suppress inherited freshness for the whole family.
-      - name: gp_api_db_race_opponent_contrast
-        description: raw data load from gp_api_db postgres db from table `race_opponent_contrast`
-        config:
-          freshness: null
-      - name: gp_api_db_race_opponent_research
-        description: raw data load from gp_api_db postgres db from table `race_opponent_research`
-        config:
-          freshness: null
-      - name: gp_api_db_race_opponent_standout_action
-        description: raw data load from gp_api_db postgres db from table `race_opponent_standout_action`
-        config:
-          freshness: null
-      - name: gp_api_db_race_opponent_summary
-        description: raw data load from gp_api_db postgres db from table `race_opponent_summary`
-        config:
-          freshness: null
       - name: hubspot_api_companies
         columns:
           - name: properties
@@ -7409,3 +7047,338 @@ sources:
         description: Stripe transfer reversal transactions and dispute handling
         config:
           freshness: null
+
+  - name: gp_api
+    database: raw
+    schema: gp_api
+    description: >
+      gp-api prod Postgres (gpdb, schema public), mirrored by the Databricks
+      Lakeflow Connect integrated CDC pipeline, which replaced the Airbyte sync.
+      Tables are SCD type 1: deleted rows are gone, and there are no loader
+      columns. Timestamps without time zone and enums arrive as STRING, and
+      integer columns keep their Postgres width, so staging casts them back.
+      The pipeline excludes user.password and user.password_reset_token.
+    config:
+      # Many tables go quiet for weeks, and the pipeline has its own alerts.
+      # campaign and user are busy enough to show a stalled pipeline.
+      freshness: null
+
+    tables:
+      - name: annotation
+        description: gp-api table `annotation`
+      # EO annotation/feedback tables are written sporadically and can go >31d
+      # without a new row, so freshness is disabled to stop them going STALE.
+      - name: annotation_bug_report
+        description: gp-api table `annotation_bug_report`
+        config:
+          freshness: null
+      - name: annotation_note
+        description: gp-api table `annotation_note`
+        config:
+          freshness: null
+      - name: annotation_note_attachment
+        description: gp-api table `annotation_note_attachment`
+        config:
+          freshness: null
+      - name: annotation_review
+        description: gp-api table `annotation_review`
+        config:
+          freshness: null
+      - name: artifact_feedback
+        description: gp-api table `artifact_feedback`
+        config:
+          freshness: null
+      - name: artifact_review
+        description: gp-api table `artifact_review`
+        config:
+          freshness: null
+      - name: campaign
+        columns:
+          - name: data
+            config:
+              meta:
+                sensitive: confidential
+          - name: details
+            config:
+              meta:
+                sensitive: confidential
+          - name: vendor_ts_data
+            config:
+              meta:
+                sensitive: confidential
+          - name: campaign_email
+            config:
+              meta:
+                sensitive: identifier
+          - name: formatted_address
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `campaign`
+        config:
+          loaded_at_field: "cast(updated_at as timestamp)"
+          freshness:
+            warn_after: { count: 1, period: day }
+            error_after: { count: 3, period: day }
+      - name: campaign_experiment_assignment
+        description: gp-api table `campaign_experiment_assignment`
+      - name: campaign_position
+        description: gp-api table `campaign_position`
+      - name: campaign_story
+        description: gp-api table `campaign_story`
+      - name: chat_conversation
+        description: gp-api table `chat_conversation`
+      - name: community_issue
+        description: gp-api table `community_issue`
+      # The in-product outreach apps that replace the ecanvasser integration. The
+      # door-knocking channel is still behind a feature flag, so its streams go
+      # legitimately quiet for days and opt out of the freshness default.
+      - name: contact_interaction_door_knock
+        columns:
+          - name: note
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `contact_interaction_door_knock`
+        config:
+          freshness: null
+      - name: contact_interaction_phone_banking
+        columns:
+          - name: note
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `contact_interaction_phone_banking`
+      - name: contact_interaction_text
+        columns:
+          - name: note
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `contact_interaction_text`
+      - name: contact_status_event
+        description: gp-api table `contact_status_event`
+      - name: domain
+        description: gp-api table `domain`
+      - name: door_knocking_stop
+        columns:
+          - name: lat
+            config:
+              meta:
+                sensitive: confidential
+          - name: lng
+            config:
+              meta:
+                sensitive: confidential
+          - name: display_address
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `door_knocking_stop`
+        config:
+          freshness: null
+      - name: door_knocking_stop_target
+        columns:
+          - name: name
+            config:
+              meta:
+                sensitive: confidential
+          - name: address_key
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `door_knocking_stop_target`
+        config:
+          freshness: null
+      - name: door_knocking_turf
+        description: gp-api table `door_knocking_turf`
+        config:
+          freshness: null
+      - name: elected_office
+        description: gp-api table `elected_office`
+      - name: experiment_run
+        description: gp-api table `experiment_run`
+      - name: meeting_briefing
+        description: gp-api table `meeting_briefing`
+      - name: organization
+        description: gp-api table `organization`
+      - name: outreach
+        description: gp-api table `outreach`
+      # The election-eve robocall offer: precinct assignments are written once per
+      # experiment and runs are booked around elections, so both streams go
+      # legitimately quiet for weeks and opt out of the freshness default.
+      - name: outreach_robocall
+        description: gp-api table `outreach_robocall`
+        config:
+          freshness: null
+      # Social posts are almost all Win and can go quiet for weeks after an
+      # election; the connection's busier gp-api streams still catch a stalled sync.
+      - name: outreach_social
+        description: gp-api table `outreach_social`
+        config:
+          freshness: null
+      - name: outreach_social_asset
+        description: gp-api table `outreach_social_asset`
+        config:
+          freshness: null
+      - name: phone_banking_list
+        description: gp-api table `phone_banking_list`
+      - name: phone_banking_list_entry
+        columns:
+          - name: phone
+            config:
+              meta:
+                sensitive: identifier
+        description: gp-api table `phone_banking_list_entry`
+      - name: phone_banking_list_entry_person
+        columns:
+          - name: name
+            config:
+              meta:
+                sensitive: confidential
+          - name: first_name
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `phone_banking_list_entry_person`
+      - name: poll
+        description: gp-api table `poll`
+      - name: poll_individual_message
+        columns:
+          - name: person_cell_phone
+            config:
+              meta:
+                sensitive: identifier
+          - name: content
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `poll_individual_message`
+      - name: poll_issues
+        description: gp-api table `poll_issues`
+      - name: position
+        description: gp-api table `position`
+        config:
+          freshness: null
+      # The race_opponent family is written on demand (campaigns exercising
+      # those flows), so rows can stop landing for arbitrary stretches:
+      # contrast and research are still empty, and any of the four would read
+      # ERROR STALE after a usage lull outlasts the inherited error_after.
+      # Suppress inherited freshness for the whole family.
+      - name: race_opponent_contrast
+        description: gp-api table `race_opponent_contrast`
+        config:
+          freshness: null
+      - name: race_opponent_research
+        description: gp-api table `race_opponent_research`
+        config:
+          freshness: null
+      - name: race_opponent_standout_action
+        description: gp-api table `race_opponent_standout_action`
+        config:
+          freshness: null
+      - name: race_opponent_summary
+        description: gp-api table `race_opponent_summary`
+        config:
+          freshness: null
+      - name: robocall_experiment_precinct
+        description: gp-api table `robocall_experiment_precinct`
+        config:
+          freshness: null
+      - name: tcr_compliance
+        columns:
+          - name: email
+            config:
+              meta:
+                sensitive: identifier
+          - name: phone
+            config:
+              meta:
+                sensitive: identifier
+          - name: candidate_name
+            config:
+              meta:
+                sensitive: confidential
+          - name: filing_address_line1
+            config:
+              meta:
+                sensitive: confidential
+          - name: filing_address_line2
+            config:
+              meta:
+                sensitive: confidential
+          - name: postalAddress
+            config:
+              meta:
+                sensitive: confidential
+          - name: pin_delivery_destination
+            config:
+              meta:
+                sensitive: confidential
+          # The Peerly brand submission key is a credential, the same kind as
+          # the ecanvasser api_key. Null on every row today; tagged so the
+          # column is closed before the product starts writing to it.
+          - name: peerly_10dlc_brand_submission_key
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `tcr_compliance`
+      - name: top_issue
+        description: raw data load from gp_api_db postgres db from table `top_issues`
+        config:
+          freshness: null
+      - name: user
+        columns:
+          - name: email
+            config:
+              meta:
+                sensitive: identifier
+          - name: phone
+            config:
+              meta:
+                sensitive: identifier
+          - name: first_name
+            config:
+              meta:
+                sensitive: confidential
+          - name: last_name
+            config:
+              meta:
+                sensitive: confidential
+          - name: name
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `user`
+        config:
+          loaded_at_field: "cast(updated_at as timestamp)"
+          freshness:
+            warn_after: { count: 1, period: day }
+            error_after: { count: 3, period: day }
+      - name: voter_file_filter
+        description: gp-api table `voter_file_filter`
+        config:
+          freshness: null
+      - name: website
+        description: gp-api table `website`
+      - name: website_contact
+        columns:
+          - name: name
+            config:
+              meta:
+                sensitive: confidential
+          - name: email
+            config:
+              meta:
+                sensitive: identifier
+          - name: phone
+            config:
+              meta:
+                sensitive: identifier
+          - name: message
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `website_contact`
+      - name: website_view
+        description: gp-api table `website_view`

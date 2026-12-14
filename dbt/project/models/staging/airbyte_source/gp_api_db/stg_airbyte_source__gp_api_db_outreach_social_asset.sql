@@ -1,13 +1,16 @@
 with
     source as (
-        select * from {{ source("airbyte_source", "gp_api_db_outreach_social_asset") }}
+        -- The mirror lands these as STRING or as narrower numbers. Cast back
+        -- to the Airbyte types so the model's output does not change.
+        select
+            * except (`created_at`, `id`, `outreach_social_id`),
+            cast(`created_at` as timestamp_ntz) as `created_at`,
+            cast(`id` as bigint) as `id`,
+            cast(`outreach_social_id` as bigint) as `outreach_social_id`
+        from {{ source("gp_api", "outreach_social_asset") }}
     ),
     renamed as (
         select
-            {{ adapter.quote("_airbyte_raw_id") }},
-            {{ adapter.quote("_airbyte_extracted_at") }},
-            {{ adapter.quote("_airbyte_meta") }},
-            {{ adapter.quote("_airbyte_generation_id") }},
             {{ adapter.quote("id") }},
             {{ adapter.quote("outreach_social_id") }},
             {{ adapter.quote("created_at") }},

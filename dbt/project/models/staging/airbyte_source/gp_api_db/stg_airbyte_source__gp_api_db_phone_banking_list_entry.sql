@@ -1,14 +1,20 @@
 with
     source as (
-        select *
-        from {{ source("airbyte_source", "gp_api_db_phone_banking_list_entry") }}
+        -- The mirror lands these as STRING or as narrower numbers. Cast back
+        -- to the Airbyte types so the model's output does not change.
+        select
+            * except (
+                `created_at`, `id`, `phone_banking_list_id`, `seq`, `sheet_index`
+            ),
+            cast(`created_at` as timestamp_ntz) as `created_at`,
+            cast(`id` as bigint) as `id`,
+            cast(`phone_banking_list_id` as bigint) as `phone_banking_list_id`,
+            cast(`seq` as bigint) as `seq`,
+            cast(`sheet_index` as bigint) as `sheet_index`
+        from {{ source("gp_api", "phone_banking_list_entry") }}
     ),
     renamed as (
         select
-            {{ adapter.quote("_airbyte_raw_id") }},
-            {{ adapter.quote("_airbyte_extracted_at") }},
-            {{ adapter.quote("_airbyte_meta") }},
-            {{ adapter.quote("_airbyte_generation_id") }},
             {{ adapter.quote("id") }},
             {{ adapter.quote("seq") }},
             {{ adapter.quote("phone") }},

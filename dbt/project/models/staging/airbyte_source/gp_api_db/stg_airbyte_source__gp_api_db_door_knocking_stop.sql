@@ -1,13 +1,32 @@
 with
     source as (
-        select * from {{ source("airbyte_source", "gp_api_db_door_knocking_stop") }}
+        -- The mirror lands these as STRING or as narrower numbers. Cast back
+        -- to the Airbyte types so the model's output does not change.
+        select
+            * except (
+                `created_at`,
+                `door_knocking_turf_id`,
+                `id`,
+                `lat`,
+                `leg_meters`,
+                `leg_seconds`,
+                `lng`,
+                `seq`,
+                `updated_at`
+            ),
+            cast(`created_at` as timestamp_ntz) as `created_at`,
+            cast(`door_knocking_turf_id` as bigint) as `door_knocking_turf_id`,
+            cast(`id` as bigint) as `id`,
+            cast(`lat` as decimal(38, 10)) as `lat`,
+            cast(`leg_meters` as bigint) as `leg_meters`,
+            cast(`leg_seconds` as bigint) as `leg_seconds`,
+            cast(`lng` as decimal(38, 10)) as `lng`,
+            cast(`seq` as bigint) as `seq`,
+            cast(`updated_at` as timestamp_ntz) as `updated_at`
+        from {{ source("gp_api", "door_knocking_stop") }}
     ),
     renamed as (
         select
-            {{ adapter.quote("_airbyte_raw_id") }},
-            {{ adapter.quote("_airbyte_extracted_at") }},
-            {{ adapter.quote("_airbyte_meta") }},
-            {{ adapter.quote("_airbyte_generation_id") }},
             {{ adapter.quote("id") }},
             {{ adapter.quote("lat") }},
             {{ adapter.quote("lng") }},

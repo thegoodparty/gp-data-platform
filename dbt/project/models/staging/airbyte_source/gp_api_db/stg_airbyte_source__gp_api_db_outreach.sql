@@ -1,11 +1,70 @@
 with
-    source as (select * from {{ source("airbyte_source", "gp_api_db_outreach") }}),
+    source as (
+        -- The mirror lands these as STRING or as narrower numbers. Cast back
+        -- to the Airbyte types so the model's output does not change.
+        select
+            * except (
+                `admin_edited_at`,
+                `approved_at`,
+                `archived_at`,
+                `billable_text_count`,
+                `campaignId`,
+                `campaign_outreach_id`,
+                `canceled_at`,
+                `candidate_edit_claimed_at`,
+                `candidate_edited_at`,
+                `canvass_requested_at`,
+                `createdAt`,
+                `date`,
+                `denied_at`,
+                `door_knocking_route_id`,
+                `door_knocking_turf_id`,
+                `id`,
+                `job_replace_claimed_at`,
+                `job_replaced_at`,
+                `phone_banking_list_id`,
+                `phone_list_id`,
+                `report_back_for_outreach_id`,
+                `round_one_outreach_id`,
+                `send_claimed_at`,
+                `text_count`,
+                `updatedAt`,
+                `voter_file_filter_id`
+            ),
+            cast(`admin_edited_at` as timestamp_ntz) as `admin_edited_at`,
+            cast(`approved_at` as timestamp_ntz) as `approved_at`,
+            cast(`archived_at` as timestamp_ntz) as `archived_at`,
+            cast(`billable_text_count` as bigint) as `billable_text_count`,
+            cast(`campaignId` as bigint) as `campaignId`,
+            cast(`campaign_outreach_id` as bigint) as `campaign_outreach_id`,
+            cast(`canceled_at` as timestamp_ntz) as `canceled_at`,
+            cast(
+                `candidate_edit_claimed_at` as timestamp_ntz
+            ) as `candidate_edit_claimed_at`,
+            cast(`candidate_edited_at` as timestamp_ntz) as `candidate_edited_at`,
+            cast(`canvass_requested_at` as timestamp_ntz) as `canvass_requested_at`,
+            cast(`createdAt` as timestamp_ntz) as `createdAt`,
+            cast(`date` as timestamp_ntz) as `date`,
+            cast(`denied_at` as timestamp_ntz) as `denied_at`,
+            cast(`door_knocking_route_id` as bigint) as `door_knocking_route_id`,
+            cast(`door_knocking_turf_id` as bigint) as `door_knocking_turf_id`,
+            cast(`id` as bigint) as `id`,
+            cast(`job_replace_claimed_at` as timestamp_ntz) as `job_replace_claimed_at`,
+            cast(`job_replaced_at` as timestamp_ntz) as `job_replaced_at`,
+            cast(`phone_banking_list_id` as bigint) as `phone_banking_list_id`,
+            cast(`phone_list_id` as bigint) as `phone_list_id`,
+            cast(
+                `report_back_for_outreach_id` as bigint
+            ) as `report_back_for_outreach_id`,
+            cast(`round_one_outreach_id` as bigint) as `round_one_outreach_id`,
+            cast(`send_claimed_at` as timestamp_ntz) as `send_claimed_at`,
+            cast(`text_count` as bigint) as `text_count`,
+            cast(`updatedAt` as timestamp_ntz) as `updatedAt`,
+            cast(`voter_file_filter_id` as bigint) as `voter_file_filter_id`
+        from {{ source("gp_api", "outreach") }}
+    ),
     renamed as (
         select
-            {{ adapter.quote("_airbyte_raw_id") }},
-            {{ adapter.quote("_airbyte_extracted_at") }},
-            {{ adapter.quote("_airbyte_meta") }},
-            {{ adapter.quote("_airbyte_generation_id") }},
             {{ adapter.quote("id") }},
             {{ adapter.quote("date") }},
             {{ adapter.quote("name") }},

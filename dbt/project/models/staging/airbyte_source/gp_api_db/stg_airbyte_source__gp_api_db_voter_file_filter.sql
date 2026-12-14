@@ -57,7 +57,30 @@
 -- "homeowners, college degree" is two dimensions.
 with
     source as (
-        select * from {{ source("airbyte_source", "gp_api_db_voter_file_filter") }}
+        -- The mirror lands these as STRING or as narrower numbers. Cast back
+        -- to the Airbyte types so the model's output does not change.
+        select
+            * except (
+                `created_at`,
+                `first_used_for_outreach_at`,
+                `geo_members_resolved_at`,
+                `id`,
+                `sample_size`,
+                `sampled_at`,
+                `updated_at`
+            ),
+            cast(`created_at` as timestamp_ntz) as `created_at`,
+            cast(
+                `first_used_for_outreach_at` as timestamp_ntz
+            ) as `first_used_for_outreach_at`,
+            cast(
+                `geo_members_resolved_at` as timestamp_ntz
+            ) as `geo_members_resolved_at`,
+            cast(`id` as bigint) as `id`,
+            cast(`sample_size` as bigint) as `sample_size`,
+            cast(`sampled_at` as timestamp_ntz) as `sampled_at`,
+            cast(`updated_at` as timestamp_ntz) as `updated_at`
+        from {{ source("gp_api", "voter_file_filter") }}
     ),
 
     ticked as (
@@ -92,12 +115,13 @@ with
     flagged as (
         select
             * except (
-                {%- for family in families %}{{ family }}_ticked, {% endfor -%}
-                age_old_ticked,
-                age_new_ticked,
-                age_unknown_ticked,
-                income_ticked,
-                language_ticked
+                `{%- for family in families %}{{ family }}_ticked`,
+                `{% endfor -%}
+                age_old_ticked`,
+                `age_new_ticked`,
+                `age_unknown_ticked`,
+                `income_ticked`,
+                `language_ticked`
             ),
             case
                 when age_new_ticked > 0

@@ -4781,7 +4781,13 @@ models:
       - name: unresolved_stripe_customers
         description: Stripe customers that reach no user row at all.
       - name: gp_api_loaded_at
-        description: Latest gp-api user load.
+        description: >
+          Latest gp-api user load by Airbyte. Null on rows written after the
+          switch to the CDC mirror, which has no loader time.
+      - name: gp_api_updated_at
+        description: >
+          Latest gp-api user updated_at, the freshness stand-in since the switch
+          to the CDC mirror.
       - name: amplitude_loaded_at
         description: Latest Amplitude event upload (server_upload_time).
       - name: hubspot_loaded_at

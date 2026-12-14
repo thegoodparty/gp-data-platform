@@ -27,8 +27,8 @@ with
             vendor_ts_data,
             completed_task_ids,
             organization_slug,
-            -- The same record sits in both tables with the same extracted_at;
-            -- ties go to the live table.
+            -- The live table is current state, so it wins over any archived
+            -- copy of the same version.
             1 as _source_rank
         from {{ ref("stg_archives__raw_gp_api_db_campaign") }}
     ),
@@ -36,12 +36,15 @@ with
     -- The live table stores these three timestamps without time zone while
     -- the raw parse yields TIMESTAMP. Cast here rather than in staging so the
     -- live model's other consumers keep their types until they are checked.
+    -- The live table is a CDC mirror with no loader columns. updated_at stands
+    -- in for the extraction time, which keeps the dedup below and the "first
+    -- seen" dates downstream meaningful; the other three have no equivalent.
     current_state as (
         select
-            _airbyte_raw_id,
-            _airbyte_extracted_at,
-            _airbyte_meta,
-            _airbyte_generation_id,
+            cast(null as string) as _airbyte_raw_id,
+            cast(updated_at as timestamp) as _airbyte_extracted_at,
+            cast(null as string) as _airbyte_meta,
+            cast(null as bigint) as _airbyte_generation_id,
             id,
             data,
             slug,
@@ -90,13 +93,15 @@ with
         from unioned
     ),
 
+    -- Live first: its stand-in timestamp is updated_at, which is earlier than
+    -- the archive's extraction time for an unchanged record.
     deduplicated as (
         select *
         from versioned
         qualify
             row_number() over (
                 partition by campaign_version_id
-                order by _airbyte_extracted_at desc, _source_rank
+                order by _source_rank, _airbyte_extracted_at desc
             )
             = 1
     )

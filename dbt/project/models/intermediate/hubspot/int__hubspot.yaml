@@ -502,8 +502,6 @@ unit_tests:
           - {state_raw: "NE", state_cleaned_postal_code: "NE"}
       - input: ref('stg_airbyte_source__gp_api_db_campaign')
         rows: []
-      - input: ref('stg_airbyte_source__gp_api_db_path_to_victory')
-        rows: []
     expect:
       # The changed contact is re-processed and lands on the company its source row
       # now carries. The unchanged contact is absent, so the watermark still works.

@@ -218,11 +218,8 @@ with
                     ) as bigint
                 )
             ) as br_position_database_id,
-            -- assessments (coalesce HubSpot win_number with GP DB path_to_victory)
-            coalesce(
-                cast(cwc.properties_win_number as string),
-                tbl_gp_db_ptv.data:`winNumber`::string
-            ) as win_number,
+            -- assessments
+            cast(cwc.properties_win_number as string) as win_number,
             null::string as win_number_model,
             -- Rank for selecting best contact when multiple exist
             row_number() over (
@@ -239,9 +236,6 @@ with
         left join
             {{ ref("stg_airbyte_source__gp_api_db_campaign") }} as tbl_gp_db_campaign
             on cwc.company_id = tbl_gp_db_campaign.data:hubspotid::string
-        left join
-            {{ ref("stg_airbyte_source__gp_api_db_path_to_victory") }} as tbl_gp_db_ptv
-            on tbl_gp_db_campaign.id = tbl_gp_db_ptv.campaign_id
         -- Resolve the BR position from the campaign's organization (live source).
         left join
             {{ ref("stg_airbyte_source__gp_api_db_organization") }} as tbl_org
@@ -383,10 +377,7 @@ with
                     ) as bigint
                 )
             ) as br_position_database_id,
-            coalesce(
-                cast(cwoc.properties_win_number as string),
-                tbl_gp_db_ptv.data:`winNumber`::string
-            ) as win_number,
+            cast(cwoc.properties_win_number as string) as win_number,
             null::string as win_number_model,
             1 as contact_rank
         from companies_without_contacts cwoc
@@ -396,9 +387,6 @@ with
         left join
             {{ ref("stg_airbyte_source__gp_api_db_campaign") }} as tbl_gp_db_campaign
             on cwoc.company_id = tbl_gp_db_campaign.data:hubspotid::string
-        left join
-            {{ ref("stg_airbyte_source__gp_api_db_path_to_victory") }} as tbl_gp_db_ptv
-            on tbl_gp_db_campaign.id = tbl_gp_db_ptv.campaign_id
         left join
             {{ ref("stg_airbyte_source__gp_api_db_organization") }} as tbl_org
             on tbl_gp_db_campaign.organization_slug = tbl_org.slug

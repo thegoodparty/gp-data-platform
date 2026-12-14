@@ -334,30 +334,6 @@ models:
         description: "Timestamp when the conversation was created"
       - name: updated_at
         description: "Timestamp when the conversation was last updated"
-  - name: stg_airbyte_source__gp_api_db_chat_message
-    description: raw data load from gp_api_db postgres db from table `chat_message`
-    columns:
-      - name: id
-        description: "Primary key - unique identifier for the message"
-        data_tests:
-          - not_null
-          - unique
-      - name: conversation_id
-        description: "Foreign key to the chat_conversation this message belongs to"
-        data_tests:
-          - not_null
-      - name: role
-        description: "Role of the message author: user, assistant, system, or tool"
-        data_tests:
-          - accepted_values:
-              arguments:
-                values: ["user", "assistant", "system", "tool"]
-      - name: content
-        description: "Text content of the message"
-      - name: client_message_id
-        description: "Optional client-supplied idempotency key for the send attempt"
-      - name: created_at
-        description: "Timestamp when the message was created"
   - name: stg_airbyte_source__gp_api_db_meeting_briefing
     description: >
       EO Meeting Briefing artifacts generated for an elected office and meeting
@@ -503,11 +479,6 @@ models:
   - name: stg_airbyte_source__gp_api_db_domain
     description: raw data load from gp_api_db postgres db from table `domain`
     columns:
-      - name: _airbyte_raw_id
-        description: "Airbyte internal unique identifier for the raw record"
-        tests:
-          - not_null
-          - unique
       - name: id
         tests:
           - not_null
@@ -550,11 +521,6 @@ models:
   - name: stg_airbyte_source__gp_api_db_elected_office
     description: raw data load from gp_api_db postgres db from table `elected_office`
     columns:
-      - name: _airbyte_raw_id
-        description: "Airbyte internal unique identifier for the raw record"
-        tests:
-          - not_null
-          - unique
       - name: id
         description: "Unique identifier for the elected office record"
         tests:
@@ -623,298 +589,9 @@ models:
         description: "Date the holder's term starts"
       - name: term_end_date
         description: "Date the holder's term ends"
-  - name: stg_airbyte_source__gp_api_db_ecanvasser
-    description: "Staging model for eCanvasser stream - contains eCanvasser configuration and sync information"
-    columns:
-      - name: _airbyte_raw_id
-        description: "Airbyte internal unique identifier for the raw record"
-        tests:
-          - not_null
-          - unique
-      - name: _airbyte_extracted_at
-        description: "Timestamp when the record was extracted from gp_api_db"
-        tests:
-          - not_null
-      - name: _airbyte_meta
-        description: "Airbyte metadata containing sync information"
-        tests:
-          - not_null
-      - name: _airbyte_generation_id
-        description: "Airbyte generation ID for tracking data lineage"
-        tests:
-          - not_null
-      - name: id
-        description: "Unique identifier for the eCanvasser instance"
-        tests:
-          - not_null
-          - unique
-      - name: error
-        description: "Error message if any issues occurred with the eCanvasser sync"
-      - name: api_key
-        description: "API key used for eCanvasser authentication"
-        tests:
-          - not_null
-      - name: last_sync
-        description: "Timestamp of the last successful sync with eCanvasser"
-      - name: created_at
-        description: "Timestamp when the eCanvasser record was created"
-        tests:
-          - not_null
-      - name: updated_at
-        description: "Timestamp when the eCanvasser record was last updated"
-        tests:
-          - not_null
-      - name: campaign_id
-        description: "Foreign key reference to the campaign this eCanvasser belongs to"
-        tests:
-          - not_null
-          - relationships:
-              arguments:
-                to: ref('stg_airbyte_source__gp_api_db_campaign')
-                field: id
-              config:
-                warn_if: ">5"
-                error_if: ">10"
-  - name: stg_airbyte_source__gp_api_db_ecanvasser_contact
-    description: "Staging model for eCanvasser Contact stream - contains voter contact information from eCanvasser"
-    columns:
-      - name: _airbyte_raw_id
-        description: "Airbyte internal unique identifier for the raw record"
-        tests:
-          - not_null
-          - unique
-      - name: _airbyte_extracted_at
-        description: "Timestamp when the record was extracted from gp_api_db"
-        tests:
-          - not_null
-      - name: _airbyte_meta
-        description: "Airbyte metadata containing sync information"
-        tests:
-          - not_null
-      - name: _airbyte_generation_id
-        description: "Airbyte generation ID for tracking data lineage"
-        tests:
-          - not_null
-      - name: id
-        description: "Unique identifier for the contact"
-        tests:
-          - not_null
-          - unique
-      - name: type
-        description: "Type of contact (e.g., voter, volunteer, donor)"
-      - name: donor
-        description: "Whether this contact is a donor"
-      - name: email
-        description: "Email address of the contact"
-      - name: gender
-        description: "Gender of the contact"
-      - name: deceased
-        description: "Whether the contact is deceased"
-      - name: house_id
-        description: "Foreign key reference to the house record"
-      - name: action_id
-        description: "Action ID associated with this contact"
-      - name: last_name
-        description: "Last name of the contact"
-        tests:
-          - not_null
-      - name: volunteer
-        description: "Whether this contact is a volunteer"
-      - name: created_at
-        description: "Timestamp when the contact record was created"
-        tests:
-          - not_null
-      - name: created_by
-        description: "User ID who created this contact record"
-      - name: first_name
-        description: "First name of the contact"
-        tests:
-          - not_null
-      - name: home_phone
-        description: "Home phone number of the contact"
-      - name: updated_at
-        description: "Timestamp when the contact record was last updated"
-        tests:
-          - not_null
-      - name: mobile_phone
-        description: "Mobile phone number of the contact"
-      - name: organization
-        description: "Organization associated with the contact"
-      - name: date_of_birth
-        description: "Date of birth of the contact"
-      - name: ecanvasser_id
-        description: "Foreign key reference to the eCanvasser instance"
-        tests:
-          - not_null
-          - relationships:
-              arguments:
-                to: ref('stg_airbyte_source__gp_api_db_ecanvasser')
-                field: id
-      - name: year_of_birth
-        description: "Year of birth of the contact"
-      - name: ecanvasserHouseId
-        description: "eCanvasser house ID (alternative reference)"
-      - name: unique_identifier
-        description: "Unique identifier for the contact within eCanvasser"
-      - name: last_interaction_id
-        description: "ID of the last interaction with this contact"
-  - name: stg_airbyte_source__gp_api_db_ecanvasser_house
-    description: "Staging model for eCanvasser House stream - contains household information from eCanvasser"
-    columns:
-      - name: _airbyte_raw_id
-        description: "Airbyte internal unique identifier for the raw record"
-        tests:
-          - not_null
-          - unique
-      - name: _airbyte_extracted_at
-        description: "Timestamp when the record was extracted from gp_api_db"
-        tests:
-          - not_null
-      - name: _airbyte_meta
-        description: "Airbyte metadata containing sync information"
-        tests:
-          - not_null
-      - name: _airbyte_generation_id
-        description: "Airbyte generation ID for tracking data lineage"
-        tests:
-          - not_null
-      - name: id
-        description: "Unique identifier for the house"
-        tests:
-          - not_null
-          - unique
-      - name: address
-        description: "Full address of the house"
-        tests:
-          - not_null
-      - name: latitude
-        description: "Latitude coordinate of the house location"
-        tests:
-          - dbt_utils.accepted_range:
-              arguments:
-                min_value: -90
-                max_value: 90
-                inclusive: true
-              config:
-                where: "latitude is not null"
-      - name: longitude
-        description: "Longitude coordinate of the house location"
-        tests:
-          - dbt_utils.accepted_range:
-              arguments:
-                min_value: -180
-                max_value: 180
-                inclusive: true
-              config:
-                where: "longitude is not null"
-      - name: created_at
-        description: "Timestamp when the house record was created"
-        tests:
-          - not_null
-      - name: updated_at
-        description: "Timestamp when the house record was last updated"
-        tests:
-          - not_null
-      - name: ecanvasser_id
-        description: "Foreign key reference to the eCanvasser instance"
-        tests:
-          - not_null
-          - relationships:
-              arguments:
-                to: ref('stg_airbyte_source__gp_api_db_ecanvasser')
-                field: id
-  - name: stg_airbyte_source__gp_api_db_ecanvasser_interaction
-    description: "Staging model for eCanvasser Interaction stream - contains interaction records between contacts and canvassers"
-    columns:
-      - name: _airbyte_raw_id
-        description: "Airbyte internal unique identifier for the raw record"
-        tests:
-          - not_null
-          - unique
-      - name: _airbyte_extracted_at
-        description: "Timestamp when the record was extracted from gp_api_db"
-        tests:
-          - not_null
-      - name: _airbyte_meta
-        description: "Airbyte metadata containing sync information"
-        tests:
-          - not_null
-      - name: _airbyte_generation_id
-        description: "Airbyte generation ID for tracking data lineage"
-        tests:
-          - not_null
-      - name: id
-        description: "Unique identifier for the interaction"
-        tests:
-          - not_null
-          - unique
-      - name: date
-        description: "Date when the interaction occurred"
-        tests:
-          - not_null
-      - name: type
-        description: "Type of interaction (e.g., door knock, phone call, text)"
-        tests:
-          - not_null
-      - name: notes
-        description: "Notes from the interaction"
-      - name: rating
-        description: "Rating or score given to the interaction"
-      - name: source
-        description: "Source of the interaction (e.g., mobile app, web)"
-      - name: status
-        description: "Status of the interaction (e.g., completed, pending)"
-        tests:
-          - not_null
-      - name: contact_id
-        description: "Foreign key reference to the contact"
-        tests:
-          - not_null
-      - name: created_at
-        description: "Timestamp when the interaction record was created"
-        tests:
-          - not_null
-      - name: created_by
-        description: "User ID who created this interaction record"
-      - name: updated_at
-        description: "Timestamp when the interaction record was last updated"
-        tests:
-          - not_null
-      - name: ecanvasser_id
-        description: "Foreign key reference to the eCanvasser instance"
-        tests:
-          - not_null
-          - relationships:
-              arguments:
-                to: ref('stg_airbyte_source__gp_api_db_ecanvasser')
-                field: id
-  - name: stg_airbyte_source__gp_api_db_election_type
-    description: raw data load from gp_api_db postgres db from table `election_type`
-    columns:
-      - name: id
-        data_tests:
-          - not_null
-          - unique
   - name: stg_airbyte_source__gp_api_db_outreach
     description: "Staging model for Outreach stream - contains outreach campaign information and configuration"
     columns:
-      - name: _airbyte_raw_id
-        description: "Airbyte internal unique identifier for the raw record"
-        tests:
-          - not_null
-          - unique
-      - name: _airbyte_extracted_at
-        description: "Timestamp when the record was extracted from gp_api_db"
-        tests:
-          - not_null
-      - name: _airbyte_meta
-        description: "Airbyte metadata containing sync information"
-        tests:
-          - not_null
-      - name: _airbyte_generation_id
-        description: "Airbyte generation ID for tracking data lineage"
-        tests:
-          - not_null
       - name: id
         description: "Unique identifier for the outreach campaign"
         tests:
@@ -1264,31 +941,9 @@ models:
           - not_null
       - name: caption
         description: "Caption to post with a video script. Null for post copy"
-  - name: stg_airbyte_source__gp_api_db_path_to_victory
-    description: raw data load from gp_api_db postgres db from table `path_to_victory`
-    columns:
-      - name: id
-        data_tests:
-          - not_null
-          - unique
-      - name: campaign_id
-        tests:
-          - not_null
-          - relationships:
-              arguments:
-                to: ref('stg_airbyte_source__gp_api_db_campaign')
-                field: id
-              config:
-                warn_if: ">5"
-                error_if: ">10"
   - name: stg_airbyte_source__gp_api_db_tcr_compliance
     description: raw data load from gp_api_db postgres db from table `tcr_compliance`
     columns:
-      - name: _airbyte_raw_id
-        description: "Airbyte internal unique identifier for the raw record"
-        tests:
-          - not_null
-          - unique
       - name: id
         tests:
           - not_null
@@ -1325,23 +980,6 @@ models:
   - name: stg_airbyte_source__gp_api_db_poll
     description: raw data load from gp_api_db postgres db from table `poll`
     columns:
-      - name: _airbyte_raw_id
-        description: "Airbyte internal unique identifier for the raw record"
-        tests:
-          - not_null
-          - unique
-      - name: _airbyte_extracted_at
-        description: "Timestamp when the record was extracted from gp_api_db"
-        tests:
-          - not_null
-      - name: _airbyte_meta
-        description: "Airbyte metadata containing sync information"
-        tests:
-          - not_null
-      - name: _airbyte_generation_id
-        description: "Airbyte generation ID for tracking data lineage"
-        tests:
-          - not_null
       - name: id
         description: "Unique identifier for the poll"
         tests:
@@ -1395,23 +1033,6 @@ models:
       poll_id and outreach_id is set, which the app's own CHECK constraint
       enforces at the source.
     columns:
-      - name: _airbyte_raw_id
-        description: "Airbyte internal unique identifier for the raw record"
-        tests:
-          - not_null
-          - unique
-      - name: _airbyte_extracted_at
-        description: "Timestamp when the record was extracted from gp_api_db"
-        tests:
-          - not_null
-      - name: _airbyte_meta
-        description: "Airbyte metadata containing sync information"
-        tests:
-          - not_null
-      - name: _airbyte_generation_id
-        description: "Airbyte generation ID for tracking data lineage"
-        tests:
-          - not_null
       - name: id
         description: "Unique identifier for the reply"
         tests:
@@ -1452,23 +1073,6 @@ models:
   - name: stg_airbyte_source__gp_api_db_poll_issues
     description: raw data load from gp_api_db postgres db from table `poll_issues`
     columns:
-      - name: _airbyte_raw_id
-        description: "Airbyte internal unique identifier for the raw record"
-        tests:
-          - not_null
-          - unique
-      - name: _airbyte_extracted_at
-        description: "Timestamp when the record was extracted from gp_api_db"
-        tests:
-          - not_null
-      - name: _airbyte_meta
-        description: "Airbyte metadata containing sync information"
-        tests:
-          - not_null
-      - name: _airbyte_generation_id
-        description: "Airbyte generation ID for tracking data lineage"
-        tests:
-          - not_null
       - name: id
         description: "Unique identifier for the poll issue"
         tests:
@@ -1527,11 +1131,6 @@ models:
   - name: stg_airbyte_source__gp_api_db_website
     description: raw data load from gp_api_db postgres db from table `website`
     columns:
-      - name: _airbyte_raw_id
-        description: "Airbyte internal unique identifier for the raw record"
-        tests:
-          - not_null
-          - unique
       - name: id
         tests:
           - not_null
@@ -1545,11 +1144,6 @@ models:
   - name: stg_airbyte_source__gp_api_db_website_contact
     description: raw data load from gp_api_db postgres db from table `website_contact`
     columns:
-      - name: _airbyte_raw_id
-        description: "Airbyte internal unique identifier for the raw record"
-        tests:
-          - not_null
-          - unique
       - name: id
         tests:
           - not_null
@@ -1565,11 +1159,6 @@ models:
   - name: stg_airbyte_source__gp_api_db_website_view
     description: raw data load from gp_api_db postgres db from table `website_view`
     columns:
-      - name: _airbyte_raw_id
-        description: "Airbyte internal unique identifier for the raw record"
-        tests:
-          - not_null
-          - unique
       - name: id
         tests:
           - not_null

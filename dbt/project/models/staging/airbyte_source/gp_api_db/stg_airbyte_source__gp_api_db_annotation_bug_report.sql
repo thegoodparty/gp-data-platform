@@ -1,16 +1,14 @@
 with
     source as (
-        select * from {{ source("airbyte_source", "gp_api_db_annotation_bug_report") }}
+        -- The mirror lands these as STRING or as narrower numbers. Cast back
+        -- to the Airbyte types so the model's output does not change.
+        select
+            * except (`submitted_at`),
+            cast(`submitted_at` as timestamp_ntz) as `submitted_at`
+        from {{ source("gp_api", "annotation_bug_report") }}
     ),
     renamed as (
-        select
-            _airbyte_raw_id,
-            _airbyte_extracted_at,
-            _airbyte_meta,
-            _airbyte_generation_id,
-            id,
-            description,
-            cast(submitted_at as timestamp) as submitted_at
+        select id, description, cast(`submitted_at` as timestamp) as `submitted_at`
         from source
     )
 select *

@@ -9,6 +9,7 @@
     config(
         materialized="incremental",
         incremental_strategy="append",
+        on_schema_change="append_new_columns",
         full_refresh=false,
     )
 }}
@@ -34,10 +35,14 @@ with
         where source_name = 'stripe'
     ),
 
-    -- Loader time rather than event time, so a quiet day is not read as a
-    -- stalled sync.
+    -- gp-api now arrives through a CDC mirror with no loader column, so the
+    -- newest user edit is the nearest stand-in. It is a different measure from
+    -- the old loader time, so it lands in its own column and gp_api_loaded_at
+    -- stays null from the switch on.
     gp_api_load as (
-        select max(_airbyte_extracted_at) as gp_api_loaded_at
+        select
+            cast(null as timestamp) as gp_api_loaded_at,
+            max(cast(updated_at as timestamp)) as gp_api_updated_at
         from {{ ref("stg_airbyte_source__gp_api_db_user") }}
     ),
 

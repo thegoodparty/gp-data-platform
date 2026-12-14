@@ -1,13 +1,16 @@
 with
     source as (
-        select * from {{ source("airbyte_source", "gp_api_db_artifact_feedback") }}
+        -- The mirror lands these as STRING or as narrower numbers. Cast back
+        -- to the Airbyte types so the model's output does not change.
+        select
+            * except (`created_at`, `submitter_user_id`, `updated_at`),
+            cast(`created_at` as timestamp_ntz) as `created_at`,
+            cast(`submitter_user_id` as bigint) as `submitter_user_id`,
+            cast(`updated_at` as timestamp_ntz) as `updated_at`
+        from {{ source("gp_api", "artifact_feedback") }}
     ),
     renamed as (
         select
-            _airbyte_raw_id,
-            _airbyte_extracted_at,
-            _airbyte_meta,
-            _airbyte_generation_id,
             id,
             comment,
             feedback,
@@ -15,9 +18,9 @@ with
             briefing_id,
             artifact_type,
             organization_slug,
-            cast(submitter_user_id as int) as submitter_user_id,
-            cast(created_at as timestamp) as created_at,
-            cast(updated_at as timestamp) as updated_at
+            cast(`submitter_user_id` as int) as `submitter_user_id`,
+            cast(`created_at` as timestamp) as `created_at`,
+            cast(`updated_at` as timestamp) as `updated_at`
         from source
     )
 select *
