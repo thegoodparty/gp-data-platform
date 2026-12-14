@@ -19,11 +19,9 @@ the predicate at all, however correct the predicate is. Neither anchor is named
 literally in that filter any more: both arrive through their macro, which is what the
 milestone guards below expand.
 
-`int__amplitude_win_activity` and its weekly variant also call both macros. Their
-intake gate is `is_recurrent` scoped to the row's resolved Win product, plus a
-hardcoded `Viewed` / `/dashboard` leg, and
-`is_recurrent` is now itself derived from the same two declarations, so a leg added to
-a metric reaches those rollups without a second edit.
+`int__amplitude_win_activity` and its weekly variant also call both macros, and
+their intake gate is the two macros OR'd, so a leg added to a metric reaches those
+rollups without a second edit.
 
 Pure Jinja with stubs for dbt's `execute`, `graph`, `exceptions` and `return`: no dbt,
 no warehouse, no network, so it runs anywhere. It is therefore a check on the macro's
@@ -110,6 +108,12 @@ CAMPAIGN_PREDICATE = ENV.from_string(
     macro_source("is_outreach_activation_event")
     + f"\n{{{{ is_outreach_activation_event('{EVENT_COL}', '{METHOD_COL}', '{PRODUCT_COL}',"
     + " contact_legs=false) }}"
+)
+# The Win rollups' intake call: keeps self-reported outreach.
+SELF_REPORT_PREDICATE = ENV.from_string(
+    macro_source("is_outreach_activation_event")
+    + f"\n{{{{ is_outreach_activation_event('{EVENT_COL}', '{METHOD_COL}', '{PRODUCT_COL}',"
+    + " self_report=true) }}"
 )
 # A caller that passes no product column, as every caller did before one existed.
 NO_PRODUCT_PREDICATE = ENV.from_string(
@@ -396,25 +400,40 @@ def test_every_model_counting_campaigns_drops_contact_legs():
         "int__amplitude_win_activity_weekly",
     ):
         src = (MODELS / "intermediate/amplitude" / f"{name}.sql").read_text()
+        # The intake WHERE clause also calls the macro; only the aggregates count.
+        src = src[src.index("final as (") :] if "final as (" in src else src
         for call in re.finditer(r"is_outreach_activation_event\((.*?)\)\s*\}\}.*?\) as (\w+),", src, re.S):
             drops = "contact_legs=false" in call.group(1)
             assert drops == (call.group(2) in counts), f"{name}.{call.group(2)}"
 
 
-def test_the_win_rollups_intake_on_the_resolved_product():
-    """The allowlist is an event-name set, and Serve sends the same names.
+def test_self_report_keeps_manual_and_nothing_else():
+    """The rollups count self-report as activity; Serve must stay out all the same."""
+    sql = render_activation(True, declared_meta(ACTIVATION_METRIC), SELF_REPORT_PREDICATE)
+    legs = parse_anchors(yaml.safe_load(SEM.read_text()))[ACTIVATION_METRIC]
+    assert "'manual'" not in sql
+    assert f"coalesce({PRODUCT_COL}, '') not in ( 'serve' )" in sql
+    assert {leg["event"] for leg in legs} <= set(SQL_LITERAL.findall(sql))
 
-    Gating on the name alone put Serve-sent outreach into the rollups'
-    total_events and activity dates. The product rule is resolved in the
-    classified model, so the intake reads it there instead of restating it.
-    """
+
+def test_self_report_keeps_other_method_exclusions():
+    meta = {"anchored_on": [{"event": "E", "excluding": {"method": ["manual", "bot"]}}]}
+    sql = render_activation(True, meta, SELF_REPORT_PREDICATE)
+    assert f"coalesce({METHOD_COL}, '') not in ( 'bot' )" in sql
+    assert "'manual'" not in sql
+
+
+def test_the_win_rollups_intake_on_both_metric_macros():
+    """The intake is the two metrics' legs, so it cannot drift from them."""
     for name in (
         "int__amplitude_win_activity",
         "int__amplitude_win_activity_weekly",
     ):
         src = (MODELS / "intermediate/amplitude" / f"{name}.sql").read_text()
-        assert 'ref("int__amplitude_events_classified")' in src, name
-        assert re.search(r"is_recurrent\s+and\s+event_product\s*=\s*'win'", src), name
+        intake = src[src.index("win_events as (") : src.index("send_commits as (")]
+        where = intake[intake.index("where") :]
+        assert re.search(r"is_dashboard_view_event\(", where), name
+        assert re.search(r"is_outreach_activation_event\([^)]*self_report=true", where, re.S), name
 
 
 def test_product_output_keeps_its_legs():
