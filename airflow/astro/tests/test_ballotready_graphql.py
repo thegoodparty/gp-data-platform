@@ -2874,6 +2874,7 @@ def test_race_future_is_a_weekly_whole_listing_of_future_races_with_the_shrink_g
     assert spec.replaces_on_complete
     assert not spec.fetch_by_id
     assert "candidacies" not in spec.selection
+    assert "election { electionDay }" in spec.selection
     assert race_future_list_filters(_config(extracted_at="2026-12-14T23:00:00+00:00"), None) == (
         {"electionDay": {"gte": "2026-12-14"}},
     )
@@ -2881,3 +2882,47 @@ def test_race_future_is_a_weekly_whole_listing_of_future_races_with_the_shrink_g
     assert race_future_list_filters(
         _config(full_reload=True, extracted_at="2026-12-14T00:00:00+00:00"), None
     ) == ({"electionDay": {"gte": "2026-12-14"}},)
+
+
+def test_race_future_guard_compares_only_races_still_in_the_future(monkeypatch):
+    """A listing of future races shrinks by design whenever an election day passes, and one
+    November general is over 10% of them. The baseline must drop the races whose election has
+    passed, or the guard would refuse every listing after a big election day for good."""
+    seen = []
+
+    def fake_size(connection, catalog, schema, entity, baseline_filter=None):
+        seen.append(baseline_filter)
+        return 100  # previous listing's races still in the future
+
+    nodes = [
+        {"databaseId": i, "id": f"r{i}", "election": {"electionDay": "2028-11-07"}} for i in range(1, 92)
+    ]
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql._post_graphql",
+        lambda *a, **k: {"data": {"races": {"nodes": nodes, "pageInfo": {"hasNextPage": False}}}},
+    )
+    inserted = []
+    monkeypatch.setattr(
+        "include.custom_functions.ballotready_graphql.insert_rows",
+        lambda conn, cat, sch, ent, rows: inserted.append(list(rows)),
+    )
+    monkeypatch.setattr("include.custom_functions.ballotready_graphql.read_last_complete_size", fake_size)
+
+    extract_entity(
+        ENTITY_SPECS["race_future"], FakeConnection([]), _config(extracted_at="2026-11-10T00:00:00+00:00")
+    )
+
+    assert seen == ["get_json_object(raw.payload, '$.election.electionDay') >= '2026-11-10'"]
+    # 91 against a like-for-like 100 clears the 90% floor and lands the marker.
+    assert inserted[-1][0].requested_id == 0
+
+
+def test_the_last_complete_size_applies_a_baseline_filter():
+    connection = FakeConnection([(5,)])
+    assert read_last_complete_size(connection, "cat", "src", "race_future", "raw.x >= '2026-01-01'") == 5
+    sql = connection._cursor.executed[-1][0]
+    assert sql.endswith("WHERE raw.payload IS NOT NULL AND raw.x >= '2026-01-01'")
+
+
+def test_only_race_future_filters_its_shrink_baseline():
+    assert {name for name, spec in ENTITY_SPECS.items() if spec.shrink_baseline_filter} == {"race_future"}
