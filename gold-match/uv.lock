@@ -67,7 +67,7 @@ wheels = [
 
 [[package]]
 name = "braintrust"
-version = "0.17.0"
+version = "0.28.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "chevron" },
@@ -82,9 +82,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "wrapt" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/f2/20/f57a1035a129eabb756827378fd71056c07e72ac24b164e886e0d99dc21f/braintrust-0.17.0.tar.gz", hash = "sha256:49631b1185d7edd646639d0ba5443e56c1371b085873cbddcd2e9a45dfe4a62b", size = 569862, upload-time = "2026-04-27T18:24:18.027Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f6/fa/e627db252d2be9651313a96871d69d032f143cac6cbe50ecc0de17399b3a/braintrust-0.28.0.tar.gz", hash = "sha256:2d8696e59a63dedd5eaa3ef001538d33090ea3ba8a445b519967614e68d4e545", size = 692689, upload-time = "2026-07-16T13:42:00.651Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b7/6d/8a71d190fcc7665e12172224f4d7d7b368c94a13a94d74ebf228efd1f1b2/braintrust-0.17.0-py3-none-any.whl", hash = "sha256:6bf0411a507a87b331742018b840e8d89b0d4373047f74e5ca6423084d9c1577", size = 663505, upload-time = "2026-04-27T18:24:16.004Z" },
+    { url = "https://files.pythonhosted.org/packages/2a/1d/3e5a24881a8c4535c9e9bc48ce502bdbdc588a8f8800cc8c02d4ba4511e4/braintrust-0.28.0-py3-none-any.whl", hash = "sha256:4f99a4c6854a76e697fd6325394c7a075856409325f3acf89f02e857ed566171", size = 806996, upload-time = "2026-07-16T13:41:58.947Z" },
 ]
 
 [[package]]
@@ -436,7 +436,7 @@ dev = [
 requires-dist = [
     { name = "boto3", specifier = ">=1.40.55,<2.0.0" },
     { name = "botocore", specifier = ">=1.40.55,<2.0.0" },
-    { name = "braintrust", specifier = ">=0.17.0,<0.18.0" },
+    { name = "braintrust", specifier = ">=0.17.0,<0.29.0" },
     { name = "databricks-sdk", specifier = ">=0.133.0,<1.0.0" },
     { name = "databricks-sql-connector", specifier = ">=4.4.0,<5.0.0" },
     { name = "google-genai", specifier = ">=1.56.0,<1.57.0" },
