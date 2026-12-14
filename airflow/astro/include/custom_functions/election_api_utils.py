@@ -233,8 +233,14 @@ def run_quality_checks(
     spec: TableSyncSpec,
     gate: QualityGate,
     loaded_count: int,
+    skip_id_overlap: bool = False,
 ) -> None:
-    """Gather gate inputs from Postgres and apply the pure checks."""
+    """Gather gate inputs from Postgres and apply the pure checks.
+
+    `skip_id_overlap` drops only the id-overlap gate, for one named run that
+    has to catch a stale live table up across a known re-key (see
+    `election_api_steps`); the count and null gates still run.
+    """
     cur = conn.cursor()
     try:
         # prior_count is 0 when the live table is absent, which check_counts
@@ -244,7 +250,9 @@ def run_quality_checks(
 
         # Guard the query, not just the check: the join is expensive on the
         # large tables and pointless without a declared floor.
-        if gate.min_id_overlap is not None and prior_count > 0:
+        if skip_id_overlap and gate.min_id_overlap is not None:
+            logger.warning("Skipping the id-overlap gate for %s on this run, by override", spec.target_table)
+        elif gate.min_id_overlap is not None and prior_count > 0:
             join_predicate = " AND ".join(f'live."{c}" = stg."{c}"' for c in spec.pk_columns)
             cur.execute(
                 "SELECT count(*) "

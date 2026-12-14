@@ -156,6 +156,9 @@ RUN_ENV = {
     "AIRFLOW_VAR_DATABRICKS_CATALOG": "{{ var.value.databricks_catalog }}",
     "AIRFLOW_VAR_ELECTION_API_SOURCE_SCHEMA": "{{ var.value.get('election_api_source_schema', 'dbt') }}",
     "AIRFLOW_VAR_DATABRICKS_SCOPES": "{{ var.value.get('databricks_scopes', '') }}",
+    # A one-time id-overlap pass for the run it names; see election_api_steps.
+    "AIRFLOW_VAR_ELECTION_API_SKIP_ID_OVERLAP": "{{ var.value.get('election_api_skip_id_overlap', '') }}",
+    "ELECTION_API_RUN_ID": "{{ run_id }}",
 }
 
 

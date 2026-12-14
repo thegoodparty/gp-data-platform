@@ -133,3 +133,12 @@ def test_each_load_waits_only_for_its_own_build():
     for table in TABLES:
         load = _task(f"{table.group_id}.load_staging")
         assert load.upstream_task_ids == {f"{table.group_id}.build_staging"}
+
+
+def test_every_step_knows_its_run_and_the_override():
+    """The one-time id-overlap override is matched against the run id, so every
+    step must receive both."""
+    for t in _DAG.tasks:
+        if isinstance(t, VpcEcsTaskOperator):
+            assert t.environment["ELECTION_API_RUN_ID"] == "{{ run_id }}", t.task_id
+            assert "election_api_skip_id_overlap" in t.environment["AIRFLOW_VAR_ELECTION_API_SKIP_ID_OVERLAP"]
