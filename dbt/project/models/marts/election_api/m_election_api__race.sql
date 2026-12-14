@@ -156,6 +156,9 @@ select
     tbl_race.filing_requirements,
     tbl_race.is_runoff,
     tbl_race.is_primary,
+    -- Kept, not dropped: a campaign can hold this race's hash as its raceId, and
+    -- the candidacy mart joins to it. The app filters on it where it lists offices.
+    tbl_race.is_missing_upstream,
     tbl_race.partisan_type,
     coalesce(
         filing_date_overrides.filing_date_start, tbl_race.filing_date_start

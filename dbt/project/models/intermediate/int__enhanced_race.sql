@@ -53,6 +53,7 @@ with
             tbl_race.database_id as br_database_id,
             tbl_race.is_primary,
             tbl_race.is_runoff,
+            tbl_race.is_missing_upstream,
             tbl_race.created_at,
             tbl_race.updated_at,
             to_timestamp(
@@ -166,6 +167,7 @@ with
             tbl_race.br_database_id,
             tbl_race.is_primary,
             tbl_race.is_runoff,
+            tbl_race.is_missing_upstream,
             tbl_race.created_at,
             tbl_race.updated_at,
             tbl_race.election_date,
@@ -207,6 +209,7 @@ select
     br_database_id,
     is_primary,
     is_runoff,
+    is_missing_upstream,
     created_at,
     updated_at,
     election_date,

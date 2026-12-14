@@ -1035,6 +1035,25 @@ RACE_SELECTION = """
 """
 
 
+# Ids only, plus the election day: the weekly future-race sweep exists to learn which races
+# BallotReady still has, and the daily race task already lands the full payload of everything
+# that changed. The election day lets the shrink guard drop races whose election has passed
+# from the previous listing before comparing (see RACE_FUTURE_STILL_FUTURE).
+RACE_FUTURE_SELECTION = """
+... on Race {
+    databaseId
+    election { electionDay }
+    id
+    updatedAt
+}
+"""
+
+# The previous listing's rows whose election is still on or after this run's date. A listing of
+# future races shrinks on its own every time an election day passes, and a November general alone
+# is over 10% of them, so a raw count against the last listing would trip the guard after one.
+RACE_FUTURE_STILL_FUTURE = "get_json_object(raw.payload, '$.election.electionDay') >= '{run_day}'"
+
+
 @dataclass(frozen=True)
 class EntitySpec:
     """Everything that differs between the entity tasks.
@@ -1074,6 +1093,10 @@ class EntitySpec:
     fetch_by_id: bool = False
     # Task execution_timeout; None leaves the DAG default (no limit).
     execution_timeout: timedelta | None = None
+    # With replaces_on_complete: a SQL predicate on the previous listing's rows (alias `raw`, with
+    # `{run_day}` for this run's UTC date) limiting the shrink guard's baseline to rows this run
+    # should list again. None counts the whole previous listing.
+    shrink_baseline_filter: str | None = None
 
 
 def landing_table(catalog: str, schema: str, entity: str) -> str:
@@ -1730,6 +1753,18 @@ def race_list_filters(
     return (changed, roster)
 
 
+def race_future_list_filters(
+    config: "ExtractConfig", _last_completed: datetime | None
+) -> tuple[dict[str, Any]]:
+    """Every race whose election is on or after the run date (UTC), whatever its updatedAt.
+
+    The race task lists what changed, and the roster window ends 240 days out, so a race
+    BallotReady deletes or moves to a new election is never listed again and lingers in staging.
+    A complete weekly listing of all future races is what proves one is gone.
+    """
+    return ({"electionDay": {"gte": config.extracted_at[:10]}},)
+
+
 # Four entities share candidacy_worklist_sql: their selections are all inline
 # fragments on Candidacy, keyed off the same candidacy id set from the same feed.
 _SPECS: tuple[EntitySpec, ...] = (
@@ -1827,6 +1862,22 @@ _SPECS: tuple[EntitySpec, ...] = (
         list_filters=updated_since_list_filters,
     ),
     EntitySpec("race", "Race", RACE_SELECTION, 100, None, list_root="races", list_filters=race_list_filters),
+    # Weekly sweep of every future race's id, so staging can flag a future race BallotReady no
+    # longer returns (deleted, or re-created under another election). The shrink guard keeps a
+    # truncated listing from reading as a mass deletion.
+    EntitySpec(
+        "race_future",
+        "Race",
+        RACE_FUTURE_SELECTION,
+        100,
+        None,
+        list_root="races",
+        list_filters=race_future_list_filters,
+        refresh_every=timedelta(days=7),
+        replaces_on_complete=True,
+        shrink_baseline_filter=RACE_FUTURE_STILL_FUTURE,
+        execution_timeout=timedelta(hours=3),
+    ),
     # Replaces the S3 file's geofence ids. No frozen table carries position geofences, so a first run
     # lists every position (about 290k, roughly 40 minutes), then follows updatedAt like position.
     EntitySpec(
@@ -2109,8 +2160,14 @@ PASS_COMPLETE_ID = 0
 LISTING_SHRINK_FLOOR = 0.9
 
 
-def read_last_complete_size(connection, catalog: str, schema: str, entity: str) -> int | None:
-    """Rows in the latest complete listing, which shares its marker's extracted_at."""
+def read_last_complete_size(
+    connection, catalog: str, schema: str, entity: str, baseline_filter: str | None = None
+) -> int | None:
+    """Rows in the latest complete listing, which shares its marker's extracted_at.
+
+    `baseline_filter` is an extra predicate on those rows (alias `raw`), already formatted, so an
+    entity whose listing shrinks by design compares only rows it should list again.
+    """
     table = landing_table(
         validate_identifier("catalog", catalog), validate_identifier("schema", schema), entity
     )
@@ -2120,7 +2177,7 @@ def read_last_complete_size(connection, catalog: str, schema: str, entity: str) 
             f"WITH last AS (SELECT max(extracted_at) AS at FROM {table} "
             f"WHERE requested_id = {PASS_COMPLETE_ID} AND payload IS NULL) "
             f"SELECT count(raw.requested_id) FROM {table} raw JOIN last ON raw.extracted_at = last.at "
-            "WHERE raw.payload IS NOT NULL",
+            "WHERE raw.payload IS NOT NULL" + (f" AND {baseline_filter}" if baseline_filter else ""),
         )
         row = cursor.fetchone()
         return int(row[0]) if row and row[0] else None
@@ -2260,7 +2317,14 @@ def extract_list(spec: EntitySpec, connection, config: ExtractConfig) -> dict:
     if buffer:
         flush()
     if spec.replaces_on_complete:
-        previous = read_last_complete_size(connection, config.catalog, config.source_schema, spec.name)
+        baseline_filter = (
+            spec.shrink_baseline_filter.format(run_day=config.extracted_at[:10])
+            if spec.shrink_baseline_filter
+            else None
+        )
+        previous = read_last_complete_size(
+            connection, config.catalog, config.source_schema, spec.name, baseline_filter
+        )
         if previous and rows_written < previous * LISTING_SHRINK_FLOOR:
             # No marker, so staging keeps the last complete listing and the next run tries again.
             raise RuntimeError(
