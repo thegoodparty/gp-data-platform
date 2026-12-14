@@ -197,6 +197,15 @@ models:
           any has them, then the newest. A race with candidacies is never flagged.
         data_tests:
           - not_null
+      - name: is_missing_upstream
+        description: >
+          True for a future race the latest complete weekly race_future listing did not
+          return, so BallotReady deleted it or moved it to another election.
+          Only set for races landed before that listing and whose election is on or after
+          its run date, never for a race with candidacies, and never before a first
+          listing completes.
+        data_tests:
+          - not_null
       - name: superseded_by_database_id
         description: >
           For a superseded race, the race kept in its place. Null otherwise.
@@ -208,7 +217,8 @@ models:
   - name: stg_airbyte_source__ballotready_api_race
     description: >
       Race data scan from [`races` query](https://developers.civicengine.com/docs/api/graphql/reference/queries/races),
-      one race per stage: copies BallotReady deleted and re-created are excluded
+      one race per stage: copies BallotReady deleted and re-created are excluded, and so
+      are future races the weekly listing no longer returns
       (see `stg_airbyte_source__ballotready_api_race_with_superseded`).
     columns:
       - name: database_id

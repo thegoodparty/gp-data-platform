@@ -61,13 +61,45 @@ with
                     is_unexpired
                 order by has_candidacies desc, created_at desc, database_id desc
             )
+    ),
+
+    -- The latest complete weekly listing of every future race. The race
+    -- stream only lists what changed plus a 240-day roster window, so a future race
+    -- BallotReady deletes or re-creates under another election is never listed again.
+    future_listing as (
+        select database_id, listed_at
+        from {{ ref("stg_airflow_source__ballotready_race_future_raw") }}
+    ),
+
+    listing_run as (select max(listed_at) as listed_at from future_listing),
+
+    election_day as (
+        select database_id, election_day
+        from {{ ref("stg_airbyte_source__ballotready_api_election") }}
     )
 
 select
-    * except (has_candidacies, stage_rank, kept_database_id),
-    stage_rank > 1 and not has_candidacies as is_superseded,
+    ranked.* except (has_candidacies, stage_rank, kept_database_id),
+    ranked.stage_rank > 1 and not ranked.has_candidacies as is_superseded,
     -- The race kept in its place, for remapping a reference to a superseded race.
     case
-        when stage_rank > 1 and not has_candidacies then kept_database_id
-    end as superseded_by_database_id
+        when ranked.stage_rank > 1 and not ranked.has_candidacies
+        then ranked.kept_database_id
+    end as superseded_by_database_id,
+    -- A future race the latest complete weekly listing did not return: BallotReady
+    -- deleted it or moved it to another election. Only judged when a listing exists,
+    -- for races landed before that listing ran (a newer race may postdate it) and whose
+    -- election is on or after its run date (the listing covers no earlier ones). Never
+    -- set on a race with candidacies, as for is_superseded.
+    coalesce(
+        listing_run.listed_at is not null
+        and future_listing.database_id is null
+        and not ranked.has_candidacies
+        and ranked._airbyte_extracted_at < listing_run.listed_at
+        and election_day.election_day >= cast(listing_run.listed_at as date),
+        false
+    ) as is_missing_upstream
 from ranked
+cross join listing_run
+left join future_listing on future_listing.database_id = ranked.database_id
+left join election_day on election_day.database_id = ranked.election.databaseid

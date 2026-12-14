@@ -66,6 +66,7 @@ from include.custom_functions.ballotready_graphql import (
     normalized_position_worklist_sql,
     person_worklist_sql,
     position_election_frequency_worklist_sql,
+    race_future_list_filters,
     race_list_filters,
     read_cursor,
     read_last_complete_size,
@@ -1284,6 +1285,7 @@ EXPECTED_ENTITIES = {
     "position_geofence",
     "position_to_place",
     "race",
+    "race_future",
     "stance",
 }
 
@@ -1315,6 +1317,7 @@ EXPECTED_READS_TABLES: dict[str, tuple[str, ...]] = {
     "position": (),
     "position_to_place": (),
     "race": (),
+    "race_future": (),
     "position_geofence": (),
     "office_holder": (),
 }
@@ -1347,6 +1350,7 @@ LIST_ENTITIES = {
     "position_geofence",
     "position_to_place",
     "race",
+    "race_future",
 }
 WORKLIST_ENTITIES = EXPECTED_ENTITIES - LIST_ENTITIES
 
@@ -2611,10 +2615,10 @@ def test_the_shrink_guard_covers_exactly_the_entities_staging_replaces_on_comple
     listed = re.search(r"whole_listed = stream in \[([^\]]*)\]", macro.read_text()).group(1)
     in_macro = {name.strip().strip('"') for name in listed.split(",")}
     guarded = {name for name, spec in ENTITY_SPECS.items() if spec.replaces_on_complete}
-    assert guarded == {"place", "mtfcc", "office_holder"}
-    # office_holder has no staging model on the union macro yet; its model reads the latest
-    # complete listing directly.
-    assert in_macro == guarded - {"office_holder"}
+    assert guarded == {"place", "mtfcc", "office_holder", "race_future"}
+    # office_holder and race_future are not unioned with a frozen Airbyte table; their models
+    # read the latest complete listing directly.
+    assert in_macro == guarded - {"office_holder", "race_future"}
     assert LISTING_SHRINK_FLOOR == 0.9
 
 
@@ -2767,7 +2771,7 @@ def test_only_office_holder_fetches_by_id():
 def test_only_office_holder_sets_an_execution_timeout():
     assert {
         name: spec.execution_timeout for name, spec in ENTITY_SPECS.items() if spec.execution_timeout
-    } == {"office_holder": timedelta(hours=4)}
+    } == {"office_holder": timedelta(hours=4), "race_future": timedelta(hours=3)}
 
 
 def test_fetch_nodes_tolerates_null_propagation_only_when_asked():
@@ -2858,3 +2862,22 @@ def test_office_holder_carries_its_position_inline():
     # candidate_office derives from the normalized position, so it comes inline too.
     assert "normalizedPosition { databaseId name }" in position
     assert "subAreaName" in position and "subAreaValue" in position
+
+
+def test_race_future_is_a_weekly_whole_listing_of_future_races_with_the_shrink_guard():
+    """the race task never re-lists a race it is not told changed, so a future race
+    BallotReady deletes or re-creates under another election lingers. A complete weekly listing
+    of every future race is what lets staging drop it."""
+    spec = ENTITY_SPECS["race_future"]
+    assert (spec.list_root, spec.node_type) == ("races", "Race")
+    assert spec.refresh_every == timedelta(days=7)
+    assert spec.replaces_on_complete
+    assert not spec.fetch_by_id
+    assert "candidacies" not in spec.selection
+    assert race_future_list_filters(_config(extracted_at="2026-12-14T23:00:00+00:00"), None) == (
+        {"electionDay": {"gte": "2026-12-14"}},
+    )
+    # full_reload changes nothing: the sweep is always every future race.
+    assert race_future_list_filters(
+        _config(full_reload=True, extracted_at="2026-12-14T00:00:00+00:00"), None
+    ) == ({"electionDay": {"gte": "2026-12-14"}},)

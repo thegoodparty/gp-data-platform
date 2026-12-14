@@ -1560,6 +1560,10 @@ sources:
         description: Raw CivicEngine GraphQL Race nodes landed by the extract_ballotready DAG, listed by updatedAt plus every race with an election in the roster window
         config: *ballotready_listed_freshness
         columns: *ballotready_raw_columns
+      - name: ballotready_race_future_raw
+        description: Ids of every CivicEngine GraphQL Race with an election on or after the run date, re-listed whole weekly by the extract_ballotready DAG. The latest complete listing is what staging uses to drop a future race BallotReady no longer returns.
+        config: *ballotready_weekly_freshness
+        columns: *ballotready_raw_columns
       - name: ballotready_position_geofence_raw
         description: Raw CivicEngine GraphQL Position nodes landed by the extract_ballotready DAG, selected for the nested `geofences` connection, listed by updatedAt. Replaces the S3 file's geofence ids.
         config: *ballotready_listed_freshness

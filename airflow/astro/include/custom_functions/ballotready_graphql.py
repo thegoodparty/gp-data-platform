@@ -1035,6 +1035,17 @@ RACE_SELECTION = """
 """
 
 
+# Ids only: the weekly future-race sweep exists to learn which races BallotReady still has, and
+# the daily race task already lands the full payload of everything that changed.
+RACE_FUTURE_SELECTION = """
+... on Race {
+    databaseId
+    id
+    updatedAt
+}
+"""
+
+
 @dataclass(frozen=True)
 class EntitySpec:
     """Everything that differs between the entity tasks.
@@ -1730,6 +1741,18 @@ def race_list_filters(
     return (changed, roster)
 
 
+def race_future_list_filters(
+    config: "ExtractConfig", _last_completed: datetime | None
+) -> tuple[dict[str, Any]]:
+    """Every race whose election is on or after the run date (UTC), whatever its updatedAt.
+
+    The race task lists what changed, and the roster window ends 240 days out, so a race
+    BallotReady deletes or moves to a new election is never listed again and lingers in staging.
+    A complete weekly listing of all future races is what proves one is gone.
+    """
+    return ({"electionDay": {"gte": config.extracted_at[:10]}},)
+
+
 # Four entities share candidacy_worklist_sql: their selections are all inline
 # fragments on Candidacy, keyed off the same candidacy id set from the same feed.
 _SPECS: tuple[EntitySpec, ...] = (
@@ -1827,6 +1850,21 @@ _SPECS: tuple[EntitySpec, ...] = (
         list_filters=updated_since_list_filters,
     ),
     EntitySpec("race", "Race", RACE_SELECTION, 100, None, list_root="races", list_filters=race_list_filters),
+    # Weekly sweep of every future race's id, so staging can drop a future race BallotReady no
+    # longer returns (deleted, or re-created under another election). The shrink guard keeps a
+    # truncated listing from reading as a mass deletion.
+    EntitySpec(
+        "race_future",
+        "Race",
+        RACE_FUTURE_SELECTION,
+        100,
+        None,
+        list_root="races",
+        list_filters=race_future_list_filters,
+        refresh_every=timedelta(days=7),
+        replaces_on_complete=True,
+        execution_timeout=timedelta(hours=3),
+    ),
     # Replaces the S3 file's geofence ids. No frozen table carries position geofences, so a first run
     # lists every position (about 290k, roughly 40 minutes), then follows updatedAt like position.
     EntitySpec(

@@ -291,3 +291,18 @@ models:
         data_tests: [not_null]
       - name: updated_at
         data_tests: [not_null]
+  - name: stg_airflow_source__ballotready_race_future_raw
+    description: >
+      One row per race in the latest complete weekly listing of every BallotReady race
+      with an election on or after the listing's run date. Empty until a first listing
+      completes. Read by stg_airbyte_source__ballotready_api_race_with_superseded to flag
+      future races BallotReady no longer returns.
+    columns:
+      - name: database_id
+        description: BallotReady race database id.
+        data_tests: [not_null, unique]
+      - name: listed_at
+        description: Run start (extracted_at) of the listing; the same for every row.
+        data_tests: [not_null]
+      - name: loaded_at
+        description: When the row was inserted into the landing table.

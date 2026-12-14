@@ -1,7 +1,7 @@
 """
 ## Extract BallotReady (CivicEngine)
 
-Pulls nineteen BallotReady GraphQL entities and lands their raw node payloads in
+Pulls twenty BallotReady GraphQL entities and lands their raw node payloads in
 Databricks. Ten are fetched by id:
 
     extract_candidacy       extract_endorsement   extract_filing_period
@@ -9,7 +9,7 @@ Databricks. Ten are fetched by id:
     extract_party             extract_person        extract_position_election_frequency
     extract_stance
 
-The other nine page a root query rather than fetching by id. `extract_measure` lists upcoming
+The other ten page a root query rather than fetching by id. `extract_measure` lists upcoming
 measures every run. Six replace the paused Airbyte BallotReady GraphQL connection, whose tables
 the `stg_airbyte_source__ballotready_api_*` models union with these:
 
@@ -23,6 +23,8 @@ position, position_to_place and position_geofence list what changed since the la
 (from the Airbyte freeze on a first run). race does that and also re-lists every race with an
 election in a window around the run date, because a candidacy added to a race does not move the
 race's updatedAt. election is re-listed whole daily, since raceCount moves without its updatedAt.
+race_future lists only the ids of every race with an election on or after the run date, weekly, so
+staging can drop a future race BallotReady deleted or moved (the race task never re-lists one).
 place, mtfcc and office_holder have no change filter and are re-listed whole once a week.
 office_holder lists ids only, then fetches each term by id in parallel, because the list page is
 about a second (parties and urls); a full refresh is about 2 hours and holds one task slot.
@@ -60,7 +62,7 @@ Variables:
 
 ### Params
 
-`entities` narrows a manual run to a subset of the nineteen (empty runs all). An entity not in the
+`entities` narrows a manual run to a subset of the twenty (empty runs all). An entity not in the
 list still runs its task, but as a cheap no-op rather than being removed from the graph — the
 task graph is fixed at parse time, and both `extract_stance -> extract_issue` and
 `extract_candidacy -> extract_person` must keep working when only one side is requested (e.g.
@@ -116,7 +118,7 @@ t_log = logging.getLogger("airflow.task")
                 "cursor and always fetches only what is not yet landed. For `measure`: drop "
                 "the election-day floor and list all history. For position, position_to_place "
                 "and race: list everything, not just what changed. For "
-                "place and mtfcc: list now even if the weekly refresh is not yet due."
+                "place, mtfcc and race_future: list now even if the weekly refresh is not yet due."
             ),
         ),
         "entities": Param([], type="array", description="Run only these entities; empty runs all."),
