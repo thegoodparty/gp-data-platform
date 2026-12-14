@@ -221,6 +221,14 @@ models:
       are future races the weekly listing no longer returns
       (see `stg_airbyte_source__ballotready_api_race_with_superseded`).
     columns:
+      - name: is_missing_upstream
+        description: >
+          True for a future race the latest complete weekly BallotReady listing did
+          not return, so BallotReady deleted it or moved it to another election.
+          The race is kept so references to it still resolve; consumers that list
+          offices to choose from should exclude it.
+        data_tests:
+          - not_null
       - name: database_id
         description: Identifies the primary key from the database.
         data_tests:
