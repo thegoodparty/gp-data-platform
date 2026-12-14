@@ -128,5 +128,8 @@ select
     date_verified,
     vendor_ts_data,
     completed_task_ids,
-    organization_slug
+    organization_slug,
+    -- The version that matches the live table. Its updated_at can tie with or
+    -- fall behind an archived version's, so readers rank on this first.
+    _source_rank = 0 as is_live_version
 from deduplicated

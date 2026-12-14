@@ -58,7 +58,10 @@ with
             ) as ballotready_race_id,
             row_number() over (
                 partition by c.id
-                order by c.updated_at desc nulls last, c._airbyte_extracted_at desc
+                order by
+                    c.is_live_version desc,
+                    c.updated_at desc nulls last,
+                    c._airbyte_extracted_at desc
             )
             = 1 as is_latest_version
         from campaigns c

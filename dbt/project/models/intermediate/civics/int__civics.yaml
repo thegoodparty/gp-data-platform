@@ -4913,9 +4913,9 @@ models:
 
       History is the frozen Airbyte raw stream, which recorded every overwrite
       until the Databricks destination's Direct-Load upgrade stopped writing raw
-      tables. Current state comes from the live campaign table, so the latest
-      version is always fresh. Versions overwritten after the upgrade are not
-      recorded; recording them is a known follow-up.
+      tables. Current state comes from the live campaign table (the gp-api CDC
+      mirror, which keeps only current state), so the latest version is always
+      fresh. Versions overwritten after the upgrade are not recorded.
     columns:
       - name: campaign_version_id
         description: >
@@ -4927,6 +4927,13 @@ models:
           - not_null
       - name: id
         description: Campaign id from the product database. Repeats across versions.
+        data_tests:
+          - not_null
+      - name: is_live_version
+        description: >
+          True for the one version per campaign that matches the live gp-api
+          table. The latest version by updated_at alone can be an archived one,
+          because an archived copy can share or exceed the live updated_at.
         data_tests:
           - not_null
 
