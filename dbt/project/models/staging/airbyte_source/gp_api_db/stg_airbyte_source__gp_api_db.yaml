@@ -1031,6 +1031,17 @@ models:
           back to its campaign.
       - name: stripe_checkout_session_id
         description: "Stripe checkout session backing a paid outreach"
+      - name: report_back_for_outreach_id
+        description: >
+          The earlier outreach this one reports back on, telling the same
+          people what came of their answers. Null for an ordinary send.
+      - name: managed_panel_wave_id
+        description: >
+          Set on GoodParty's invite texts that build a managed civic panel,
+          not on the official's own sends.
+      - name: managed_panel_confirmation_for_id
+        description: >
+          Set on the thank-you text a new panel member gets after joining.
     data_tests:
       # The product scopes an outreach by campaign (Win) or by organization alone
       # (Serve). A row with neither has no owner and should still fail loudly.
@@ -2306,6 +2317,10 @@ models:
         data_tests:
           - not_null
           - unique
+      - name: is_civic_panel_member
+        description: >
+          The audience is the office's civic panel members only, so a send to
+          it reaches the panel and nobody else.
       - name: is_recommended_modified
         description: The candidate changed a recommended list.
       - name: demographic_dimension_count
