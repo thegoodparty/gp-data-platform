@@ -53,6 +53,9 @@ vars:
   # Each added resolution costs another fan-out pass over the district-voter
   # bridge in int__people_api__district_h3_cell_counts.
   voter_density_h3_resolutions: [6, 7, 8, 9]
+  # How many quotes the Serve welcome map shows. Mirrors RESIDENT_VOICES_MAX in
+  # omni's contracts; synthetic quotes fill each district up to it.
+  resident_quotes_map_size: 6
   # Cuts on the two Haystaq percentile scores that feed
   # Voter_Independent_Affinity. Both are experiment tuneables and are mirrored
   # in omni as DISLIKE_CUT and THIRD_CUT in recommendedListsRules.util.ts, which
@@ -107,6 +110,10 @@ models:
       # Wide feature tables read by a mart and by several tests each; as views
       # every reader re-executes the full join.
       win:
+        +materialized: table
+      # Each is read by the marts and by several tests; the real links model
+      # scans the voter file.
+      resident_quotes:
         +materialized: table
     # Applies to all files under models/governance/
     governance:
@@ -171,6 +178,10 @@ models:
         +tags: ["segment", "monthly"]
       l2_commercial:
         +materialized: table
+      resident_quotes:
+        # Ephemeral for the same reason as airbyte_source_finance: the verbatim
+        # comments stay in the restricted landing schema.
+        +materialized: ephemeral
 
 # Seed tables are read by analyst, and a table the row filter does not see as
 # classified reads as empty to it. dbt writes no databricks_tags for seeds (the

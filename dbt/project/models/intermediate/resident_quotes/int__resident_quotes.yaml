@@ -1,0 +1,64 @@
+version: 2
+
+models:
+  - name: int__resident_quotes_districts
+    description: >
+      Every district the Serve welcome map can ask quotes for: the district of
+      any known position, plus any district a Win organization points at.
+    columns:
+      - name: district_id
+        description: Election database district id (m_people_api__district.id).
+        data_tests:
+          - not_null
+          - unique
+
+  - name: int__resident_quotes_real_links
+    description: >
+      One row per real resident quote and in-scope district it falls in,
+      deduplicated on the quote's words within a district. Holds no quote text.
+      location_status says whether the quote's single fuzzed point is inside
+      this district, checked by the district of the nearest voter home.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["quote_id", "district_id"]
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["district_id", "text_key"]
+    columns:
+      - name: quote_id
+        data_tests:
+          - not_null
+      - name: district_id
+        data_tests:
+          - not_null
+      - name: text_key
+        description: Hash of the quote's normalized words, for duplicate checks.
+        data_tests:
+          - not_null
+      - name: location_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["verified_in_district", "outside_district", "no_location"]
+      - name: is_map_eligible
+        description: >
+          The quote can be shown on the map in this district: not a 311
+          category, not tier 4 (someone asking for their own project) and its
+          point verified in the district.
+
+  - name: int__resident_quotes_synthetic
+    description: >
+      Place-neutral synthetic quotes that fill each in-scope district up to
+      the map size after its real quotes, each with a seeded random point
+      inside an H3 cell holding the district's voters. Not real residents.
+    columns:
+      - name: quote_id
+        data_tests:
+          - not_null
+          - unique
+      - name: location_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["in_district_cell", "no_location"]
