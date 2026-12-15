@@ -1,5 +1,6 @@
--- A table, not a view: the panel and outreach legs read gp-api Postgres live
--- through federation, so a view would query production on every dashboard load.
+-- A table, not a view: the panel leg reads gp-api Postgres live through
+-- federation (those tables are not in the Airbyte load yet), so a view would
+-- query production on every dashboard load.
 {{ config(materialized="table") }}
 
 -- Stages 1-3 come from HubSpot, which holds only each contact's current value, so
@@ -47,9 +48,9 @@ with
     ),
 
     panel_lists as (
-        select id as voter_file_filter_id
-        from {{ source("gp_api_pg", "voter_file_filter") }}
-        where civic_panel_member
+        select voter_file_filter_id
+        from {{ ref("stg_airbyte_source__gp_api_db_voter_file_filter") }}
+        where is_civic_panel_member
     ),
 
     -- An office's own sends. GoodParty's invite waves and thank-you text are
@@ -61,7 +62,7 @@ with
             voter_file_filter_id,
             report_back_for_outreach_id,
             coalesce(`date`, createdat) as sent_at
-        from {{ source("gp_api_pg", "outreach") }}
+        from {{ ref("stg_airbyte_source__gp_api_db_outreach") }}
         where
             organization_slug is not null
             and campaignid is null

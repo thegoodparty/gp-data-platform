@@ -48,7 +48,10 @@ with
             {{ adapter.quote("door_knocking_turf_id") }},
             {{ adapter.quote("campaign_plan_due_date") }},
             {{ adapter.quote("door_knocking_route_id") }},
-            {{ adapter.quote("stripe_checkout_session_id") }}
+            {{ adapter.quote("stripe_checkout_session_id") }},
+            {{ adapter.quote("report_back_for_outreach_id") }},
+            {{ adapter.quote("managed_panel_wave_id") }},
+            {{ adapter.quote("managed_panel_confirmation_for_id") }}
 
         from source
     )

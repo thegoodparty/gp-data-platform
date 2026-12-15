@@ -69,6 +69,7 @@ with
             first_used_for_outreach_at,
             recommended_intent,
             coalesce(recommended_modified, false) as is_recommended_modified,
+            coalesce(civic_panel_member, false) as is_civic_panel_member,
             {%- for family, cols in families.items() %}
                 {% for col in cols -%}
                     cast(coalesce({{ col }}, false) as int){{ " + " if not loop.last }}

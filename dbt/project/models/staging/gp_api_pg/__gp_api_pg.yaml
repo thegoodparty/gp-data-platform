@@ -50,12 +50,6 @@ sources:
         description: >
           One row per panel step (first_yes, can_compare, halfway, full) a
           managed panel reached, recorded the first time it got there.
-      - name: outreach
-        description: >
-          One row per Win or Serve outreach (texts, polls, calls, door
-          knocking). Serve rows carry organization_slug and no campaign.
-      - name: voter_file_filter
-        description: One row per saved audience (list) an office built.
 
   - name: gp_api_pg_dev
     database: gp_api_pg_dev
