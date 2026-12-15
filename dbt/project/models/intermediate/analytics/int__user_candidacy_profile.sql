@@ -242,6 +242,16 @@ with
         from {{ ref("stg_model_predictions__win_candidate_scores_latest") }}
     ),
 
+    ballot_party as (
+        select
+            gp_candidacy_id,
+            br_party_names,
+            ddhq_party_names,
+            ballot_party_source,
+            ran_as_major_party
+        from {{ ref("int__civics_candidacy_ballot_party") }}
+    ),
+
     -- Person grain on purpose: a win on another account or a civics-only
     -- candidacy is still this human having won.
     wins as (
@@ -268,6 +278,21 @@ select
     case
         when a.has_candidacy then {{ parse_party_affiliation("ac.campaign_party") }}
     end as candidacy_party_normalized,
+    -- The product party never reads D or R (onboarding blocks both), so whether
+    -- the run was on a major-party ballot line comes from the vendors. Never
+    -- null: no ballot party reads false, so a `where not` filter keeps them.
+    coalesce(bp.ran_as_major_party, false) as candidacy_ran_as_major_party,
+    bp.ballot_party_source as candidacy_ballot_party_source,
+    array_join(
+        case
+            bp.ballot_party_source
+            when 'ballotready'
+            then bp.br_party_names
+            when 'ddhq'
+            then bp.ddhq_party_names
+        end,
+        ', '
+    ) as candidacy_ballot_parties,
     case
         when a.has_candidacy then nullif(trim(ac.partisan_type), '')
     end as candidacy_partisan_type,
@@ -434,6 +459,7 @@ left join anchor_campaign as ac on ac.campaign_version_id = a.anchor_campaign_ve
 left join anchor_civics as civ on civ.campaign_version_id = a.anchor_campaign_version_id
 left join anchor_candidacy as cc on cc.user_id = a.user_id
 left join primary_results as pr on pr.gp_candidacy_id = cc.gp_candidacy_id
+left join ballot_party as bp on bp.gp_candidacy_id = cc.gp_candidacy_id
 left join anchor_election as ae on ae.gp_election_id = cc.gp_election_id
 left join
     stage_votes as sv

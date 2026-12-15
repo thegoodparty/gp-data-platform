@@ -3941,6 +3941,21 @@ models:
       - name: candidacy_partisan_type
         databricks_tags:
           open: "true"
+      - name: candidacy_ran_as_major_party
+        description: >
+          EXCLUDE WHERE TRUE from every Win count past signup (onboarding,
+          activation, Pro, revenue, results). Signup counts keep these users.
+          True when the user's anchor run was on the ballot as a Democrat or
+          Republican, per BallotReady, or DDHQ where BallotReady lists no
+          party. Never null.
+        databricks_tags:
+          open: "true"
+      - name: candidacy_ballot_party_source
+        databricks_tags:
+          open: "true"
+      - name: candidacy_ballot_parties
+        databricks_tags:
+          open: "true"
       - name: candidacy_election_date
         databricks_tags:
           open: "true"

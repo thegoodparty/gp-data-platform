@@ -37,6 +37,17 @@ Owns the detail for two canonical concepts defined in [canonical_metrics.md](can
 
 The `accepted_values` test on per-stage `election_result` excludes `Cannot Determine`. For binary outcomes, filter to `candidacy_result IN ('Won', 'Lost')`.
 
+## Who counts: drop Democratic and Republican ballot candidates
+
+Win is for independents. Every Win count past signup (onboarding, activation, Pro, revenue, confirmed generals, winners, ICP winners) leaves out a user whose anchor run was on the ballot as a Democrat or Republican. Third-party and nonpartisan candidates stay in. Staff are always out.
+
+- **Filter:** `not candidacy_ran_as_major_party` on `mart_analytics.user_journey` (never null). The row stays in the table so the exclusion is visible; filter it, never delete it.
+- **Signup counts keep them.** Running as a D or R is a real reason someone drops off after signing up, so signup volume and signup rates include them.
+- **Don't use the product's party for this.** `candidacy_party` / `campaign_party` take the sign-up answer first, and sign-up offers neither party, so a D/R candidate reads independent or other there.
+- **The rule** (`int__civics_candidacy_ballot_party`, candidacy grain): BallotReady decides wherever it lists a party, across every party line on the ticket; DDHQ decides only where BallotReady lists none; no party from either reads not D/R. Any party name containing democrat or republican counts (Democratic-Farmer-Labor, "Moderate Democrat"), on any stage, including a primary.
+- **Grain is the candidacy, not the person:** someone who ran as a D/R in another cycle still counts for a cycle where they ran clean.
+- **Check value (Nov 3 2026, prod, 2026-12-16):** 1,132 of 10,238 Nov 3 Win users excluded; winners 787 to 539; ICP winners 605 to 454; confirmed generals 2,240 to 1,685.
+
 ## Amplitude self-reported outcome supplement
 
 `Candidacy - Did You Win Modal Completed` carries a self-reported outcome in `event_properties`:
