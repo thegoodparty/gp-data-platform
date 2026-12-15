@@ -61,7 +61,6 @@ OUTPUT_FIELDS = ("l2_state", "l2_district_type", "l2_district_name", "confidence
 DBT_CLOUD_REBUILD_JOB_ID = 70471823431462  # the scheduled build: universe + every consumer
 ELECTION_API_SYNC_DAG_ID = "sync_election_api"  # swaps the reviewed Databricks tables into PostgreSQL
 ELECTION_API_SWAP_TASK_ID = "swap"  # airflow/astro/dags/sync_election_api.py's own @task function name
-ELECTION_API_SWAP_VARIABLE = "election_api_swap_enabled"  # same DAG's SWAP_GATE_VARIABLE
 _DBT_CLOUD_ENV_VARS = ("DBT_CLOUD_BASE_URL", "DBT_CLOUD_ACCOUNT_ID", "DBT_CLOUD_API_TOKEN")
 _AIRFLOW_ENV_VARS = ("AIRFLOW_API_BASE_URL", "AIRFLOW_API_TOKEN")
 _RUN_ARTIFACT_FILENAMES = ("manifest.json", "answers.json", "run-record.json")
@@ -559,16 +558,15 @@ def _trigger_dbt_rebuild_and_wait(poll_seconds: float = 30, timeout_seconds: flo
 
 
 def _assert_swap_succeeded(task_state: str) -> None:
-    """A DAG run can succeed while the swap itself was silently skipped:
-    `cutover_enabled` short-circuits every downstream task (including
-    `swap`) whenever the gate variable isn't exactly "true", and Airflow
-    counts a skipped task as a normal outcome, not a DAG failure -- so the
-    DAG-level state alone cannot catch this.
+    """A DAG run can succeed while the swap itself did not run: Airflow
+    counts a skipped task as a normal outcome, not a DAG failure -- for
+    example a swap cleared or skipped by hand -- so the DAG-level state
+    alone cannot catch this.
     """
     if task_state != "success":
         raise RuntimeError(
             f"election-api sync DAG succeeded but its swap task state is {task_state!r}, not 'success' -- "
-            f"the {ELECTION_API_SWAP_VARIABLE!r} Airflow variable is likely not exactly 'true'"
+            "the live election tables were not replaced by this run"
         )
 
 

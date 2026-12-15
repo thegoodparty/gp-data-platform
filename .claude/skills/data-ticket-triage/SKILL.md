@@ -48,7 +48,7 @@ group by <suspect_dimension>
 
 One row nationwide is a data-entry gap and takes a seeded override. Thousands clustered on one dimension is a modeling bug and takes a code change. Do not guess which you have.
 
-**The mart is not the last hop.** The product reads election-api Postgres, not Databricks, and `sync_election_api` only swaps the live tables when the `election_api_swap_enabled` Airflow Variable is exactly `"true"` — otherwise every run is a rehearsal that freezes all of them. A failing sync freezes them too; that has happened for four days running. So before you clear the platform, confirm the flag is on and that a scheduled run succeeded *after* the change you are relying on. A mart that has the row proves only what dbt would publish.
+**The mart is not the last hop.** The product reads election-api Postgres, not Databricks, and `sync_election_api` swaps the live tables only when every table's quality gate passes; a failing or paused sync freezes all of them, and that has happened for days at a time. So before you clear the platform, confirm a scheduled run's `swap` task succeeded *after* the change you are relying on. A mart that has the row proves only what dbt would publish.
 
 ## 3. Read the consuming application when the mart looks fine
 

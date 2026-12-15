@@ -28,6 +28,7 @@ from airflow.sdk import Variable
 from include.custom_functions.election_api_tables import TABLES, TABLES_BY_GROUP, MartSync
 from include.custom_functions.election_api_utils import (
     apply_constraints,
+    assert_staging_ready_for_swap,
     bulk_insert_from_databricks,
     create_staging_table,
     drop_old_tables,
@@ -143,6 +144,7 @@ def _quality_checks(table: MartSync, count: int | None) -> str:
 
 def _swap() -> str:
     with open_pg() as conn:
+        assert_staging_ready_for_swap(conn, [t.spec for t in TABLES])
         swap_staging_into_target(conn, [t.spec for t in TABLES])
     return "ok"
 

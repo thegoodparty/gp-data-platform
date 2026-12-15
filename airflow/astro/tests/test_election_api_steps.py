@@ -10,6 +10,12 @@ from include.custom_functions.election_api_tables import TABLES, TABLES_BY_GROUP
 
 
 @pytest.fixture(autouse=True)
+def staging_ready(monkeypatch):
+    """Every staging table has its PK unless a test says otherwise."""
+    monkeypatch.setattr(steps, "assert_staging_ready_for_swap", lambda conn, specs: None)
+
+
+@pytest.fixture(autouse=True)
 def matching_fingerprint(monkeypatch):
     """As the DAG sets it: the same code on both sides."""
     monkeypatch.setenv(steps.FINGERPRINT_ENV, steps.code_fingerprint())
@@ -283,3 +289,23 @@ def test_an_override_naming_an_unknown_table_fails_the_step(gate_calls, variable
     monkeypatch.setenv(steps.RUN_ID_ENV, "manual__x")
     with pytest.raises(SystemExit):
         _quality("person")
+
+
+def test_swap_checks_every_staging_table_is_ready_first(pg, monkeypatch, capsys):
+    order = []
+    monkeypatch.setattr(steps, "assert_staging_ready_for_swap", lambda conn, specs: order.append("ready"))
+    monkeypatch.setattr(steps, "swap_staging_into_target", lambda conn, specs: order.append("swap"))
+    assert steps.main(["swap"]) == 0
+    assert order == ["ready", "swap"]
+
+
+def test_swap_does_not_start_when_a_table_is_not_ready(pg, monkeypatch):
+    def not_ready(conn, specs):
+        raise ValueError("staging not ready for the swap: Candidacy")
+
+    swap = MagicMock()
+    monkeypatch.setattr(steps, "assert_staging_ready_for_swap", not_ready)
+    monkeypatch.setattr(steps, "swap_staging_into_target", swap)
+    with pytest.raises(ValueError, match="Candidacy"):
+        steps.main(["swap"])
+    swap.assert_not_called()
