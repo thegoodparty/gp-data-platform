@@ -52,30 +52,36 @@
 } %}
 {#- A family narrows the audience only when some but not all of its options
     are ticked. Age has two band sets; the newer one adds an unknown option. -#}
-{%- macro ticked(cols) -%}
+{%- set sums = {} -%}
+{%- for name, cols in (
+    families.items()
+    | list
+    + [
+        ("age_new", age_bands["new"]),
+        ("age_new_unknown", age_bands["new"] + ["age_unknown"]),
+        ("age_old", age_bands["old"]),
+    ]
+) -%}
+    {%- set terms = [] -%}
     {%- for col in cols -%}
-        coalesce({{ col }}, false)::int{{ " + " if not loop.last }}
+        {%- do terms.append("coalesce(" ~ col ~ ", false)::int") -%}
     {%- endfor -%}
-{%- endmacro -%}
+    {%- do sums.update({name: "(" ~ terms | join(" + ") ~ ")"}) -%}
+{%- endfor -%}
 {%- set flags = {
     "age": "case when "
-    ~ ticked(age_bands["new"])
+    ~ sums["age_new"]
     ~ " > 0 then "
-    ~ ticked(age_bands["new"] + ["age_unknown"])
+    ~ sums["age_new_unknown"]
     ~ " between 1 and 5 else "
-    ~ ticked(age_bands["old"])
+    ~ sums["age_old"]
     ~ " between 1 and 3 end",
     "income": "coalesce(size(from_json(income_ranges, 'array<string>')), 0) between 1 and 8",
     "language": "coalesce(size(from_json(language_codes, 'array<string>')), 0) between 1 and 3",
 } -%}
 {%- for family, cols in families.items() -%}
     {%- do flags.update(
-        {
-            family: "("
-            ~ ticked(cols)
-            ~ ") between 1 and "
-            ~ (cols | length - 1)
-        }
+        {family: sums[family] ~ " between 1 and " ~ (cols | length - 1)}
     ) -%}
 {%- endfor -%}
 select
