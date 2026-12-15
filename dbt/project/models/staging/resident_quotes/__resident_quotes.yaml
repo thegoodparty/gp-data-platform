@@ -8,7 +8,7 @@ version: 2
 # the rest. The var lets them move to an ingest schema without touching a model.
 sources:
   - name: resident_quotes
-    schema: "{{ var('resident_quotes_landing_schema', 'private_samuel') }}"
+    schema: "{{ var('resident_quotes_landing_schema') }}"
     description: >
       Resident quote inputs for the Serve welcome map. Restricted: the verbatim
       comments can name the speaker or their address. Read only through the
