@@ -5398,13 +5398,13 @@ models:
           First initial and last name ("J. Smith"), so the follow-up list
           identifies an official without the full name.
       - name: hubspot_url
-        description: Link to the official's HubSpot contact.
-        databricks_tags:
-          open: "true"
+        description: >
+          Link to the official's HubSpot contact. Untagged like
+          hubspot_contact_id, since the link carries that id.
       - name: amplitude_url
-        description: Link to the official's Amplitude user.
-        databricks_tags:
-          open: "true"
+        description: >
+          Link to the official's Amplitude user. Untagged like user_id, since
+          the link carries that id.
       - name: current_stage_number
         description: Furthest stage reached, 0 to 8.
         databricks_tags:
