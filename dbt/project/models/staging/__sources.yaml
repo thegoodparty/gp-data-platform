@@ -132,7 +132,7 @@ sources:
           freshness: null
       - name: gp_api_db_user
         config:
-          # Frozen since 2026-11-17; kept only for the DSAR register test.
+          # Frozen since 2026-11-17; read by the DSAR register test and scoping tool.
           freshness: null
         columns:
           - name: email

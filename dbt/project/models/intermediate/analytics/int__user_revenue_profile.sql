@@ -101,15 +101,23 @@ with
         where stripe_customer_id is not null
     ),
 
-    -- A user already Pro when the archive opened (2026-04-13) has no
-    -- observable transition. Live rows carry updated_at, not an observation
-    -- time, so only archived rows date the first sighting.
+    -- Every observed state, not deduplicated versions, so the first archived
+    -- Pro sighting survives. A user already Pro when the archive opened
+    -- (2026-04-13) has no observable transition. Live rows carry updated_at,
+    -- not an observation time, so only archived rows date the first sighting.
     pro_versions as (
         select
             user_id,
-            min(case when not is_live_version then observed_at end) as first_seen_at,
+            min(case when is_archived then observed_at end) as first_seen_at,
             min(case when is_pro then observed_at end) as first_pro_seen_at
-        from {{ ref("int__civics_campaign_versions") }}
+        from
+            (
+                select user_id, is_pro, observed_at, true as is_archived
+                from {{ ref("stg_archives__raw_gp_api_db_campaign") }}
+                union all
+                select user_id, is_pro, cast(updated_at as timestamp), false
+                from {{ ref("stg_gp_api__campaign") }}
+            )
         group by user_id
     ),
 

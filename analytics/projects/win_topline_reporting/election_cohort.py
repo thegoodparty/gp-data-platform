@@ -36,7 +36,7 @@ ballot as (
     select c.user_id,
            coalesce(rc.ballot_status, get_json_object(rc.data, '$.onboarding.ballotStatus')) as ballot_status
     from cand c
-    join {cat}.airbyte_source.gp_api_db_campaign rc on cast(rc.id as string) = c.campaign_id
+    join raw.gp_api.campaign rc on cast(rc.id as string) = c.campaign_id
 ),
 users as (
     select c.user_id, min(c.email) as email, min(c.user_created_at) as user_created_at,

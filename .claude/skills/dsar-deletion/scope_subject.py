@@ -42,6 +42,7 @@ DEEP_ONLY = {"airbyte_internal raw hubspot contacts"}
 # Sources with a person-name column, checked for an exact surname match. This is the
 # clean signal; the fuzzy probes exist to catch spelling and field-placement variants.
 ANCHOR_TABLES = [
+    ("gp_api user", "raw.gp_api.`user`", "last_name"),
     ("gp_api_db_user", f"{CATALOG}.airbyte_source.gp_api_db_user", "last_name"),
     ("mart_civics.people", f"{CATALOG}.mart_civics.people", "last_name"),
     # Both sides until the frozen table drops, and open versions in the copy only: the
@@ -170,6 +171,17 @@ def build_probes(
         return f"lower(cast({col} as string)) rlike {blob_pattern}"
 
     return [
+        (
+            "A product",
+            "raw.gp_api.user",
+            f"""select id, email, phone, first_name, last_name, clerk_id, person_id, created_at
+                from raw.gp_api.`user`
+                where lower(coalesce(email,'')) = {e}
+                   or lower(coalesce(email,'')) like {local_like}
+                   or {sql_phone_digits("phone")} like {phone_like}
+                   or lower(coalesce(last_name,'')) like {last_like}
+                   or lower(coalesce(name,'')) like {last_like}""",
+        ),
         (
             "A product",
             "airbyte_source.gp_api_db_user",
@@ -363,6 +375,10 @@ def build_probes(
                 where user_id = {lit(gp_api_user_id)}
                    or user_id in (
                         select cast(id as string)
+                        from raw.gp_api.`user`
+                        where lower(coalesce(email,'')) = {e}
+                        union
+                        select cast(id as string)
                         from {CATALOG}.airbyte_source.gp_api_db_user
                         where lower(coalesce(email,'')) = {e}
                     )
@@ -378,6 +394,10 @@ def build_probes(
                 from raw.amplitude.events
                 where user_id = {lit(gp_api_user_id)}
                    or user_id in (
+                        select cast(id as string)
+                        from raw.gp_api.`user`
+                        where lower(coalesce(email,'')) = {e}
+                        union
                         select cast(id as string)
                         from {CATALOG}.airbyte_source.gp_api_db_user
                         where lower(coalesce(email,'')) = {e}
@@ -577,10 +597,12 @@ def build_guard(email: str, phone: str) -> str:
     ph = digits(phone)
     ph_lit = lit(ph) if ph else NOMATCH
     sources = [
-        ("airbyte_source", "gp_api_db_user", "id", "email", "phone", "true"),
+        ("raw", "gp_api", "user", "id", "email", "phone", "true"),
+        (CATALOG, "airbyte_source", "gp_api_db_user", "id", "email", "phone", "true"),
         # Both sides until the frozen table drops; the copy is filtered to open versions
         # because the guard counts people and the copy holds every version.
         (
+            CATALOG,
             "airbyte_source",
             "hubspot_api_contacts",
             "id",
@@ -589,6 +611,7 @@ def build_guard(email: str, phone: str) -> str:
             "true",
         ),
         (
+            CATALOG,
             "archives",
             "snapshot__hubspot_api_contacts_20261210",
             "id",
@@ -601,9 +624,9 @@ def build_guard(email: str, phone: str) -> str:
         f"""select {lit(name)} as source,
                    count(distinct case when lower(trim({email_col})) = {e} then {id_col} end) as people_on_email,
                    count(distinct case when {sql_phone_digits(phone_col)} = {ph_lit} then {id_col} end) as people_on_phone
-            from {CATALOG}.{schema}.{name}
+            from {catalog}.{schema}.`{name}`
             where {keep}"""
-        for schema, name, id_col, email_col, phone_col, keep in sources
+        for catalog, schema, name, id_col, email_col, phone_col, keep in sources
     ]
     parts.append(
         f"""select 'ballotready_s3_office_holders_v3 (not filtered on phone; shown for scale)',
