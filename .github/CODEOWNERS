@@ -1,11 +1,4 @@
-# Governed semantic-layer definitions are NOT routed here. CODEOWNERS matches on
-# file path, and a sem_*.yml holds the business rule, the events implementing it,
-# the build and display prose in one file — so a path rule asked both review
-# groups for a typo fix, and being asked to review something you have no say over
-# is how people stop reading the requests.
-#
-# Routing is decided by which YAML keys moved, in the `routing` job of
-# .github/workflows/semantic-layer-composition-check.yml. It is still advisory:
-# it requests review once the PR is marked ready, and never blocks merge. When the
-# request fails it leaves a note on the PR naming the teams to add by hand. See
-# the semantic-layer SOP.
+# Governed semantic-layer definitions (dbt/project/models/**/sem_*.yml) are not
+# routed here. A change to a Win or Serve metric is approved in omni: its
+# Analytics Approval check holds the refresh that carries the change until a
+# designated Product or Analytics approver signs off. See the semantic-layer SOP.

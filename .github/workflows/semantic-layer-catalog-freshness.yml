@@ -1,0 +1,38 @@
+name: semantic-layer-catalog-freshness
+# Who approves a governed metric is decided in omni: its Analytics Approval check
+# holds the refresh PR that carries a changed sem_*.yml until a designated
+# approver signs off. This repo only keeps its generated catalog in step.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'dbt/project/models/**/sem_*.yml'
+      - 'analytics/diagnostics/semantic_catalog/**'
+
+permissions:
+  contents: read
+
+jobs:
+  catalog-freshness:
+    runs-on: ubuntu-latest
+    # Blocking: the generated canonical_metrics.md region must be regenerated
+    # and committed in the same PR that changes a sem_*.yml, so the projection
+    # is reviewed in the diff and main never needs a bot push.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: analytics/uv.lock
+      - name: Install analytics env
+        working-directory: analytics
+        run: uv sync --frozen
+      - name: Check canonical_metrics.md is regenerated
+        working-directory: analytics
+        env:
+          PYTHONPATH: diagnostics
+        run: |
+          if ! uv run python -m semantic_catalog.cli --check; then
+            echo "::error::canonical_metrics.md is out of date. From analytics/, run 'uv run python -m semantic_catalog.cli --write' and commit the result in this PR." >&2
+            exit 1
+          fi
