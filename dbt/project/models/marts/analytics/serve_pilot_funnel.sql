@@ -153,7 +153,15 @@ select
     -- Stages 7-8: report back, then a repeat loop
     l.first_report_back_at,
     l.second_report_back_at,
-    coalesce(l.completed_loops, 0) as completed_loops
+    coalesce(l.completed_loops, 0) as completed_loops,
+
+    -- Some officials built a panel before the pilot started and so never pass
+    -- the eligibility stage. They belong in the funnel from stage 4 on.
+    not is_pilot_eligible
+    and (
+        p.approved_at is not null or a.first_panel_send_at is not null
+    ) as is_joined_before_pilot,
+    is_pilot_eligible or is_joined_before_pilot as is_in_funnel
 
 from offices as o
 left join office_terms as t on t.elected_office_id = o.elected_office_id

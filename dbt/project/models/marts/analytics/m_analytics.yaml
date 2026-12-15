@@ -5233,9 +5233,13 @@ models:
           - unique
           - not_null
       - name: organization_slug
-        description: gp-api organization the office belongs to.
+        description: >
+          gp-api organization the office belongs to. A few started offices have
+          none yet; they stay as rows but cannot reach a panel stage.
         data_tests:
-          - not_null
+          - not_null:
+              config:
+                severity: warn
       - name: user_id
         description: gp-api user who holds the office.
       - name: hubspot_contact_id
@@ -5347,6 +5351,21 @@ models:
           open: "true"
       - name: completed_loops
         description: Panel asks closed by a report back. Counts loops, not sends.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null
+      - name: is_joined_before_pilot
+        description: >
+          Not pilot eligible, but already set up a panel or texted one. These
+          officials started before the pilot and enter the funnel at stage 4.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null
+      - name: is_in_funnel
+        description: >
+          Pilot eligible or joined before the pilot. The dashboard's population.
         databricks_tags:
           open: "true"
         data_tests:
