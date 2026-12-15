@@ -655,7 +655,7 @@ models:
       stg_amplitude__events (behavior),
       stg_airbyte_source__amplitude_taxonomy_event_type (Govern metadata).
     config:
-      # Event names and counts only, no person-level columns. A table, so it
+      # Event names and counts; govern_owner is masked below. A table, so it
       # needs its own tag: without one the row filter closes it to analyst,
       # and the catalog columns on int__amplitude_events_classified read null.
       databricks_tags:
@@ -857,6 +857,10 @@ models:
 
       - name: govern_owner
         description: Govern-recorded owner of the event (uncurated today).
+        # A Govern owner is a colleague, so personnel data, masked like the
+        # cohort owners. Empty today, but tagged before anyone fills it in.
+        databricks_tags:
+          sensitive: identifier
 
       - name: in_govern_taxonomy
         description: >
