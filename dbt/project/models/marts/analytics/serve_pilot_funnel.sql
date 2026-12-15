@@ -19,6 +19,7 @@ with
             hubspot_contact_id,
             is_cas_supported,
             is_serve_icp,
+            is_internal,
             full_name,
             registered_at,
             candidacy_is_incumbent,
@@ -191,7 +192,10 @@ with
             and (
                 p.approved_at is not null or a.first_panel_send_at is not null
             ) as is_joined_before_pilot,
-            is_pilot_eligible or is_joined_before_pilot as is_in_funnel
+            -- Staff and test accounts build panels to try the product.
+            coalesce(j.is_internal, false) as is_internal,
+            (is_pilot_eligible or is_joined_before_pilot)
+            and not is_internal as is_in_funnel
 
         from offices as o
         left join office_terms as t on t.elected_office_id = o.elected_office_id
