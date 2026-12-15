@@ -27,7 +27,7 @@ The CLI has **no** "run a query" command. SQL executes through the Statement Exe
 # from the gp-data-platform repo root (or prefix the path with
 # "$(git rev-parse --show-toplevel)/" to run from anywhere in the repo)
 python .claude/skills/databricks-query/scripts/dbsql.py \
-  "SELECT count(*) FROM goodparty_data_catalog.dbt.stg_airbyte_source__gp_api_db_campaign"
+  "SELECT count(*) FROM goodparty_data_catalog.dbt.stg_gp_api__campaign"
 
 # multi-line SQL: pass a file or pipe stdin
 python .claude/skills/databricks-query/scripts/dbsql.py -f /tmp/query.sql

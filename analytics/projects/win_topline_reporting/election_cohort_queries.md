@@ -67,7 +67,7 @@ with cand as (
       and election_date = date'2026-11-03'
       and cast(user_id as string) not in (
         -- canonical internal rule, same as int__civics_internal_persons and election_cohort.py
-        select cast(id as string) from goodparty_data_catalog.dbt.stg_airbyte_source__gp_api_db_user
+        select cast(id as string) from goodparty_data_catalog.dbt.stg_gp_api__user
         where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
            or arrays_overlap(from_json(roles, 'array<string>'), array('admin', 'sales')))
 ),
@@ -103,8 +103,8 @@ act_ev as (
 -- product-DB reference: an outreach row that committed and was not canceled
 sent as (
     select sc.user_id
-    from goodparty_data_catalog.dbt.stg_airbyte_source__gp_api_db_outreach o
-    join goodparty_data_catalog.dbt.stg_airbyte_source__gp_api_db_campaign sc on sc.id = o.campaignId
+    from goodparty_data_catalog.dbt.stg_gp_api__outreach o
+    join goodparty_data_catalog.dbt.stg_gp_api__campaign sc on sc.id = o.campaignId
     where o.canceled_at is null and (o.status in ('completed', 'in_progress') or o.approved_at is not null)
     group by sc.user_id
 ),
@@ -140,7 +140,7 @@ with cand as (
     from goodparty_data_catalog.mart_analytics.users_win_candidacy
     where is_latest_version and not is_demo and election_date = date'2026-11-03' and cast(user_id as string) not in (
         -- canonical internal rule, same as int__civics_internal_persons and election_cohort.py
-        select cast(id as string) from goodparty_data_catalog.dbt.stg_airbyte_source__gp_api_db_user
+        select cast(id as string) from goodparty_data_catalog.dbt.stg_gp_api__user
         where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
            or arrays_overlap(from_json(roles, 'array<string>'), array('admin', 'sales')))
 ),
@@ -175,7 +175,7 @@ left join goodparty_data_catalog.mart_civics.candidacy cd on cd.gp_candidate_id 
 left join goodparty_data_catalog.mart_civics.candidacy_stage cs on cs.gp_candidacy_id = cd.gp_candidacy_id
 where c.is_latest_version and not c.is_demo and c.election_date = date'2026-11-03' and cast(c.user_id as string) not in (
         -- canonical internal rule, same as int__civics_internal_persons and election_cohort.py
-        select cast(id as string) from goodparty_data_catalog.dbt.stg_airbyte_source__gp_api_db_user
+        select cast(id as string) from goodparty_data_catalog.dbt.stg_gp_api__user
         where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
            or arrays_overlap(from_json(roles, 'array<string>'), array('admin', 'sales')))
 ```
@@ -189,7 +189,7 @@ with cand as (
     from goodparty_data_catalog.mart_analytics.users_win_candidacy
     where is_latest_version and not is_demo and election_date = date'2026-11-03' and cast(user_id as string) not in (
         -- canonical internal rule, same as int__civics_internal_persons and election_cohort.py
-        select cast(id as string) from goodparty_data_catalog.dbt.stg_airbyte_source__gp_api_db_user
+        select cast(id as string) from goodparty_data_catalog.dbt.stg_gp_api__user
         where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
            or arrays_overlap(from_json(roles, 'array<string>'), array('admin', 'sales')))
 ),
@@ -230,7 +230,7 @@ with cand as (
     from goodparty_data_catalog.mart_analytics.users_win_candidacy
     where is_latest_version and not is_demo and election_date = date'2026-11-03' and cast(user_id as string) not in (
         -- canonical internal rule, same as int__civics_internal_persons and election_cohort.py
-        select cast(id as string) from goodparty_data_catalog.dbt.stg_airbyte_source__gp_api_db_user
+        select cast(id as string) from goodparty_data_catalog.dbt.stg_gp_api__user
         where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
            or arrays_overlap(from_json(roles, 'array<string>'), array('admin', 'sales')))
 ),
@@ -293,7 +293,7 @@ with cand as (
     select user_id, ballotready_position_id from goodparty_data_catalog.mart_analytics.users_win_candidacy
     where is_latest_version and not is_demo and election_date = date'2026-11-03' and cast(user_id as string) not in (
         -- canonical internal rule, same as int__civics_internal_persons and election_cohort.py
-        select cast(id as string) from goodparty_data_catalog.dbt.stg_airbyte_source__gp_api_db_user
+        select cast(id as string) from goodparty_data_catalog.dbt.stg_gp_api__user
         where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
            or arrays_overlap(from_json(roles, 'array<string>'), array('admin', 'sales')))
 ),
@@ -354,7 +354,7 @@ with cand as (
     from goodparty_data_catalog.mart_analytics.users_win_candidacy
     where is_latest_version and not is_demo and election_date = date'2026-11-03' and cast(user_id as string) not in (
         -- canonical internal rule, same as int__civics_internal_persons and election_cohort.py
-        select cast(id as string) from goodparty_data_catalog.dbt.stg_airbyte_source__gp_api_db_user
+        select cast(id as string) from goodparty_data_catalog.dbt.stg_gp_api__user
         where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
            or arrays_overlap(from_json(roles, 'array<string>'), array('admin', 'sales')))
 ),

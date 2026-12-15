@@ -29,7 +29,7 @@ with cand as (
            (regexp_extract(lower(c.user_email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
             or arrays_overlap(from_json(gu.roles, 'array<string>'), array('admin', 'sales'))) as is_internal
     from {cat}.mart_analytics.users_win_candidacy c
-    left join {cat}.dbt.stg_airbyte_source__gp_api_db_user gu on cast(gu.id as string) = cast(c.user_id as string)
+    left join {cat}.dbt.stg_gp_api__user gu on cast(gu.id as string) = cast(c.user_id as string)
     where c.is_latest_version and not c.is_demo
       and c.election_date between date'{window_start}' and date'{window_end}'
 ),
@@ -59,8 +59,8 @@ sent as (
     -- product-DB reference: an outreach row that committed (completed/in progress, or approved
     -- under the legacy flow) and was not canceled. 'pending' legacy rows are requests, not sends.
     select sc.user_id, count(*) as committed_rows
-    from {cat}.dbt.stg_airbyte_source__gp_api_db_outreach o
-    join {cat}.dbt.stg_airbyte_source__gp_api_db_campaign sc on sc.id = o.campaignId
+    from {cat}.dbt.stg_gp_api__outreach o
+    join {cat}.dbt.stg_gp_api__campaign sc on sc.id = o.campaignId
     where o.canceled_at is null
       and (o.status in ('completed', 'in_progress') or o.approved_at is not null)
     group by sc.user_id
