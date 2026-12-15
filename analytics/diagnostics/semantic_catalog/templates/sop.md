@@ -1,8 +1,8 @@
 This page is the single source of truth for GoodParty's governed business
 metrics, the numbers we hold ourselves to (Win and Serve activation, win rate,
-cumulative wins, and more). Each metric is defined once in code and published
-here automatically. Nothing here is hand-edited; it regenerates from the code
-definitions.
+cumulative wins, and more). Each metric is defined once in code. Nothing here is
+hand-edited: the page is generated from the code definitions
+(`semantic_catalog.cli --emit-clickup`) and republished after a change.
 
 ## Who approves a change
 

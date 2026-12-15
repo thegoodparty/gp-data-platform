@@ -1,11 +1,10 @@
 """Guard: every semantic definition must live in a governed sem_*.yml file.
 
 The whole governance gate keys off one filename convention: sem_*.yml under
-dbt/project/models. CODEOWNERS auto-requests the reviewer groups on it, the
-composition and catalog-freshness checks trigger on it, and the catalog parser
-reads it. A semantic_models:/metrics: block in a differently-named file, or in a
-sem_*.yaml (wrong extension), would slip past every one of those at once:
-reviewers never requested, never catalogued, never announced on merge.
+dbt/project/models. The catalog-freshness check triggers on it and the catalog
+parser reads it. A semantic_models:/metrics: block in a differently-named file,
+or in a sem_*.yaml (wrong extension), would slip past both at once and never be
+catalogued.
 
 This check fails when it finds such a file, turning the naming convention into
 an enforced invariant so a governed metric can never escape coverage.

@@ -12,7 +12,7 @@ follow the "owns detail" link for the full definition's caveats, coverage, and q
 
 **Governance.** These definitions are human-owned. Claude may draft the surrounding prose,
 column descriptions, and gotchas in the linked docs, but must **not invent or silently change
-a definition in this table**. The **Ratified** column records per-row sign-off: a date plus the
+a definition in this table**. In the hand-authored table, the **Ratified** column records per-row sign-off: a date plus the
 owner's initials once the metric owner has confirmed the definition. Treat a `pending` row as
 lifted from the prior runbook and not yet settled — confirm with the metric owner before
 building a headline on it. Ratifying a row is a human edit, never Claude's.
