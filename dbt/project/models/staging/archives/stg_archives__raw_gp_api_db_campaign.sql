@@ -1,6 +1,4 @@
--- Parse of the archived Airbyte raw stream for campaigns. The destination's
--- Direct-Load upgrade stopped writing the stream, so the archive holds every
--- state extracted before then and nothing after. Not deduplicated.
+-- Frozen campaign history, one row per extracted state. Not deduplicated.
 with
     source as (
         select *
@@ -15,10 +13,8 @@ with
 
     parsed as (
         select
-            _airbyte_raw_id,
-            _airbyte_extracted_at,
-            _airbyte_meta,
-            _airbyte_generation_id,
+            _airbyte_raw_id as record_id,
+            _airbyte_extracted_at as observed_at,
             _airbyte_data:id::bigint as id,
             _airbyte_data:data::string as data,
             _airbyte_data:slug::string as slug,

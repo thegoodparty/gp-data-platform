@@ -9,7 +9,6 @@
     config(
         materialized="incremental",
         incremental_strategy="append",
-        on_schema_change="append_new_columns",
         full_refresh=false,
     )
 }}
@@ -35,15 +34,10 @@ with
         where source_name = 'stripe'
     ),
 
-    -- gp-api now arrives through a CDC mirror with no loader column, so the
-    -- newest user edit is the nearest stand-in. It is a different measure from
-    -- the old loader time, so it lands in its own column and gp_api_loaded_at
-    -- stays null from the switch on.
+    -- The mirror has no loader time, so the newest user edit stands in.
     gp_api_load as (
-        select
-            cast(null as timestamp) as gp_api_loaded_at,
-            max(cast(updated_at as timestamp)) as gp_api_updated_at
-        from {{ ref("stg_airbyte_source__gp_api_db_user") }}
+        select max(cast(updated_at as timestamp)) as gp_api_loaded_at
+        from {{ ref("stg_gp_api__user") }}
     ),
 
     -- The Amplitude export has no loader column; server_upload_time is when

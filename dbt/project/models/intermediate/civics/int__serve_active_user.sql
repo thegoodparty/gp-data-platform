@@ -28,7 +28,7 @@ with
     pledged as (
         select
             user_id, bool_or(coalesce(details:pledged::boolean, false)) as has_pledged
-        from {{ ref("stg_airbyte_source__gp_api_db_campaign") }}
+        from {{ ref("stg_gp_api__campaign") }}
         where user_id is not null
         group by user_id
     ),

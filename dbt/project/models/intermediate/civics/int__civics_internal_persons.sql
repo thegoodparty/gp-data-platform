@@ -12,10 +12,6 @@
 -- mailinator is a disposable-address service used for test signups, so those
 -- are test accounts by construction.
 --
--- The admin and sales roles additionally catch internal users who signed up
--- with a personal address. campaignManager is a product role held by a
--- candidate's own staff, so it is deliberately not treated as internal.
---
 -- Resolved through every gp_api member of the person group rather than the
 -- scalar people.gp_api_user_id, which is null whenever a group holds more than
 -- one account: a staff member with two logins is still covered.
@@ -26,13 +22,10 @@
 with
     internal_users as (
         select cast(id as string) as gp_api_user_id
-        from {{ ref("stg_airbyte_source__gp_api_db_user") }}
+        from {{ ref("stg_gp_api__user") }}
         where
             regexp_extract(lower(email), '@(.+)$', 1)
             ilike any ('%goodparty%', '%mailinator%')
-            or arrays_overlap(
-                from_json(roles, 'array<string>'), array('admin', 'sales')
-            )
     )
 
 select distinct ids.gp_person_id

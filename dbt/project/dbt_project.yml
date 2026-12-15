@@ -156,13 +156,6 @@ models:
         +schema: mart_finance
         +tags: ["mart", "finance"]
     staging:
-      airbyte_source:
-        gp_api_db:
-          # Tables, not views: these read the gp-api CDC mirror in raw, which has
-          # no mask policies yet. A view would hand analysts the clear values;
-          # a table built here takes its tags by propagation and the catalog's
-          # masks apply. Revisit once raw carries its own policies.
-          +materialized: table
       airbyte_source_finance:
         # Ephemeral, not view: these streams carry the general ledger plus vendor
         # and customer PII, and a materialized staging layer would copy that into

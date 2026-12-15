@@ -5,9 +5,7 @@
 -- elected_official (no mailing/term-end/judicial/vacancy fields). No
 -- gp_candidate_id (elected_official is its own entity, same as BR).
 with
-    elected_offices as (
-        select * from {{ ref("stg_airbyte_source__gp_api_db_elected_office") }}
-    ),
+    elected_offices as (select * from {{ ref("stg_gp_api__elected_office") }}),
 
     latest_campaigns as (select * from {{ ref("campaigns") }} where is_latest_version),
 

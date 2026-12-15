@@ -52,7 +52,7 @@ with
     -- same way the HubSpot side is handled.
     user_emails as (
         select distinct lower(trim(email)) as user_email
-        from {{ ref("stg_airbyte_source__gp_api_db_user") }}
+        from {{ ref("stg_gp_api__user") }}
         where email is not null
     )
 

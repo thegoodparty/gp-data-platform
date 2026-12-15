@@ -64,7 +64,7 @@ with
 
         from {{ ref("int__hubspot_companies_w_contacts_2025") }} as tbl_hs_companies
         left join
-            {{ ref("stg_airbyte_source__gp_api_db_user") }} as tbl_gp_user
+            {{ ref("stg_gp_api__user") }} as tbl_gp_user
             on tbl_hs_companies.contact_id = tbl_gp_user.meta_data:hubspotid::string
         left join
             ddhq_match_by_candidacy as tbl_ddhq_match

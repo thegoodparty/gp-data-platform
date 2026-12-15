@@ -51,7 +51,7 @@ with
             max(
                 coalesce(mu.last_campaign_created_at, mu.created_at)
             ) as app_user_last_active_at
-        from {{ ref("stg_airbyte_source__gp_api_db_user") }} as u
+        from {{ ref("stg_gp_api__user") }} as u
         left join {{ ref("users") }} as mu on mu.user_id = u.id
         where u.hubspot_contact_id is not null
         group by u.hubspot_contact_id

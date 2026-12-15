@@ -500,7 +500,7 @@ unit_tests:
       - input: ref('clean_states')
         rows:
           - {state_raw: "NE", state_cleaned_postal_code: "NE"}
-      - input: ref('stg_airbyte_source__gp_api_db_campaign')
+      - input: ref('stg_gp_api__campaign')
         rows: []
     expect:
       # The changed contact is re-processed and lands on the company its source row

@@ -42,9 +42,9 @@ with
                 )
             )
             > 20 as has_text
-        from {{ ref("stg_airbyte_source__gp_api_db_outreach") }} as o
+        from {{ ref("stg_gp_api__outreach") }} as o
         left join
-            {{ ref("stg_airbyte_source__gp_api_db_phone_banking_list") }} as pb
+            {{ ref("stg_gp_api__phone_banking_list") }} as pb
             on pb.id = o.phone_banking_list_id
     ),
 
@@ -198,16 +198,16 @@ with
             l.read_purpose
         from sends as s
         left join
-            {{ ref("stg_airbyte_source__gp_api_db_door_knocking_turf") }} as t
+            {{ ref("stg_gp_api__door_knocking_turf") }} as t
             on t.id = s.door_knocking_turf_id
         left join
-            {{ ref("stg_airbyte_source__gp_api_db_phone_banking_list") }} as pb
+            {{ ref("stg_gp_api__phone_banking_list") }} as pb
             on pb.id = s.phone_banking_list_id
         left join
-            {{ ref("stg_airbyte_source__gp_api_db_outreach_social") }} as so
+            {{ ref("stg_gp_api__outreach_social") }} as so
             on so.outreach_id = s.outreach_id
         left join
-            {{ ref("stg_airbyte_source__gp_api_db_voter_file_filter") }} as f
+            {{ ref("stg_gp_api__voter_file_filter") }} as f
             on f.voter_file_filter_id = s.voter_file_filter_id
         left join event_picks as ev on ev.outreach_id = s.outreach_id
         left join labels as l on l.outreach_id = s.outreach_id

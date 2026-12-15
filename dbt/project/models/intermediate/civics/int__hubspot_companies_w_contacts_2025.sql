@@ -234,11 +234,11 @@ with
             {{ ref("clean_states") }} as tbl_states_company
             on trim(upper(cwc.properties_state)) = tbl_states_company.state_raw
         left join
-            {{ ref("stg_airbyte_source__gp_api_db_campaign") }} as tbl_gp_db_campaign
+            {{ ref("stg_gp_api__campaign") }} as tbl_gp_db_campaign
             on cwc.company_id = tbl_gp_db_campaign.data:hubspotid::string
         -- Resolve the BR position from the campaign's organization (live source).
         left join
-            {{ ref("stg_airbyte_source__gp_api_db_organization") }} as tbl_org
+            {{ ref("stg_gp_api__organization") }} as tbl_org
             on tbl_gp_db_campaign.organization_slug = tbl_org.slug
         left join
             {{ ref("int__enhanced_position") }} as tbl_enhanced_position
@@ -385,10 +385,10 @@ with
             {{ ref("clean_states") }} as tbl_states_company
             on trim(upper(cwoc.properties_state)) = tbl_states_company.state_raw
         left join
-            {{ ref("stg_airbyte_source__gp_api_db_campaign") }} as tbl_gp_db_campaign
+            {{ ref("stg_gp_api__campaign") }} as tbl_gp_db_campaign
             on cwoc.company_id = tbl_gp_db_campaign.data:hubspotid::string
         left join
-            {{ ref("stg_airbyte_source__gp_api_db_organization") }} as tbl_org
+            {{ ref("stg_gp_api__organization") }} as tbl_org
             on tbl_gp_db_campaign.organization_slug = tbl_org.slug
         left join
             {{ ref("int__enhanced_position") }} as tbl_enhanced_position

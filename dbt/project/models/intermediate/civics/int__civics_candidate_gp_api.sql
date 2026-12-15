@@ -47,8 +47,7 @@ with
     ),
 
     user_hubspot as (
-        select id as user_id, hubspot_contact_id
-        from {{ ref("stg_airbyte_source__gp_api_db_user") }}
+        select id as user_id, hubspot_contact_id from {{ ref("stg_gp_api__user") }}
     ),
 
     -- candidate_id_tier: PD's campaign.tier is WIN/LOSE/TOSSUP, not the

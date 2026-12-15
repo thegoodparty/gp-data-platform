@@ -49,7 +49,7 @@ with
 
     campaign_users as (
         select id as campaign_id, user_id
-        from {{ ref("stg_airbyte_source__gp_api_db_campaign") }}
+        from {{ ref("stg_gp_api__campaign") }}
         where not coalesce(is_demo, false)
     ),
 

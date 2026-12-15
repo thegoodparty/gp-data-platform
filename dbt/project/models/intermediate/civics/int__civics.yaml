@@ -3247,9 +3247,7 @@ models:
 
       - name: state
         data_tests:
-          # A campaign with no state can still gain an office (the DDHQ
-          # result sweep creates them on old campaigns), so a few are
-          # expected; a jump points at the campaign join instead.
+          # The result sweep can create an office on an old campaign with no state.
           - not_null:
               config:
                 warn_if: ">0"
@@ -3445,7 +3443,7 @@ models:
       the same shape as an unmatched user.
 
       `hubspot_contact_id` is renamed and cast in staging
-      (`stg_airbyte_source__gp_api_db_user`).
+      (`stg_gp_api__user`).
 
     tests:
       # Guards the canonical uniqueness this model now resolves: two users
@@ -3659,9 +3657,7 @@ models:
       in the local part. Matching the domain also covers every GoodParty
       spelling without enumerating them, including the legacy thegoodparty.org
       and typos. mailinator is a disposable-address service used for test
-      signups. The admin and sales roles additionally catch internal users who
-      signed up with a personal address; campaignManager is a product role held
-      by a candidate's own staff and is deliberately not internal.
+      signups.
 
       Resolved through every gp_api member of the person group rather than the
       scalar people.gp_api_user_id, which is null whenever a group holds more
@@ -4906,34 +4902,28 @@ models:
           - not_null
   - name: int__civics_campaign_versions
     description: >
-      One row per campaign version. The product database overwrites a campaign
-      in place when a user reuses it for a new election; a version is a distinct
-      combination of campaign id and election context (election date, position,
-      office, state).
-
-      History is the frozen Airbyte raw stream, which recorded every overwrite
-      until the Databricks destination's Direct-Load upgrade stopped writing raw
-      tables. Current state comes from the live campaign table (the gp-api CDC
-      mirror, which keeps only current state), so the latest version is always
-      fresh. Versions overwritten after the upgrade are not recorded.
+      One row per campaign version: a distinct campaign id, election date,
+      position, office and state. Earlier versions come from the frozen archive
+      (to 2026-09-18) and the current one from the gp-api mirror. Versions
+      overwritten between those dates are lost.
     columns:
       - name: campaign_version_id
-        description: >
-          Surrogate key for a campaign version, from the campaign id and the
-          election context fields (election date, position, office, state).
-          Changing those fields re-mints every id downstream.
+        description: Surrogate key over the campaign id and the four election fields.
         data_tests:
           - unique
           - not_null
+      - name: observed_at
+        description: >
+          When the version was seen: the archive's extraction time, or updated_at
+          for the live version.
+        data_tests:
+          - not_null
       - name: id
-        description: Campaign id from the product database. Repeats across versions.
+        description: Campaign id. Repeats across versions.
         data_tests:
           - not_null
       - name: is_live_version
-        description: >
-          True for the one version per campaign that matches the live gp-api
-          table. The latest version by updated_at alone can be an archived one,
-          because an archived copy can share or exceed the live updated_at.
+        description: True for the version that matches the live table.
         data_tests:
           - not_null
 
@@ -5110,7 +5100,7 @@ unit_tests:
         rows:
           # Both seats resolve to one BR candidate; term 502 is the latest, so selected.
           - {gp_elected_official_id: "11111111-1111-1111-1111-111111111111", br_candidate_id: 900, selected_br_office_holder_id: 502}
-      - input: ref('stg_airbyte_source__gp_api_db_user')
+      - input: ref('stg_gp_api__user')
         rows:
           - {id: 10, hubspot_contact_id: "hub-10"}
           - {id: 20, hubspot_contact_id: null}
@@ -5141,7 +5131,7 @@ unit_tests:
         rows:
           # Neither 601 nor 602 is the selected term, so the rank falls through to age.
           - {gp_elected_official_id: "22222222-2222-2222-2222-222222222222", br_candidate_id: 901, selected_br_office_holder_id: 603}
-      - input: ref('stg_airbyte_source__gp_api_db_user')
+      - input: ref('stg_gp_api__user')
         rows:
           - {id: 30, hubspot_contact_id: null, created_at: "2026-08-01 00:00:00"}
           - {id: 40, hubspot_contact_id: null, created_at: "2026-09-01 00:00:00"}

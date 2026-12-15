@@ -7056,46 +7056,28 @@ sources:
     database: raw
     schema: gp_api
     description: >
-      gp-api prod Postgres (gpdb, schema public), mirrored by the Databricks
-      Lakeflow Connect integrated CDC pipeline, which replaced the Airbyte sync.
-      Tables are SCD type 1: deleted rows are gone, and there are no loader
-      columns. Timestamps without time zone and enums arrive as STRING, and
-      integer columns keep their Postgres width, so staging casts them back.
-      The pipeline excludes user.password and user.password_reset_token.
+      gp-api prod Postgres (schema public), mirrored by the Lakeflow Connect CDC
+      pipeline. Current state only: deleted rows are gone. Timestamps arrive as
+      STRING. The pipeline excludes user.password and user.password_reset_token.
     config:
-      # Many tables go quiet for weeks, and the pipeline has its own alerts.
-      # campaign and user are busy enough to show a stalled pipeline.
+      # Only campaign and user change often enough to show a stalled pipeline.
       freshness: null
 
     tables:
       - name: annotation
         description: gp-api table `annotation`
-      # EO annotation/feedback tables are written sporadically and can go >31d
-      # without a new row, so freshness is disabled to stop them going STALE.
       - name: annotation_bug_report
         description: gp-api table `annotation_bug_report`
-        config:
-          freshness: null
       - name: annotation_note
         description: gp-api table `annotation_note`
-        config:
-          freshness: null
       - name: annotation_note_attachment
         description: gp-api table `annotation_note_attachment`
-        config:
-          freshness: null
       - name: annotation_review
         description: gp-api table `annotation_review`
-        config:
-          freshness: null
       - name: artifact_feedback
         description: gp-api table `artifact_feedback`
-        config:
-          freshness: null
       - name: artifact_review
         description: gp-api table `artifact_review`
-        config:
-          freshness: null
       - name: campaign
         columns:
           - name: data
@@ -7134,9 +7116,6 @@ sources:
         description: gp-api table `chat_conversation`
       - name: community_issue
         description: gp-api table `community_issue`
-      # The in-product outreach apps that replace the ecanvasser integration. The
-      # door-knocking channel is still behind a feature flag, so its streams go
-      # legitimately quiet for days and opt out of the freshness default.
       - name: contact_interaction_door_knock
         columns:
           - name: note
@@ -7144,8 +7123,6 @@ sources:
               meta:
                 sensitive: confidential
         description: gp-api table `contact_interaction_door_knock`
-        config:
-          freshness: null
       - name: contact_interaction_phone_banking
         columns:
           - name: note
@@ -7179,8 +7156,6 @@ sources:
               meta:
                 sensitive: confidential
         description: gp-api table `door_knocking_stop`
-        config:
-          freshness: null
       - name: door_knocking_stop_target
         columns:
           - name: name
@@ -7192,12 +7167,8 @@ sources:
               meta:
                 sensitive: confidential
         description: gp-api table `door_knocking_stop_target`
-        config:
-          freshness: null
       - name: door_knocking_turf
         description: gp-api table `door_knocking_turf`
-        config:
-          freshness: null
       - name: elected_office
         description: gp-api table `elected_office`
       - name: experiment_run
@@ -7208,23 +7179,12 @@ sources:
         description: gp-api table `organization`
       - name: outreach
         description: gp-api table `outreach`
-      # The election-eve robocall offer: precinct assignments are written once per
-      # experiment and runs are booked around elections, so both streams go
-      # legitimately quiet for weeks and opt out of the freshness default.
       - name: outreach_robocall
         description: gp-api table `outreach_robocall`
-        config:
-          freshness: null
-      # Social posts are almost all Win and can go quiet for weeks after an
-      # election; the connection's busier gp-api streams still catch a stalled sync.
       - name: outreach_social
         description: gp-api table `outreach_social`
-        config:
-          freshness: null
       - name: outreach_social_asset
         description: gp-api table `outreach_social_asset`
-        config:
-          freshness: null
       - name: phone_banking_list
         description: gp-api table `phone_banking_list`
       - name: phone_banking_list_entry
@@ -7262,33 +7222,16 @@ sources:
         description: gp-api table `poll_issues`
       - name: position
         description: gp-api table `position`
-        config:
-          freshness: null
-      # The race_opponent family is written on demand (campaigns exercising
-      # those flows), so rows can stop landing for arbitrary stretches:
-      # contrast and research are still empty, and any of the four would read
-      # ERROR STALE after a usage lull outlasts the inherited error_after.
-      # Suppress inherited freshness for the whole family.
       - name: race_opponent_contrast
         description: gp-api table `race_opponent_contrast`
-        config:
-          freshness: null
       - name: race_opponent_research
         description: gp-api table `race_opponent_research`
-        config:
-          freshness: null
       - name: race_opponent_standout_action
         description: gp-api table `race_opponent_standout_action`
-        config:
-          freshness: null
       - name: race_opponent_summary
         description: gp-api table `race_opponent_summary`
-        config:
-          freshness: null
       - name: robocall_experiment_precinct
         description: gp-api table `robocall_experiment_precinct`
-        config:
-          freshness: null
       - name: tcr_compliance
         columns:
           - name: email
@@ -7329,8 +7272,6 @@ sources:
         description: gp-api table `tcr_compliance`
       - name: top_issue
         description: raw data load from gp_api_db postgres db from table `top_issues`
-        config:
-          freshness: null
       - name: user
         columns:
           - name: email
@@ -7361,8 +7302,6 @@ sources:
             error_after: { count: 3, period: day }
       - name: voter_file_filter
         description: gp-api table `voter_file_filter`
-        config:
-          freshness: null
       - name: website
         description: gp-api table `website`
       - name: website_contact
@@ -7385,4 +7324,9 @@ sources:
                 sensitive: confidential
         description: gp-api table `website_contact`
       - name: website_view
+        columns:
+          - name: visitor_id
+            config:
+              meta:
+                sensitive: identifier
         description: gp-api table `website_view`

@@ -247,7 +247,7 @@ with
             {{ ref("clean_states") }} as tbl_states_company
             on trim(upper(tbl_companies.state)) = tbl_states_company.state_raw
         left join
-            {{ ref("stg_airbyte_source__gp_api_db_campaign") }} as tbl_gp_db_campaign
+            {{ ref("stg_gp_api__campaign") }} as tbl_gp_db_campaign
             on tbl_companies.id = tbl_gp_db_campaign.data:hubspotid::string
         {% if is_incremental() %}
             where

@@ -33,11 +33,9 @@ with
         from clustered
         where
             source_name = 'gp_api'
-            -- The clusters are a snapshot, so they can name an office gp-api
-            -- has since deleted. Bridge only offices that still exist.
-            and cast(source_id as string) in (
-                select id from {{ ref("stg_airbyte_source__gp_api_db_elected_office") }}
-            )
+            -- The clusters are a snapshot; skip offices deleted since.
+            and cast(source_id as string)
+            in (select id from {{ ref("stg_gp_api__elected_office") }})
     ),
 
     br_resolvable as (

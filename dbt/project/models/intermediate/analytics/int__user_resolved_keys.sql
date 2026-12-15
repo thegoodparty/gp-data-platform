@@ -63,7 +63,7 @@ with
         select
             cast(u.id as bigint) as user_id,
             coalesce(m.surviving_contact_id, u.hubspot_contact_id) as hs_contact_id
-        from {{ ref("stg_airbyte_source__gp_api_db_user") }} as u
+        from {{ ref("stg_gp_api__user") }} as u
         left join
             {{ ref("int__hubspot_contact_merges") }} as m
             on m.merged_contact_id = u.hubspot_contact_id
@@ -95,7 +95,7 @@ with
     -- reconcile records that do not share a key.
     stripe as (
         select cast(id as bigint) as user_id, stripe_customer_id
-        from {{ ref("stg_airbyte_source__gp_api_db_user") }}
+        from {{ ref("stg_gp_api__user") }}
     ),
 
     -- One customer id can sit on two accounts, 41 today. Consumers summing

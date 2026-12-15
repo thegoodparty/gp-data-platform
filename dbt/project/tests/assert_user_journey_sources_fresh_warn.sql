@@ -26,9 +26,7 @@ with
             stack(
                 4,
                 'gp_api',
-                -- gp-api has no loader time since the CDC switch; its newest
-                -- user edit stands in.
-                coalesce(gp_api_loaded_at, gp_api_updated_at),
+                gp_api_loaded_at,
                 'amplitude',
                 amplitude_loaded_at,
                 'hubspot',

@@ -6,7 +6,7 @@
 with
     campaign_users as (
         select id as campaign_id, user_id
-        from {{ ref("stg_airbyte_source__gp_api_db_campaign") }}
+        from {{ ref("stg_gp_api__campaign") }}
         where not coalesce(is_demo, false)
     )
 
@@ -22,8 +22,8 @@ select
     f.demographic_dimension_count,
     -- An untouched recommended list is ours; the candidate built the rest.
     f.recommended_intent is null or f.is_recommended_modified as is_own_audience
-from {{ ref("stg_airbyte_source__gp_api_db_outreach") }} as o
+from {{ ref("stg_gp_api__outreach") }} as o
 inner join
-    {{ ref("stg_airbyte_source__gp_api_db_voter_file_filter") }} as f
+    {{ ref("stg_gp_api__voter_file_filter") }} as f
     on f.voter_file_filter_id = o.voter_file_filter_id
 inner join campaign_users as cu on cu.campaign_id = o.campaignid

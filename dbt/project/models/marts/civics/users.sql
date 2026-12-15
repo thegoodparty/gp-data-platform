@@ -1,11 +1,9 @@
 with
-    users as (select * from {{ ref("stg_airbyte_source__gp_api_db_user") }}),
+    users as (select * from {{ ref("stg_gp_api__user") }}),
 
-    campaigns as (select * from {{ ref("stg_airbyte_source__gp_api_db_campaign") }}),
+    campaigns as (select * from {{ ref("stg_gp_api__campaign") }}),
 
-    organizations as (
-        select * from {{ ref("stg_airbyte_source__gp_api_db_organization") }}
-    ),
+    organizations as (select * from {{ ref("stg_gp_api__organization") }}),
 
     elected_offices as (select * from {{ ref("int__serve_office_start") }}),
 
@@ -13,7 +11,7 @@ with
         select * from elected_offices where serve_start_status = 'started'
     ),
 
-    polls as (select * from {{ ref("stg_airbyte_source__gp_api_db_poll") }}),
+    polls as (select * from {{ ref("stg_gp_api__poll") }}),
 
     positions as (select id, br_database_id from {{ ref("int__enhanced_position") }}),
 

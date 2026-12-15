@@ -108,8 +108,8 @@ with
     pro_versions as (
         select
             user_id,
-            min(_airbyte_extracted_at) as first_seen_at,
-            min(case when is_pro then _airbyte_extracted_at end) as first_pro_seen_at
+            min(observed_at) as first_seen_at,
+            min(case when is_pro then observed_at end) as first_pro_seen_at
         from {{ ref("int__civics_campaign_versions") }}
         group by user_id
     ),
