@@ -127,8 +127,12 @@ class TestPruneMissingParents:
         cur = MagicMock()
         cur.rowcount = 0
         counts = iter(rowcounts)
+        # A fresh staging table: the re-run check finds no PK yet.
+        cur.fetchone.return_value = (False,)
 
-        def execute(_stmt):
+        def execute(stmt, params=None):
+            if params is not None:  # the re-run check's catalog query
+                return
             cur.rowcount = next(counts, 0)
 
         cur.execute.side_effect = execute
@@ -360,3 +364,69 @@ class TestSkipIdOverlap:
         gate = u.QualityGate(cold_start_floor=1, min_id_overlap=0.9)
         with pytest.raises(ValueError, match="staged id overlap 479238/607966"):
             u.run_quality_checks(conn, u.TableSyncSpec(target_table="Person"), gate, 570566)
+
+
+class TestRerunSafeConstraints:
+    """A re-run after a committed constraint build (a lost result, a resumed
+    run) must not try to add the primary key a second time."""
+
+    def _conn(self, fetches):
+        cur = MagicMock()
+        cur.fetchone.side_effect = fetches
+        cur.rowcount = 0
+        conn = MagicMock()
+        conn.cursor.return_value = cur
+        return conn, cur
+
+    def test_an_already_built_table_returns_its_rows_and_runs_no_ddl(self):
+        from include.custom_functions import election_api_utils as u
+
+        conn, cur = self._conn([(True,), (610025,)])
+        spec = u.TableSyncSpec(target_table="OfficeHolder")
+        assert u.apply_constraints(conn, spec, 610025) == 610025
+        sql = " ".join(str(c.args[0]) for c in cur.execute.call_args_list)
+        assert "ADD CONSTRAINT" not in sql and "DELETE FROM" not in sql and "CREATE " not in sql
+
+    def test_the_count_is_the_tables_not_the_one_passed_in(self):
+        """A committed prune already removed rows; the gate must weigh what is there."""
+        from include.custom_functions import election_api_utils as u
+
+        conn, _ = self._conn([(True,), (608000,)])
+        spec = u.TableSyncSpec(target_table="OfficeHolder")
+        assert u.apply_constraints(conn, spec, 610025) == 608000
+
+    def test_a_fresh_table_still_gets_its_constraints(self):
+        from include.custom_functions import election_api_utils as u
+
+        conn, cur = self._conn([(False,)])
+        spec = u.TableSyncSpec(target_table="OfficeHolder")
+        u.apply_constraints(conn, spec, 610025)
+        sql = " ".join(str(c.args[0]) for c in cur.execute.call_args_list)
+        assert 'ADD CONSTRAINT "OfficeHolder_new_pkey" PRIMARY KEY' in sql
+
+
+class TestStagingReadyForSwap:
+    """Before the swap renames anything, every staging table must exist and
+    carry its PK; otherwise fail naming the tables, not on a rename halfway."""
+
+    def _conn(self, present):
+        cur = MagicMock()
+        cur.fetchall.return_value = [(name,) for name in present]
+        conn = MagicMock()
+        conn.cursor.return_value = cur
+        return conn
+
+    def test_all_ready_passes(self):
+        from include.custom_functions import election_api_utils as u
+
+        specs = [u.TableSyncSpec(target_table=t) for t in ("Race", "Candidacy")]
+        u.assert_staging_ready_for_swap(self._conn(["Race_new", "Candidacy_new"]), specs)
+
+    def test_a_table_without_its_pk_is_named(self):
+        from include.custom_functions import election_api_utils as u
+
+        specs = [u.TableSyncSpec(target_table=t) for t in ("Race", "Candidacy", "Stance")]
+        with pytest.raises(ValueError) as exc:
+            u.assert_staging_ready_for_swap(self._conn(["Race_new"]), specs)
+        assert "Candidacy" in str(exc.value) and "Stance" in str(exc.value)
+        assert "build_indexes_and_fk" in str(exc.value)

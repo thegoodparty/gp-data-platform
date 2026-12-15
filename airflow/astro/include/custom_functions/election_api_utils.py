@@ -384,6 +384,25 @@ def apply_ddl(conn, statements: Sequence[str]) -> list[int]:
     return rowcounts
 
 
+def _built_row_count(conn, spec: TableSyncSpec) -> int | None:
+    """The staging table's row count if its PK already exists, else None."""
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            "SELECT EXISTS (SELECT 1 FROM pg_constraint c "
+            "JOIN pg_class t ON t.oid = c.conrelid "
+            "JOIN pg_namespace n ON n.oid = t.relnamespace "
+            "WHERE n.nspname = %s AND t.relname = %s AND c.conname = %s AND c.contype = 'p')",
+            (spec.staging_schema, spec.new_table, spec.stage_name(spec.pk_name)),
+        )
+        if not cur.fetchone()[0]:
+            return None
+        cur.execute(f'SELECT count(*) FROM "{spec.staging_schema}"."{spec.new_table}"')
+        return cur.fetchone()[0]
+    finally:
+        cur.close()
+
+
 def apply_constraints(conn, spec: TableSyncSpec, loaded_count: int) -> int:
     """Build the staging table's constraints and return the rows that survived.
 
@@ -393,6 +412,18 @@ def apply_constraints(conn, spec: TableSyncSpec, loaded_count: int) -> int:
     before the prune runs, and comparing that against prior live would pass a
     table the prune has since hollowed out.
     """
+    # The DDL commits as one transaction, so a staging PK means an earlier
+    # attempt finished it (its result lost to a cut-off or a re-run). Adding
+    # the PK again would fail, so report what that attempt left instead.
+    existing = _built_row_count(conn, spec)
+    if existing is not None:
+        logger.info(
+            "%s.%s already has its constraints; counting its %d rows",
+            spec.staging_schema,
+            spec.new_table,
+            existing,
+        )
+        return existing
     rowcounts = apply_ddl(conn, spec.constraint_ddl())
     pruned = 0
     for fk, deleted in zip(spec.pruning_fkeys, rowcounts, strict=False):
@@ -448,6 +479,39 @@ def _live_index_names(cur, spec: TableSyncSpec) -> set[str]:
         (spec.target_schema, spec.target_table),
     )
     return {r[0] for r in cur.fetchall()}
+
+
+def assert_staging_ready_for_swap(conn, specs: Sequence[TableSyncSpec]) -> None:
+    """Refuse to start the swap unless every staging table carries its PK.
+
+    The swap renames each staging PK into place, so a table whose constraint
+    build never ran would fail partway with a bare UndefinedTable. A resumed
+    or hand-repaired run can reach the swap that way; this names the tables
+    instead, before anything is locked or renamed.
+    """
+    cur = conn.cursor()
+    try:
+        cur.execute(
+            "SELECT t.relname FROM pg_constraint c "
+            "JOIN pg_class t ON t.oid = c.conrelid "
+            "JOIN pg_namespace n ON n.oid = t.relnamespace "
+            "WHERE c.contype = 'p' AND n.nspname = ANY(%s) AND c.conname = ANY(%s)",
+            (
+                sorted({spec.staging_schema for spec in specs}),
+                [spec.stage_name(spec.pk_name) for spec in specs],
+            ),
+        )
+        ready = {row[0] for row in cur.fetchall()}
+    finally:
+        cur.close()
+    missing = [spec.target_table for spec in specs if spec.new_table not in ready]
+    if missing:
+        raise ValueError(
+            "staging not ready for the swap, no primary key on: "
+            + ", ".join(missing)
+            + ". Their build_indexes_and_fk did not finish; clear that task for each "
+            "(Downstream) before the swap."
+        )
 
 
 def swap_staging_into_target(

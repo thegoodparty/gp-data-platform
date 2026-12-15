@@ -120,6 +120,23 @@ Each step's CPU and memory are the task definition's, set in
 gp-terraform-dataplatform (`vpc_ecs_jobs.tf`). The `election-api-sync` worker
 queue is no longer used: nothing heavy runs on an Astro worker.
 
+### Resuming a run that was cut off:
+The dev deployment hibernates at 01:00 UTC on weekdays and kills whatever is
+running. To resume, clear the failed and unfinished tasks of the same run,
+Downstream ticked:
+- every step is safe to run again: a build drops and recreates its staging
+  table, a load writes a fresh `<Table>_new` (a cut-off load rolled back), and
+  `build_indexes_and_fk` counts the rows instead of rebuilding when an earlier
+  attempt already committed its constraints;
+- the swap checks every staging table has its primary key before it locks or
+  renames anything, and names the ones that do not, so it cannot start
+  half-ready;
+- if a table's steps are stuck with no status, clear its `build_staging`
+  (Downstream) so its whole chain runs again.
+
+A fresh run rebuilds every staging table from scratch and is the simplest way
+out of a tangled one.
+
 ### Deploy model:
 Branch-to-deployment mapping lives in Astro's Git Deploys settings; see
 `airflow/astro/README.md`.
