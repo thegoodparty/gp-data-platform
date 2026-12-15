@@ -18,6 +18,7 @@ can log after it: the Databricks connector does, at interpreter shutdown.
 """
 
 import argparse
+import json
 import logging
 import os
 import sys
@@ -27,6 +28,7 @@ from airflow.sdk import Variable
 from include.custom_functions.election_api_tables import TABLES, TABLES_BY_GROUP, MartSync
 from include.custom_functions.election_api_utils import (
     apply_constraints,
+    assert_staging_ready_for_swap,
     bulk_insert_from_databricks,
     create_staging_table,
     drop_old_tables,
@@ -48,6 +50,14 @@ FINGERPRINT_ENV = "ELECTION_API_CODE_FINGERPRINT"
 
 # The line the operator reads as this step's result (VpcEcsTaskOperator).
 RESULT_PREFIX = "RESULT "
+
+# A one-time pass on the id-overlap gate, for a live table that has to catch up
+# across a known re-key: JSON {"run_id": "<dag run id>", "tables": ["<group>"]}.
+# It applies only to the DAG run it names, so leaving it set cannot weaken the
+# next run; the count and null gates still apply. RUN_ID_ENV is the run the
+# DAG passes in.
+OVERRIDE_VARIABLE = "election_api_skip_id_overlap"
+RUN_ID_ENV = "ELECTION_API_RUN_ID"
 
 
 def code_fingerprint() -> str:
@@ -105,10 +115,28 @@ def _build_indexes_and_fk(table: MartSync, count: int | None) -> str:
     return str(remaining)
 
 
+def _overlap_override_applies(table: MartSync) -> bool:
+    raw = Variable.get(OVERRIDE_VARIABLE, default="") or ""
+    if not raw.strip():
+        return False
+    try:
+        override = json.loads(raw)
+        run_id, tables = override["run_id"], override["tables"]
+    except (ValueError, KeyError, TypeError) as exc:
+        raise SystemExit(f"{OVERRIDE_VARIABLE} must be JSON with run_id and tables: {exc}") from exc
+    if not isinstance(run_id, str) or not run_id or not isinstance(tables, list):
+        raise SystemExit(f"{OVERRIDE_VARIABLE} needs a non-empty run_id and a list of tables")
+    unknown = sorted(set(tables) - set(TABLES_BY_GROUP))
+    if unknown:
+        raise SystemExit(f"{OVERRIDE_VARIABLE} names unknown tables: {', '.join(unknown)}")
+    return run_id == os.environ.get(RUN_ID_ENV, "") and table.group_id in tables
+
+
 def _quality_checks(table: MartSync, count: int | None) -> str:
     assert count is not None
+    skip = _overlap_override_applies(table)
     with open_pg() as conn:
-        run_quality_checks(conn, table.spec, table.gate, count)
+        run_quality_checks(conn, table.spec, table.gate, count, skip_id_overlap=skip)
         if table.extra_checks:
             table.extra_checks(conn, table.spec, count)
     return "ok"
@@ -116,6 +144,7 @@ def _quality_checks(table: MartSync, count: int | None) -> str:
 
 def _swap() -> str:
     with open_pg() as conn:
+        assert_staging_ready_for_swap(conn, [t.spec for t in TABLES])
         swap_staging_into_target(conn, [t.spec for t in TABLES])
     return "ok"
 

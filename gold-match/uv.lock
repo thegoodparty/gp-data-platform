@@ -39,30 +39,30 @@ wheels = [
 
 [[package]]
 name = "boto3"
-version = "1.44.19"
+version = "1.44.23"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "botocore" },
     { name = "jmespath" },
     { name = "s3transfer" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/44/c7/818162a4f641b24c30e04075256817fd8f781da0b7da3fbb47c635bff433/boto3-1.44.19.tar.gz", hash = "sha256:34e1d0fd923c25435c95131e9c2da4bef1c937d2fe2655d59f200601ab53f3fd", size = 113572, upload-time = "2026-12-04T20:21:46.104Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3a/94/f7e2a3f9fa00a4e25d2e7be96ae13748c354713e88646a3d53295d009742/boto3-1.44.23.tar.gz", hash = "sha256:9f0b1f57a34c8d134fd2ad8913c143c9e9ba472cbe32259ae0a19b0fe67b003e", size = 113882, upload-time = "2026-12-10T20:18:23.209Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/96/6c/3e29cde4d4145bc5a9b550098694d8461b7c08f9925b37c92adc4d4e8b96/boto3-1.44.19-py3-none-any.whl", hash = "sha256:44a0df026f03730a3b075c0aa21262d2d8361d1457d6d9c86a038548f7e4b537", size = 140588, upload-time = "2026-12-04T20:21:44.886Z" },
+    { url = "https://files.pythonhosted.org/packages/17/22/3ae62a38bd9a4399f3e52ad131548c0c5bf2f93ea1525aa2d5cce0529630/boto3-1.44.23-py3-none-any.whl", hash = "sha256:f26832f5e8cc798122c6933390256bf08c741e3b28ec58054dad1947b0d2364f", size = 140848, upload-time = "2026-12-10T20:18:21.659Z" },
 ]
 
 [[package]]
 name = "botocore"
-version = "1.44.19"
+version = "1.44.23"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "jmespath" },
     { name = "python-dateutil" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/05/05/5f8a00fb3304d9861944b087c360ea67539ea2515188e9bc5390653237ac/botocore-1.44.19.tar.gz", hash = "sha256:52d58a57c30c460fd167c6548327636cb1c9f03e99a0a9194827589d5e843a57", size = 17807334, upload-time = "2026-12-04T20:21:40.887Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7a/a0/ae8430c1282830e1e8dc23f34f56b15325389fec8ee0e975b44513c1b576/botocore-1.44.23.tar.gz", hash = "sha256:839b05f77d46b7c2fda003c7274ae55bc3751516ad6213b707abf1687c3a6f4b", size = 17889125, upload-time = "2026-12-10T20:18:18.268Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/00/d8/2fd3579cd466dc24fddb092a767ee2addfd36914765d3499b0a2dc531eae/botocore-1.44.19-py3-none-any.whl", hash = "sha256:9988f00452e58376f2836b27af8572747f14ac00a873b3f4132efeac9c0a12a0", size = 17519907, upload-time = "2026-12-04T20:21:38.456Z" },
+    { url = "https://files.pythonhosted.org/packages/60/8a/c4f06447ec238413a350937f96ad88bd00f2b820a70a0e5a98f7a6f9f7b5/botocore-1.44.23-py3-none-any.whl", hash = "sha256:881ae605df66fd9e45da8c8147ca20807a553bdf253da7432321db5c51b4bac8", size = 17595107, upload-time = "2026-12-10T20:18:14.812Z" },
 ]
 
 [[package]]
@@ -319,7 +319,7 @@ wheels = [
 
 [[package]]
 name = "databricks-sdk"
-version = "0.172.0"
+version = "0.175.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "certifi" },
@@ -328,14 +328,14 @@ dependencies = [
     { name = "requests" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/ef/c5/b48cce20794c0ae2ab844d4768da75b231b65c62436f52e90c650247d7ee/databricks_sdk-0.172.0.tar.gz", hash = "sha256:26d5239d1ebc03d4ecfbb64a6e5aa46fa27e9e49b657fd516ac69d582839b50f", size = 1380695, upload-time = "2026-12-03T04:32:01.899Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/c6/66/f4808eb66fb4757ccd716665ac70a4e42d013fe800df50cf59f82be5728b/databricks_sdk-0.175.0.tar.gz", hash = "sha256:b1e570bd9a43676f09aec3a12797a07b759bf4ee570359751b1291b225312b99", size = 1406899, upload-time = "2026-12-10T04:31:01.15Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/32/98/d68fa011f0d2f588dc02c756898f46aafb2ddc9e74ca3eb2413dc4409bda/databricks_sdk-0.172.0-py3-none-any.whl", hash = "sha256:4959d3b5e754289200b1120674aef0e2a49ed9fa2b0e3c57bba11cd6493f04b0", size = 1323273, upload-time = "2026-12-03T04:32:00.221Z" },
+    { url = "https://files.pythonhosted.org/packages/74/00/740286c696f9280a51453a0363ea262b4aeff776fd64d0295ff01d104e57/databricks_sdk-0.175.0-py3-none-any.whl", hash = "sha256:3c2ca26cf32091c56a52c2ec23582bf198d2af916cb24ac2d7bfb112d7ebf2f0", size = 1347825, upload-time = "2026-12-10T04:30:59.664Z" },
 ]
 
 [[package]]
 name = "databricks-sql-connector"
-version = "4.10.0"
+version = "4.11.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "lz4" },
@@ -349,9 +349,9 @@ dependencies = [
     { name = "thrift" },
     { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/5a/83/8b8d2566db441135405ff95c065e3abee68b7de8219051ae5c3f2b441f15/databricks_sql_connector-4.10.0.tar.gz", hash = "sha256:b7c71566731126edfbd6a59266e53506d42253e4f5a3ebc762b8edcb5397e62e", size = 252452, upload-time = "2026-11-24T03:53:31.924Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/15/2f/dc17ed2da8832f3ab760b33e064f8e79ec325ce9f4890a0b7d031d8c3423/databricks_sql_connector-4.11.0.tar.gz", hash = "sha256:f5200ece6cf4132f97c2c93d6778aae44e4392ed5e6167f806ef7b95c4801ac9", size = 253983, upload-time = "2026-12-09T18:12:22.432Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/df/ee/aa3ac8959161062cbb7db0e5e8d599d123a0d9906814095557b8cf35fa6a/databricks_sql_connector-4.10.0-py3-none-any.whl", hash = "sha256:ee68c0214e98ccbe54b98da4990b5884a695fa4ace097d77021c1c65b617d3ff", size = 278778, upload-time = "2026-11-24T03:53:30.682Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/2c/55f4d7128ae01072a8c1eae8b6ef41b18e62e940a40fd0ca7456f55fcb5c/databricks_sql_connector-4.11.0-py3-none-any.whl", hash = "sha256:e7ca491a0329a456b0ed234eae54f00f11765fd7517b8957b052a7b6519961fe", size = 280624, upload-time = "2026-12-09T18:12:20.925Z" },
 ]
 
 [[package]]

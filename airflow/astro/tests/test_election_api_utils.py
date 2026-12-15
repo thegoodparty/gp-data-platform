@@ -127,8 +127,12 @@ class TestPruneMissingParents:
         cur = MagicMock()
         cur.rowcount = 0
         counts = iter(rowcounts)
+        # A fresh staging table: the re-run check finds no PK yet.
+        cur.fetchone.return_value = (False,)
 
-        def execute(_stmt):
+        def execute(stmt, params=None):
+            if params is not None:  # the re-run check's catalog query
+                return
             cur.rowcount = next(counts, 0)
 
         cur.execute.side_effect = execute
@@ -234,6 +238,34 @@ class TestBulkInsert:
         mock_whole.assert_not_called()  # partitioned path does not read the whole table
         conn.commit.assert_called_once()
 
+    def test_a_rerun_load_empties_staging_first_in_the_same_transaction(self):
+        """A load whose commit Airflow never recorded (a cut-off, a retry, a
+        hand clear) runs again; it must replace the rows, not append a second
+        copy, and the emptying must commit only with the inserts."""
+        conn = MagicMock()
+        cur = MagicMock()
+        conn.cursor.return_value = cur
+        order = []
+        cur.execute.side_effect = lambda sql, *a: order.append(("execute", sql))
+        conn.commit.side_effect = lambda: order.append(("commit", None))
+
+        def ev(c, sql, rows, page_size):
+            order.append(("insert", None))
+
+        with (
+            patch.object(
+                election_api_utils,
+                "read_databricks_table",
+                return_value=(["a"], _gen([[(1,), (2,)]])),
+            ),
+            patch.object(election_api_utils.psycopg2.extras, "execute_values", side_effect=ev),
+        ):
+            bulk_insert_from_databricks(conn, _spec(), "SELECT a FROM t", ["a"])
+
+        kinds = [k for k, _ in order]
+        assert kinds == ["execute", "insert", "commit"]
+        assert order[0][1].startswith("TRUNCATE ") and "_new" in order[0][1]
+
     def test_load_failure_rolls_back(self):
         """A mid-load error rolls the staging transaction back and does not commit."""
         conn = MagicMock()
@@ -325,3 +357,104 @@ class TestBulkInsert:
         assert row1[2] is None
         assert row2[1] == []
         assert row2[2] == ["Mayor"]
+
+
+class TestSkipIdOverlap:
+    """The overlap query is skipped only when asked; the other gates still run."""
+
+    def _conn(self, prior=607966):
+        cur = MagicMock()
+        cur.fetchone.side_effect = [(0,)]
+        conn = MagicMock()
+        conn.cursor.return_value = cur
+        return conn, cur
+
+    def test_skip_runs_counts_and_nulls_but_not_the_overlap_join(self, monkeypatch):
+        from include.custom_functions import election_api_utils as u
+
+        monkeypatch.setattr(u, "prior_live_state", lambda cur, spec: (True, 607966))
+        conn, cur = self._conn()
+        gate = u.QualityGate(cold_start_floor=1, min_id_overlap=0.9, not_null_columns=("id",))
+        spec = u.TableSyncSpec(target_table="Person")
+        u.run_quality_checks(conn, spec, gate, 570566, skip_id_overlap=True)
+        sql = " ".join(str(c.args[0]) for c in cur.execute.call_args_list)
+        assert " JOIN " not in sql
+        assert "IS NULL" in sql
+
+    def test_without_skip_the_overlap_gate_still_refuses(self, monkeypatch):
+        from include.custom_functions import election_api_utils as u
+
+        monkeypatch.setattr(u, "prior_live_state", lambda cur, spec: (True, 607966))
+        cur = MagicMock()
+        cur.fetchone.side_effect = [(479238,)]
+        conn = MagicMock()
+        conn.cursor.return_value = cur
+        gate = u.QualityGate(cold_start_floor=1, min_id_overlap=0.9)
+        with pytest.raises(ValueError, match="staged id overlap 479238/607966"):
+            u.run_quality_checks(conn, u.TableSyncSpec(target_table="Person"), gate, 570566)
+
+
+class TestRerunSafeConstraints:
+    """A re-run after a committed constraint build (a lost result, a resumed
+    run) must not try to add the primary key a second time."""
+
+    def _conn(self, fetches):
+        cur = MagicMock()
+        cur.fetchone.side_effect = fetches
+        cur.rowcount = 0
+        conn = MagicMock()
+        conn.cursor.return_value = cur
+        return conn, cur
+
+    def test_an_already_built_table_returns_its_rows_and_runs_no_ddl(self):
+        from include.custom_functions import election_api_utils as u
+
+        conn, cur = self._conn([(True,), (610025,)])
+        spec = u.TableSyncSpec(target_table="OfficeHolder")
+        assert u.apply_constraints(conn, spec, 610025) == 610025
+        sql = " ".join(str(c.args[0]) for c in cur.execute.call_args_list)
+        assert "ADD CONSTRAINT" not in sql and "DELETE FROM" not in sql and "CREATE " not in sql
+
+    def test_the_count_is_the_tables_not_the_one_passed_in(self):
+        """A committed prune already removed rows; the gate must weigh what is there."""
+        from include.custom_functions import election_api_utils as u
+
+        conn, _ = self._conn([(True,), (608000,)])
+        spec = u.TableSyncSpec(target_table="OfficeHolder")
+        assert u.apply_constraints(conn, spec, 610025) == 608000
+
+    def test_a_fresh_table_still_gets_its_constraints(self):
+        from include.custom_functions import election_api_utils as u
+
+        conn, cur = self._conn([(False,)])
+        spec = u.TableSyncSpec(target_table="OfficeHolder")
+        u.apply_constraints(conn, spec, 610025)
+        sql = " ".join(str(c.args[0]) for c in cur.execute.call_args_list)
+        assert 'ADD CONSTRAINT "OfficeHolder_new_pkey" PRIMARY KEY' in sql
+
+
+class TestStagingReadyForSwap:
+    """Before the swap renames anything, every staging table must exist and
+    carry its PK; otherwise fail naming the tables, not on a rename halfway."""
+
+    def _conn(self, present):
+        cur = MagicMock()
+        cur.fetchall.return_value = [(name,) for name in present]
+        conn = MagicMock()
+        conn.cursor.return_value = cur
+        return conn
+
+    def test_all_ready_passes(self):
+        from include.custom_functions import election_api_utils as u
+
+        specs = [u.TableSyncSpec(target_table=t) for t in ("Race", "Candidacy")]
+        u.assert_staging_ready_for_swap(self._conn(["Race_new", "Candidacy_new"]), specs)
+
+    def test_a_table_without_its_pk_is_named(self):
+        from include.custom_functions import election_api_utils as u
+
+        specs = [u.TableSyncSpec(target_table=t) for t in ("Race", "Candidacy", "Stance")]
+        with pytest.raises(ValueError) as exc:
+            u.assert_staging_ready_for_swap(self._conn(["Race_new"]), specs)
+        assert "Candidacy" in str(exc.value) and "Stance" in str(exc.value)
+        assert "build_indexes_and_fk" in str(exc.value)

@@ -2,11 +2,8 @@
 
 import itertools
 import logging
-import sys
 from pathlib import Path
-from unittest.mock import patch
 
-import pytest
 from airflow.models import DagBag
 from include.custom_functions.election_api_tables import TABLES
 from include.operators.vpc_ecs import VpcEcsTaskOperator
@@ -25,7 +22,7 @@ def _task(task_id):
 
 
 def test_task_count():
-    assert len(_DAG.tasks) == 16 * 4 + 3
+    assert len(_DAG.tasks) == 16 * 4 + 2
 
 
 def test_every_step_is_a_vpc_ecs_task():
@@ -34,7 +31,6 @@ def test_every_step_is_a_vpc_ecs_task():
             assert isinstance(_task(f"{table.group_id}.{step}"), VpcEcsTaskOperator)
     for task_id in ("swap", "drop_old"):
         assert isinstance(_task(task_id), VpcEcsTaskOperator)
-    assert not isinstance(_task("cutover_enabled"), VpcEcsTaskOperator)
 
 
 def test_each_step_runs_its_own_cli_step():
@@ -66,23 +62,17 @@ def test_counts_flow_through_xcom():
     assert "xcom_pull(task_ids='district.build_indexes_and_fk')" in command("district.quality_checks")
 
 
-def test_swap_is_gated():
-    gate = _task("cutover_enabled")
-    assert "cutover_enabled" in _task("swap").upstream_task_ids
+def test_swap_waits_for_every_tables_checks():
+    """No switch: the swap runs once every table's quality gate has passed."""
+    swap = _task("swap")
     assert "swap" in _task("drop_old").upstream_task_ids
     for table in TABLES:
-        assert f"{table.group_id}.quality_checks" in gate.upstream_task_ids
+        assert f"{table.group_id}.quality_checks" in swap.upstream_task_ids
 
 
-@pytest.mark.parametrize(("value", "expected"), [(None, False), ("false", False), ("TRUE", True)])
-def test_rehearsal_skips_swap_and_drop(value, expected):
-    module = sys.modules[_task("cutover_enabled").python_callable.__module__]
-
-    def get(name, default=None):
-        return default if value is None else value
-
-    with patch.object(module.Variable, "get", side_effect=get):
-        assert _task("cutover_enabled").python_callable() is expected
+def test_there_is_no_swap_switch():
+    """A missing Variable must never silently stop the sync publishing."""
+    assert "cutover_enabled" not in _DAG.task_ids
 
 
 def test_every_step_runs_the_image_built_from_this_code():
@@ -133,3 +123,12 @@ def test_each_load_waits_only_for_its_own_build():
     for table in TABLES:
         load = _task(f"{table.group_id}.load_staging")
         assert load.upstream_task_ids == {f"{table.group_id}.build_staging"}
+
+
+def test_every_step_knows_its_run_and_the_override():
+    """The one-time id-overlap override is matched against the run id, so every
+    step must receive both."""
+    for t in _DAG.tasks:
+        if isinstance(t, VpcEcsTaskOperator):
+            assert t.environment["ELECTION_API_RUN_ID"] == "{{ run_id }}", t.task_id
+            assert "election_api_skip_id_overlap" in t.environment["AIRFLOW_VAR_ELECTION_API_SKIP_ID_OVERLAP"]

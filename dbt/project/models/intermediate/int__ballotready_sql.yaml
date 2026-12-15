@@ -110,6 +110,14 @@ models:
   - name: int__enhanced_race
     description: "Intermediate model that enhances the race data from the BallotReady API"
     columns:
+      - name: is_missing_upstream
+        description: >
+          True for a future race the latest complete weekly BallotReady listing did
+          not return, so BallotReady deleted it or moved it to another election.
+          The race is kept so references to it still resolve; consumers that list
+          offices to choose from should exclude it.
+        data_tests:
+          - not_null
       - name: id
         description: "UUID of the race"
         tests:

@@ -10,6 +10,12 @@ from include.custom_functions.election_api_tables import TABLES, TABLES_BY_GROUP
 
 
 @pytest.fixture(autouse=True)
+def staging_ready(monkeypatch):
+    """Every staging table has its PK unless a test says otherwise."""
+    monkeypatch.setattr(steps, "assert_staging_ready_for_swap", lambda conn, specs: None)
+
+
+@pytest.fixture(autouse=True)
 def matching_fingerprint(monkeypatch):
     """As the DAG sets it: the same code on both sides."""
     monkeypatch.setenv(steps.FINGERPRINT_ENV, steps.code_fingerprint())
@@ -86,7 +92,7 @@ def test_build_indexes_passes_the_count_and_prints_what_remains(pg, monkeypatch,
     assert _last_line(capsys) == "1200"
 
 
-def test_quality_checks_runs_the_extra_checks(pg, monkeypatch, capsys):
+def test_quality_checks_runs_the_extra_checks(pg, variables, monkeypatch, capsys):
     table = next(t for t in TABLES if t.extra_checks is not None)
     run = MagicMock()
     extra = MagicMock()
@@ -221,3 +227,85 @@ def test_the_result_is_printed_with_its_marker(pg, monkeypatch, capsys):
     monkeypatch.setattr(steps, "swap_staging_into_target", MagicMock())
     steps.main(["swap"])
     assert "RESULT ok" in capsys.readouterr().out.splitlines()
+
+
+# --- the one-time id-overlap override -------------------------------------
+
+
+@pytest.fixture
+def gate_calls(pg, monkeypatch):
+    calls = []
+
+    def fake_run(conn, spec, gate, count, skip_id_overlap=False):
+        calls.append({"table": spec.target_table, "skip_id_overlap": skip_id_overlap})
+
+    monkeypatch.setattr(steps, "run_quality_checks", fake_run)
+    return calls
+
+
+def _quality(table, *extra):
+    steps.main(["quality-checks", "--table", table, "--count", "570566", *extra])
+
+
+def test_the_id_overlap_runs_unless_this_run_was_named(gate_calls, variables, monkeypatch):
+    monkeypatch.setenv(steps.RUN_ID_ENV, "manual__2026-12-15")
+    _quality("person")
+    assert gate_calls == [{"table": "Person", "skip_id_overlap": False}]
+
+
+def test_the_named_run_skips_only_the_named_tables_overlap(gate_calls, variables, monkeypatch):
+    variables[steps.OVERRIDE_VARIABLE] = '{"run_id": "manual__2026-12-15", "tables": ["person"]}'
+    monkeypatch.setenv(steps.RUN_ID_ENV, "manual__2026-12-15")
+    _quality("person")
+    _quality("district")
+    assert gate_calls == [
+        {"table": "Person", "skip_id_overlap": True},
+        {"table": "District", "skip_id_overlap": False},
+    ]
+
+
+def test_any_other_run_ignores_a_stale_override(gate_calls, variables, monkeypatch):
+    """Left set by mistake, the override must not reach the next nightly run."""
+    variables[steps.OVERRIDE_VARIABLE] = '{"run_id": "manual__2026-12-15", "tables": ["person"]}'
+    monkeypatch.setenv(steps.RUN_ID_ENV, "scheduled__2026-12-16T22:00:00+00:00")
+    _quality("person")
+    assert gate_calls == [{"table": "Person", "skip_id_overlap": False}]
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["not json", '{"tables": ["person"]}', '{"run_id": "manual__x"}', '{"run_id": "", "tables": ["person"]}'],
+)
+def test_a_malformed_override_fails_the_step(gate_calls, variables, monkeypatch, value):
+    variables[steps.OVERRIDE_VARIABLE] = value
+    monkeypatch.setenv(steps.RUN_ID_ENV, "manual__x")
+    with pytest.raises(SystemExit):
+        _quality("person")
+    assert gate_calls == []
+
+
+def test_an_override_naming_an_unknown_table_fails_the_step(gate_calls, variables, monkeypatch):
+    variables[steps.OVERRIDE_VARIABLE] = '{"run_id": "manual__x", "tables": ["persn"]}'
+    monkeypatch.setenv(steps.RUN_ID_ENV, "manual__x")
+    with pytest.raises(SystemExit):
+        _quality("person")
+
+
+def test_swap_checks_every_staging_table_is_ready_first(pg, monkeypatch, capsys):
+    order = []
+    monkeypatch.setattr(steps, "assert_staging_ready_for_swap", lambda conn, specs: order.append("ready"))
+    monkeypatch.setattr(steps, "swap_staging_into_target", lambda conn, specs: order.append("swap"))
+    assert steps.main(["swap"]) == 0
+    assert order == ["ready", "swap"]
+
+
+def test_swap_does_not_start_when_a_table_is_not_ready(pg, monkeypatch):
+    def not_ready(conn, specs):
+        raise ValueError("staging not ready for the swap: Candidacy")
+
+    swap = MagicMock()
+    monkeypatch.setattr(steps, "assert_staging_ready_for_swap", not_ready)
+    monkeypatch.setattr(steps, "swap_staging_into_target", swap)
+    with pytest.raises(ValueError, match="Candidacy"):
+        steps.main(["swap"])
+    swap.assert_not_called()

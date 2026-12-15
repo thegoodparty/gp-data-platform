@@ -456,12 +456,12 @@ class TestElectionApiSwapVerification:
     @pytest.mark.parametrize(("task_state", "should_raise"), [("success", False), ("skipped", True)])
     def test_a_skipped_swap_task_is_not_accepted_as_a_completed_sync(self, task_state, should_raise):
         """Failure this catches: the election-api sync DAG completing
-        successfully while its swap task was silently skipped --
-        cutover_enabled's short-circuit makes that a normal DAG success, not
-        a failure, so the DAG-level state alone cannot catch it.
+        while its swap task did not run -- a skipped task is a normal DAG
+        outcome in Airflow, not a failure, so the DAG-level state alone
+        cannot catch it.
         """
         if should_raise:
-            with pytest.raises(RuntimeError, match="election_api_swap_enabled"):
+            with pytest.raises(RuntimeError, match="swap task state is 'skipped'"):
                 _assert_swap_succeeded(task_state)
         else:
             _assert_swap_succeeded(task_state)
