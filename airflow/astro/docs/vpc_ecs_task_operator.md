@@ -59,17 +59,26 @@ Everything else is fixed:
   a second one next to it
 - the task stops if the Airflow task fails
 - a step that has not finished after three hours fails (`waiter_max_attempts`, which a step can raise)
-- the container's last log line is pushed as the task's XCom
+- the step's `RESULT` line is pushed as the task's XCom
 
-### The last-line contract
+### The result-line contract
 
-A step returns a value by printing it as the last line of its log. The
-operator pushes that line as XCom, and a later step reads it with
-`{{ ti.xcom_pull(task_ids='...') }}`. The value is always a string. Print it
-only after everything that logs, connection closes included, has finished. A
-step that consumes a number should parse it strictly (`argparse` `type=int`),
-so a missing upstream value (`None`) fails the step rather than turning into a
-zero.
+A step returns a value by printing it on a line that starts `RESULT `, after
+its work is done. The operator pushes the rest of that line as XCom, and a
+later step reads it with `{{ ti.xcom_pull(task_ids='...') }}`. The value is
+always a string.
+
+- The result is the newest `RESULT ` line in the last 200 lines of the task's
+  log stream. A library may log after it (the Databricks connector does, at
+  interpreter shutdown) without displacing it.
+- CloudWatch can answer a read from the end of a stream with an empty page
+  while the stream holds events, and can lag a few seconds behind the
+  container's exit. The operator follows the paging token back, and reads up
+  to four times, five seconds apart, before it fails the task for a missing
+  result.
+- A step that consumes a number should parse it strictly (`argparse`
+  `type=int`), so a missing upstream value (`None`) fails the step rather than
+  turning into a zero.
 
 ### Which image runs
 

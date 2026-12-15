@@ -210,6 +210,14 @@ def test_the_launcher_gets_the_rendered_command_and_environment(launcher):
 # --- the step's result, read from the log ---------------------------------
 
 
+@pytest.fixture(autouse=True)
+def no_wait(monkeypatch):
+    """The result read waits between re-reads; tests don't."""
+    sleeps = []
+    monkeypatch.setattr(vpc_ecs.time, "sleep", sleeps.append)
+    return sleeps
+
+
 def _logs(monkeypatch, messages):
     """Stub CloudWatch: the stream holds `messages`, oldest first."""
     client = MagicMock()
@@ -267,3 +275,63 @@ def test_a_step_that_printed_no_result_fails_rather_than_passing_a_log_line_on(c
 def test_an_unmarked_number_is_not_mistaken_for_the_result(config, monkeypatch):
     _logs(monkeypatch, ["RESULT 12", "99"])
     assert _finish(_completed(monkeypatch, config)) == "12"
+
+
+def _paged_logs(monkeypatch, pages):
+    """Stub CloudWatch's backward paging: `pages` is newest first, each a list of
+    messages; an empty page with a token is what GetLogEvents can return while
+    older events still exist. The token stops changing at the start of the stream."""
+    client = MagicMock()
+    calls = []
+
+    def get_log_events(**kwargs):
+        calls.append(kwargs)
+        i = int(kwargs.get("nextToken", "b0")[1:])
+        page = pages[i] if i < len(pages) else []
+        nxt = f"b{min(i + 1, len(pages))}"
+        return {"events": [{"message": m} for m in page], "nextBackwardToken": nxt}
+
+    client.get_log_events.side_effect = get_log_events
+    monkeypatch.setattr(vpc_ecs, "_logs_client", lambda op: client)
+    return calls
+
+
+def test_an_empty_first_page_does_not_hide_the_result(config, monkeypatch):
+    """GetLogEvents may answer with no events and a token while the stream holds
+    them: three prod tasks failed on their first try that way, with the RESULT
+    line already in CloudWatch. The read follows the token back."""
+    calls = _paged_logs(monkeypatch, [[], ["RESULT ok"]])
+    assert _finish(_completed(monkeypatch, config)) == "ok"
+    assert calls[1]["nextToken"] == "b1"
+    assert calls[1]["startFromHead"] is False
+
+
+def test_paging_stops_at_the_start_of_the_stream(config, monkeypatch, no_wait):
+    """No RESULT anywhere: each read pages back to the stream's start (token
+    unchanged) and stops, and the whole read gives up after its re-reads."""
+    calls = _paged_logs(monkeypatch, [[], ["INFO only"]])
+    with pytest.raises(RuntimeError, match="RESULT"):
+        _finish(_completed(monkeypatch, config))
+    reads = vpc_ecs._RESULT_READ_ATTEMPTS
+    assert len(calls) == reads * 3  # empty page, the INFO page, the unchanged token
+    assert no_wait == [vpc_ecs._RESULT_READ_WAIT_SECONDS] * (reads - 1)
+
+
+def test_a_result_that_lands_late_is_found_on_a_re_read(config, monkeypatch):
+    """CloudWatch can lag the container's exit: the first read sees the stream
+    without its last line, a later read sees it."""
+    client = MagicMock()
+    reads = iter([["INFO done"], ["INFO done", "RESULT 20"]])
+    client.get_log_events.side_effect = lambda **kw: {
+        "events": [{"message": m} for m in next(reads)],
+    }  # no token: each read is one page, so only a re-read can see the line
+    monkeypatch.setattr(vpc_ecs, "_logs_client", lambda op: client)
+    assert _finish(_completed(monkeypatch, config)) == "20"
+    assert client.get_log_events.call_count == 2
+
+
+def test_the_read_looks_only_as_far_back_as_the_tail(config, monkeypatch):
+    """A RESULT line older than the last 200 lines is not the step's result."""
+    _paged_logs(monkeypatch, [["x"] * 150, ["y"] * 150, ["RESULT old"]])
+    with pytest.raises(RuntimeError, match="RESULT"):
+        _finish(_completed(monkeypatch, config))
