@@ -5,7 +5,8 @@ Why this exists: the `databricks` CLI has no "run a query" command, so SQL must 
 through the Statement Execution REST API (`api post /api/2.0/sql/statements`).
 Hand-building that `--json '{...}'` call is fine for `SELECT 1` but breaks the moment
 the SQL contains quotes, newlines, or JSON-path syntax like `details:office::string`.
-This wrapper json-encodes the SQL safely, pins the warehouse + OAuth profile, drops any
+This wrapper json-encodes the SQL safely, pins the warehouse, uses the CLI's default
+OAuth profile (or --profile / DATABRICKS_CONFIG_PROFILE), drops any
 stale DATABRICKS_TOKEN so OAuth is used unambiguously, polls until the statement
 finishes, and pages through result chunks.
 
@@ -24,7 +25,9 @@ import subprocess
 import sys
 import time
 
-PROFILE = "dbc-3d8ca484-79f3"
+# None defers to the CLI: DATABRICKS_CONFIG_PROFILE, else the profile marked Default.
+# Profile names are per machine, so none is hardcoded here.
+PROFILE = None
 WAREHOUSE_ID = "18583d8b081c6486"  # serverless Starter warehouse (auto-starts)
 STATEMENTS = "/api/2.0/sql/statements"
 
@@ -38,7 +41,9 @@ def _cli(method, path, body=None):
     # Strip DATABRICKS_TOKEN/HOST so the OAuth profile wins. A stale PAT in the env
     # otherwise risks a wrong-credential auth failure once it is revoked.
     env = {k: v for k, v in os.environ.items() if k not in ("DATABRICKS_TOKEN", "DATABRICKS_HOST")}
-    cmd = ["databricks", "api", method, path, "-p", PROFILE]
+    cmd = ["databricks", "api", method, path]
+    if PROFILE:
+        cmd += ["-p", PROFILE]
     if body is not None:
         cmd += ["--json", json.dumps(body)]
     p = subprocess.run(cmd, capture_output=True, text=True, env=env)
@@ -90,10 +95,13 @@ def main():
     ap.add_argument("--schema", help="default schema for unqualified names")
     ap.add_argument("--warehouse", default=WAREHOUSE_ID, help="warehouse id override")
     ap.add_argument("--limit", type=int, help="max rows to print (safety cap)")
+    ap.add_argument("--profile", help="CLI auth profile (default: the CLI's own default)")
     fmt = ap.add_mutually_exclusive_group()
     fmt.add_argument("--csv", action="store_true", help="CSV output")
     fmt.add_argument("--json", action="store_true", help="raw row JSON")
     args = ap.parse_args()
+    global PROFILE
+    PROFILE = args.profile or PROFILE
 
     if args.file:
         with open(args.file) as fh:
