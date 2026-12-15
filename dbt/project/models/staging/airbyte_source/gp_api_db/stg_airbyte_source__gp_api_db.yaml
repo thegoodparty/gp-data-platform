@@ -535,6 +535,13 @@ models:
           - not_null
       - name: position_id
         description: "Election-api position UUID for BallotReady-sourced offices"
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('m_election_api__position')
+                field: id
+              config:
+                severity: warn
       - name: custom_position_name
         description: "Free-text position name for custom offices"
       - name: override_district_id
