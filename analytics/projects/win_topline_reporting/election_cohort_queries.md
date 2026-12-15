@@ -68,8 +68,7 @@ with cand as (
       and cast(user_id as string) not in (
         -- canonical internal rule, same as int__civics_internal_persons and election_cohort.py
         select cast(id as string) from goodparty_data_catalog.dbt.stg_gp_api__user
-        where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
-           or arrays_overlap(from_json(roles, 'array<string>'), array('admin', 'sales')))
+        where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%'))
 ),
 ballot as (
     -- product column landed 2026-08-25; earlier answers live only in the JSON archive
@@ -141,8 +140,7 @@ with cand as (
     where is_latest_version and not is_demo and election_date = date'2026-11-03' and cast(user_id as string) not in (
         -- canonical internal rule, same as int__civics_internal_persons and election_cohort.py
         select cast(id as string) from goodparty_data_catalog.dbt.stg_gp_api__user
-        where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
-           or arrays_overlap(from_json(roles, 'array<string>'), array('admin', 'sales')))
+        where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%'))
 ),
 ballot as (select c.user_id, case max(case coalesce(rc.ballot_status, get_json_object(rc.data,'$.onboarding.ballotStatus')) when 'on-ballot' then 4 when 'qualified-not-filed' then 3 when 'considering' then 2 when 'testing' then 1 end) when 4 then 'on-ballot' when 3 then 'qualified-not-filed' when 2 then 'considering' when 1 then 'testing' end ballot_status from cand c join goodparty_data_catalog.airbyte_source.gp_api_db_campaign rc on cast(rc.id as string) = c.campaign_id group by 1),
 j as (
@@ -176,8 +174,7 @@ left join goodparty_data_catalog.mart_civics.candidacy_stage cs on cs.gp_candida
 where c.is_latest_version and not c.is_demo and c.election_date = date'2026-11-03' and cast(c.user_id as string) not in (
         -- canonical internal rule, same as int__civics_internal_persons and election_cohort.py
         select cast(id as string) from goodparty_data_catalog.dbt.stg_gp_api__user
-        where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
-           or arrays_overlap(from_json(roles, 'array<string>'), array('admin', 'sales')))
+        where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%'))
 ```
 
 ### C. Entity-resolution clusters vs in-race name match, by ballot answer
@@ -190,8 +187,7 @@ with cand as (
     where is_latest_version and not is_demo and election_date = date'2026-11-03' and cast(user_id as string) not in (
         -- canonical internal rule, same as int__civics_internal_persons and election_cohort.py
         select cast(id as string) from goodparty_data_catalog.dbt.stg_gp_api__user
-        where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
-           or arrays_overlap(from_json(roles, 'array<string>'), array('admin', 'sales')))
+        where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%'))
 ),
 ballot as (select c.user_id, case max(case coalesce(rc.ballot_status, get_json_object(rc.data,'$.onboarding.ballotStatus')) when 'on-ballot' then 4 when 'qualified-not-filed' then 3 when 'considering' then 2 when 'testing' then 1 end) when 4 then 'on-ballot' when 3 then 'qualified-not-filed' when 2 then 'considering' when 1 then 'testing' end ballot_status from cand c join goodparty_data_catalog.airbyte_source.gp_api_db_campaign rc on cast(rc.id as string) = c.campaign_id group by 1),
 rg as (select r.database_id br_race_id, r.position.databaseid br_position_id from goodparty_data_catalog.dbt.stg_airbyte_source__ballotready_api_race r join goodparty_data_catalog.dbt.stg_airbyte_source__ballotready_api_election e on r.election.databaseid = e.database_id where not coalesce(r.is_primary,false) and not coalesce(r.is_runoff,false) and not coalesce(r.is_recall,false) and e.election_day = date'2026-11-03'),
@@ -231,8 +227,7 @@ with cand as (
     where is_latest_version and not is_demo and election_date = date'2026-11-03' and cast(user_id as string) not in (
         -- canonical internal rule, same as int__civics_internal_persons and election_cohort.py
         select cast(id as string) from goodparty_data_catalog.dbt.stg_gp_api__user
-        where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
-           or arrays_overlap(from_json(roles, 'array<string>'), array('admin', 'sales')))
+        where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%'))
 ),
 ballot as (
     select c.user_id, case max(case coalesce(rc.ballot_status, get_json_object(rc.data,'$.onboarding.ballotStatus')) when 'on-ballot' then 4 when 'qualified-not-filed' then 3 when 'considering' then 2 when 'testing' then 1 end) when 4 then 'on-ballot' when 3 then 'qualified-not-filed' when 2 then 'considering' when 1 then 'testing' end ballot_status
@@ -294,8 +289,7 @@ with cand as (
     where is_latest_version and not is_demo and election_date = date'2026-11-03' and cast(user_id as string) not in (
         -- canonical internal rule, same as int__civics_internal_persons and election_cohort.py
         select cast(id as string) from goodparty_data_catalog.dbt.stg_gp_api__user
-        where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
-           or arrays_overlap(from_json(roles, 'array<string>'), array('admin', 'sales')))
+        where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%'))
 ),
 rg as (
     select r.database_id br_race_id, r.position.databaseid br_position_id
@@ -355,8 +349,7 @@ with cand as (
     where is_latest_version and not is_demo and election_date = date'2026-11-03' and cast(user_id as string) not in (
         -- canonical internal rule, same as int__civics_internal_persons and election_cohort.py
         select cast(id as string) from goodparty_data_catalog.dbt.stg_gp_api__user
-        where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
-           or arrays_overlap(from_json(roles, 'array<string>'), array('admin', 'sales')))
+        where regexp_extract(lower(email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%'))
 ),
 ballot as (
     select c.user_id, case max(case coalesce(rc.ballot_status, get_json_object(rc.data,'$.onboarding.ballotStatus')) when 'on-ballot' then 4 when 'qualified-not-filed' then 3 when 'considering' then 2 when 'testing' then 1 end) when 4 then 'on-ballot' when 3 then 'qualified-not-filed' when 2 then 'considering' when 1 then 'testing' end ballot_status

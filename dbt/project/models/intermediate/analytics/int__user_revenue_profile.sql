@@ -101,14 +101,13 @@ with
         where stripe_customer_id is not null
     ),
 
-    -- The campaign archive begins 2026-04-13, so a user already Pro at first
-    -- sighting has no observable transition and is excluded: taking their
-    -- first snapshot as a start date would date 1,754 users to the day the
-    -- archive opened. Only the 95 that flipped while under observation count.
+    -- A user already Pro when the archive opened (2026-04-13) has no
+    -- observable transition. Live rows carry updated_at, not an observation
+    -- time, so only archived rows date the first sighting.
     pro_versions as (
         select
             user_id,
-            min(observed_at) as first_seen_at,
+            min(case when not is_live_version then observed_at end) as first_seen_at,
             min(case when is_pro then observed_at end) as first_pro_seen_at
         from {{ ref("int__civics_campaign_versions") }}
         group by user_id
