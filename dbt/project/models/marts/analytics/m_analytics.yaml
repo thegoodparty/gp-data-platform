@@ -5226,6 +5226,13 @@ models:
       every product stage carries the date it was first reached. Covers every
       office, including win offices never started; filter on serve_start_status
       or is_pilot_eligible for the pilot population.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "not is_panel_complete or panel_completed_at is not null"
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "hubspot_url is null or hubspot_contact_id is not null"
     columns:
       - name: elected_office_id
         description: gp-api elected office id. Primary key.
@@ -5261,7 +5268,7 @@ models:
         databricks_tags:
           open: "true"
       - name: is_pilot_eligible
-        description: Stage 1. Sitting and CaS supported.
+        description: Stage 1. Sitting, CaS supported and in the Serve ICP.
         databricks_tags:
           open: "true"
       - name: serve_meeting_booked
@@ -5366,6 +5373,82 @@ models:
       - name: is_in_funnel
         description: >
           Pilot eligible or joined before the pilot. The dashboard's population.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null
+      - name: is_serve_icp
+        description: The office is in the Serve ideal customer profile.
+        databricks_tags:
+          open: "true"
+      - name: registered_at
+        description: When the official signed up to GoodParty.
+      - name: is_incumbent
+        description: The candidacy behind the office was an incumbent's.
+      - name: office_category
+        description: Office category of the candidacy behind the office.
+      - name: office_level
+        description: Office level (local, county, state...) of the candidacy.
+      - name: state
+        description: State of the candidacy behind the office.
+      - name: is_pro
+        description: The candidacy behind the office was on Pro.
+      - name: display_name
+        description: >
+          First initial and last name ("J. Smith"), so the follow-up list
+          identifies an official without the full name.
+      - name: hubspot_url
+        description: Link to the official's HubSpot contact.
+        databricks_tags:
+          open: "true"
+      - name: amplitude_url
+        description: Link to the official's Amplitude user.
+        databricks_tags:
+          open: "true"
+      - name: current_stage_number
+        description: Furthest stage reached, 0 to 8.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null
+      - name: current_stage
+        description: >
+          Furthest stage reached, as a label that sorts in stage order. 0 means
+          not eligible and no panel.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - 0_not_eligible
+                  - 1_eligible
+                  - 2_meeting_booked
+                  - 3_meeting_attended
+                  - 4_panel_set_up
+                  - 5_panel_complete
+                  - 6_panel_outreach
+                  - 7_reported_back
+                  - 8_did_it_again
+      - name: current_stage_at
+        description: >
+          When the official reached their furthest stage. Null for stages 0 to
+          3, which HubSpot does not date.
+        databricks_tags:
+          open: "true"
+      - name: days_at_stage
+        description: Days since current_stage_at.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: has_skipped_stage
+        description: >
+          Reached a stage without an earlier one after eligibility, such as a
+          panel with no call recorded.
         databricks_tags:
           open: "true"
         data_tests:
