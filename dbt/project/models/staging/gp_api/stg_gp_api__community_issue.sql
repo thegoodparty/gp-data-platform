@@ -1,21 +1,15 @@
-with
-    source as (select * from {{ source("gp_api", "community_issue") }}),
-    renamed as (
-        select
-            {{ adapter.quote("id") }},
-            {{ adapter.quote("organization_slug") }},
-            {{ adapter.quote("list") }},
-            {{ adapter.quote("rank") }},
-            {{ adapter.quote("category") }},
-            {{ adapter.quote("priority") }},
-            {{ adapter.quote("title") }},
-            {{ adapter.quote("summary") }},
-            {{ adapter.quote("detail") }},
-            {{ adapter.quote("last_refreshed_run_id") }},
-            cast(`created_at` as timestamp) as `created_at`,
-            cast(`updated_at` as timestamp) as `updated_at`,
-            cast(`archived_at` as timestamp) as `archived_at`
-        from source
-    )
-select *
-from renamed
+select
+    id,
+    organization_slug,
+    `list`,
+    `rank`,
+    category,
+    priority,
+    title,
+    summary,
+    detail,
+    last_refreshed_run_id,
+    created_at::timestamp as created_at,
+    updated_at::timestamp as updated_at,
+    archived_at::timestamp as archived_at
+from {{ source("gp_api", "community_issue") }}

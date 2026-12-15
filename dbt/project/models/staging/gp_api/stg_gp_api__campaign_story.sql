@@ -1,14 +1,8 @@
-with
-    source as (select * from {{ source("gp_api", "campaign_story") }}),
-    renamed as (
-        select
-            id,
-            campaign_id,
-            background,
-            rewrite_count,
-            cast(`created_at` as timestamp) as `created_at`,
-            cast(`updated_at` as timestamp) as `updated_at`
-        from source
-    )
-select *
-from renamed
+select
+    id,
+    campaign_id,
+    background,
+    rewrite_count,
+    created_at::timestamp as created_at,
+    updated_at::timestamp as updated_at
+from {{ source("gp_api", "campaign_story") }}

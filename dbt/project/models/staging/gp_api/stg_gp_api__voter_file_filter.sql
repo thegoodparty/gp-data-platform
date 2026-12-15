@@ -50,92 +50,46 @@
     "veteran": ["veteran_yes", "veteran_unknown"],
     "business_owner": ["business_owner_yes", "business_owner_unknown"],
 } %}
--- The saved audience behind an outreach send, with the demographic choices that
--- tell a targeted audience from a whole-district one. A family narrows the
--- audience only when some but not all of its options are ticked: every age band
--- ticked is the same audience as none. Each family counts once, so
--- "homeowners, college degree" is two dimensions.
-with
-    source as (
-        select
-            * except (
-                `created_at`,
-                `first_used_for_outreach_at`,
-                `geo_members_resolved_at`,
-                `sampled_at`,
-                `updated_at`
-            ),
-            cast(`created_at` as timestamp_ntz) as `created_at`,
-            cast(
-                `first_used_for_outreach_at` as timestamp_ntz
-            ) as `first_used_for_outreach_at`,
-            cast(
-                `geo_members_resolved_at` as timestamp_ntz
-            ) as `geo_members_resolved_at`,
-            cast(`sampled_at` as timestamp_ntz) as `sampled_at`,
-            cast(`updated_at` as timestamp_ntz) as `updated_at`
-        from {{ source("gp_api", "voter_file_filter") }}
-    ),
-
-    ticked as (
-        select
-            id as voter_file_filter_id,
-            name as filter_name,
-            created_at,
-            updated_at,
-            first_used_for_outreach_at,
-            recommended_intent,
-            coalesce(recommended_modified, false) as is_recommended_modified,
-            {%- for family, cols in families.items() %}
-                {% for col in cols -%}
-                    cast(coalesce({{ col }}, false) as int){{ " + " if not loop.last }}
-                {%- endfor %} as {{ family }}_ticked,
-            {%- endfor %}
-            {%- for band_set, cols in age_bands.items() %}
-                {% for col in cols -%}
-                    cast(coalesce({{ col }}, false) as int){{ " + " if not loop.last }}
-                {%- endfor %} as age_{{ band_set }}_ticked,
-            {%- endfor %}
-            cast(coalesce(age_unknown, false) as int) as age_unknown_ticked,
-            coalesce(
-                size(from_json(income_ranges, 'array<string>')), 0
-            ) as income_ticked,
-            coalesce(
-                size(from_json(language_codes, 'array<string>')), 0
-            ) as language_ticked
-        from source
-    ),
-
-    flagged as (
-        select
-            * except (
-                `{%- for family in families %}{{ family }}_ticked`,
-                `{% endfor -%}
-                age_old_ticked`,
-                `age_new_ticked`,
-                `age_unknown_ticked`,
-                `income_ticked`,
-                `language_ticked`
-            ),
-            case
-                when age_new_ticked > 0
-                then age_new_ticked + age_unknown_ticked between 1 and 5
-                else age_old_ticked between 1 and 3
-            end as has_age_filter,
-            {%- for family, cols in families.items() %}
-                {{ family }}_ticked
-                between 1 and {{ cols | length - 1 }} as has_{{ family }}_filter,
-            {%- endfor %}
-            -- Nine income bands and four language options in the product.
-            income_ticked between 1 and 8 as has_income_filter,
-            language_ticked between 1 and 3 as has_language_filter
-        from ticked
-    )
-
+{#- A family narrows the audience only when some but not all of its options
+    are ticked. Age has two band sets; the newer one adds an unknown option. -#}
+{%- macro ticked(cols) -%}
+    {%- for col in cols -%}
+        coalesce({{ col }}, false)::int{{ " + " if not loop.last }}
+    {%- endfor -%}
+{%- endmacro -%}
+{%- set flags = {
+    "age": "case when "
+    ~ ticked(age_bands["new"])
+    ~ " > 0 then "
+    ~ ticked(age_bands["new"] + ["age_unknown"])
+    ~ " between 1 and 5 else "
+    ~ ticked(age_bands["old"])
+    ~ " between 1 and 3 end",
+    "income": "coalesce(size(from_json(income_ranges, 'array<string>')), 0) between 1 and 8",
+    "language": "coalesce(size(from_json(language_codes, 'array<string>')), 0) between 1 and 3",
+} -%}
+{%- for family, cols in families.items() -%}
+    {%- do flags.update(
+        {
+            family: "("
+            ~ ticked(cols)
+            ~ ") between 1 and "
+            ~ (cols | length - 1)
+        }
+    ) -%}
+{%- endfor -%}
 select
-    *,
-    cast(has_age_filter as int)
-    + {%- for family in families %} cast(has_{{ family }}_filter as int) + {%- endfor %}
-    cast(has_income_filter as int)
-    + cast(has_language_filter as int) as demographic_dimension_count
-from flagged
+    id as voter_file_filter_id,
+    name as filter_name,
+    created_at::timestamp_ntz as created_at,
+    updated_at::timestamp_ntz as updated_at,
+    first_used_for_outreach_at::timestamp_ntz as first_used_for_outreach_at,
+    recommended_intent,
+    coalesce(recommended_modified, false) as is_recommended_modified,
+    {%- for family, expr in flags.items() %}
+        coalesce({{ expr }}, false) as has_{{ family }}_filter,
+    {%- endfor %}
+    {% for family, expr in flags.items() -%}
+        coalesce({{ expr }}, false)::int{{ " +" if not loop.last }}
+    {% endfor -%} as demographic_dimension_count
+from {{ source("gp_api", "voter_file_filter") }}

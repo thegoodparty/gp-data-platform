@@ -1,20 +1,14 @@
-with
-    source as (select * from {{ source("gp_api", "meeting_briefing") }}),
-    renamed as (
-        select
-            id,
-            artifact,
-            artifact_key,
-            artifact_bucket,
-            meeting_time,
-            meeting_timezone,
-            elected_office_id,
-            experiment_run_id,
-            agent_run_id,
-            `meeting_date`,
-            cast(`created_at` as timestamp) as `created_at`,
-            cast(`updated_at` as timestamp) as `updated_at`
-        from source
-    )
-select *
-from renamed
+select
+    id,
+    artifact,
+    artifact_key,
+    artifact_bucket,
+    meeting_time,
+    meeting_timezone,
+    elected_office_id,
+    experiment_run_id,
+    agent_run_id,
+    meeting_date,
+    created_at::timestamp as created_at,
+    updated_at::timestamp as updated_at
+from {{ source("gp_api", "meeting_briefing") }}
