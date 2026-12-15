@@ -143,6 +143,14 @@ models:
 
   - name: stg_amplitude__events
     description: "Staging model for Amplitude Events stream - contains individual user events with incremental sync"
+    config:
+      # raw.amplitude.events carries no classified tag, so nothing propagates
+      # one here, and the closed_until_classified row filter hands analyst an
+      # empty table, and an empty table through every view built on this one.
+      # The sensitive columns are declared on the source, so the masks still
+      # apply once the table opens.
+      databricks_tags:
+        classified: "true"
     columns:
       - name: app
         description: "Amplitude application ID"

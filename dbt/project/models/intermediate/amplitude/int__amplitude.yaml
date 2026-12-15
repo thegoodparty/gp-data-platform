@@ -654,6 +654,12 @@ models:
       Grain: one row per distinct event_type. Sources:
       stg_amplitude__events (behavior),
       stg_airbyte_source__amplitude_taxonomy_event_type (Govern metadata).
+    config:
+      # Event names and counts only, no person-level columns. A table, so it
+      # needs its own tag: without one the row filter closes it to analyst,
+      # and the catalog columns on int__amplitude_events_classified read null.
+      databricks_tags:
+        classified: "true"
     columns:
       - name: event_type
         description: Distinct Amplitude event name. Primary key for this model.

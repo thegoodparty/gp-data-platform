@@ -822,6 +822,16 @@ sources:
       - name: events
         description: Raw Amplitude events export.
         columns:
+          # Advertising device identifiers, confidential as they were on the
+          # Airbyte source this replaced.
+          - name: adid
+            config:
+              meta:
+                sensitive: confidential
+          - name: idfa
+            config:
+              meta:
+                sensitive: confidential
           - name: ip_address
             config:
               meta:
