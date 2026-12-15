@@ -238,6 +238,34 @@ class TestBulkInsert:
         mock_whole.assert_not_called()  # partitioned path does not read the whole table
         conn.commit.assert_called_once()
 
+    def test_a_rerun_load_empties_staging_first_in_the_same_transaction(self):
+        """A load whose commit Airflow never recorded (a cut-off, a retry, a
+        hand clear) runs again; it must replace the rows, not append a second
+        copy, and the emptying must commit only with the inserts."""
+        conn = MagicMock()
+        cur = MagicMock()
+        conn.cursor.return_value = cur
+        order = []
+        cur.execute.side_effect = lambda sql, *a: order.append(("execute", sql))
+        conn.commit.side_effect = lambda: order.append(("commit", None))
+
+        def ev(c, sql, rows, page_size):
+            order.append(("insert", None))
+
+        with (
+            patch.object(
+                election_api_utils,
+                "read_databricks_table",
+                return_value=(["a"], _gen([[(1,), (2,)]])),
+            ),
+            patch.object(election_api_utils.psycopg2.extras, "execute_values", side_effect=ev),
+        ):
+            bulk_insert_from_databricks(conn, _spec(), "SELECT a FROM t", ["a"])
+
+        kinds = [k for k, _ in order]
+        assert kinds == ["execute", "insert", "commit"]
+        assert order[0][1].startswith("TRUNCATE ") and "_new" in order[0][1]
+
     def test_load_failure_rolls_back(self):
         """A mid-load error rolls the staging transaction back and does not commit."""
         conn = MagicMock()

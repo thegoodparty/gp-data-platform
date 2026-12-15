@@ -333,8 +333,9 @@ def bulk_insert_from_databricks(
     size and the Databricks cursor's fetch size. `partition_column`, if set,
     additionally reads one distinct value at a time over a single Databricks
     connection (see `read_databricks_partitioned`), keeping each server-side
-    result set small. The commit lands after the whole load, so a mid-load
-    failure rolls back and a retry starts from a clean `<table>_new`.
+    result set small. The table is emptied and filled in one transaction with
+    one commit at the end, so a mid-load failure rolls back, and a re-run
+    after a committed load replaces its rows rather than appending to them.
     """
     col_list = ", ".join(f'"{c}"' for c in target_columns)
     insert_sql = f'INSERT INTO "{spec.staging_schema}"."{spec.new_table}" ' f"({col_list}) VALUES %s"
@@ -347,6 +348,11 @@ def bulk_insert_from_databricks(
     total = 0
     cur = conn.cursor()
     try:
+        # A load can run again after an earlier attempt committed (its result
+        # lost to a cut-off, a retry, or a hand clear). Emptying the table in
+        # the same transaction as the inserts makes that a replace, not a
+        # second copy, and a failure rolls the emptying back with them.
+        cur.execute(f'TRUNCATE "{spec.staging_schema}"."{spec.new_table}"')
         for batch in batches:
             rows = [tuple(_pg_adaptable(v) for v in r) for r in batch]
             if not rows:

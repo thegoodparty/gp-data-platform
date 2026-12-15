@@ -125,7 +125,8 @@ The dev deployment hibernates at 01:00 UTC on weekdays and kills whatever is
 running. To resume, clear the failed and unfinished tasks of the same run,
 Downstream ticked:
 - every step is safe to run again: a build drops and recreates its staging
-  table, a load writes a fresh `<Table>_new` (a cut-off load rolled back), and
+  table; a load empties `<Table>_new` and refills it in one transaction, so a
+  load that already committed is replaced rather than doubled; and
   `build_indexes_and_fk` counts the rows instead of rebuilding when an earlier
   attempt already committed its constraints;
 - the swap checks every staging table has its primary key before it locks or
