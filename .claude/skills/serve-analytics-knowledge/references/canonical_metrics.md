@@ -2,7 +2,7 @@
 
 > **⚠ HIGH PRIORITY — the semantic layer supersedes this table.** Where a concept exists in the
 > dbt semantic layer (`dbt/project/models/**/sem_*.yml`), that model's `config.meta` is the source
-> of truth for the definition and owner, and **overrides the generated table at the bottom of this
+> of truth for the definition, and **overrides the generated table at the bottom of this
 > file**. Sign-off on a Win or Serve metric change happens in omni: its Analytics Approval check
 > holds the refresh that carries the change until a designated Product or Analytics approver
 > approves it. There is no per-metric ratified date.
@@ -13,9 +13,9 @@ follow the "owns detail" link for the full definition's caveats, coverage, and q
 **Governance.** These definitions are human-owned. Claude may draft the surrounding prose,
 column descriptions, and gotchas in the linked docs, but must **not invent or silently change
 a definition in this table**. In the hand-authored table, the **Ratified** column records per-row sign-off: a date plus the
-owner's initials once the metric owner has confirmed the definition. Treat a `pending` row as
-lifted from the DATA-2115 scoping decisions (2026-07-14) and not yet settled — confirm with the
-metric owner before building a headline on it. Ratifying a row is a human edit, never Claude's.
+owner's initials once a Product or Analytics approver has confirmed the definition. Treat a `pending` row as
+lifted from the DATA-2115 scoping decisions (2026-07-14) and not yet settled — confirm with
+a Product or Analytics approver before building a headline on it. Ratifying a row is a human edit, never Claude's.
 
 Keep this file thin: one row per genuinely-canonical concept, a one-line definition, the
 owning `table.column` (or event), and the doc that owns the detail. Caveats and usage notes

@@ -49,7 +49,6 @@ metrics:
       and {{ TimeDimension('candidacy_stage__election_stage_date', 'day') }} < current_date()
     config:
       meta:
-        owner: semantic-layer-business
         detail_doc: outcomes.md
 
   - name: goodparty_cumulative_wins
@@ -69,5 +68,4 @@ metrics:
       and {{ TimeDimension('candidacy_stage__election_stage_date', 'day') }} < current_date()
     config:
       meta:
-        owner: semantic-layer-business
         detail_doc: outcomes.md

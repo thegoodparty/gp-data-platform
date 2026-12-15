@@ -66,7 +66,6 @@ metrics:
       measure: win_user_count
     config:
       meta:
-        owner: semantic-layer-data
         detail_doc: engagement.md
         # What this number MEANS, in words a non-engineer can rule on. It names
         # no event, no surface and no table: which signals satisfy the rule is
@@ -101,7 +100,6 @@ metrics:
     filter: "{{ Dimension('user__is_active_candidate_30d') }}"
     config:
       meta:
-        owner: semantic-layer-business
         detail_doc: engagement.md
         business_rule:
           counts: >
@@ -168,7 +166,6 @@ metrics:
     filter: "{{ Dimension('user__is_activated') }}"
     config:
       meta:
-        owner: semantic-layer-business
         detail_doc: engagement.md
         business_rule:
           counts: >

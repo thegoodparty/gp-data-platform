@@ -116,7 +116,6 @@ metrics:
       measure: activated_serve_user_count
     config:
       meta:
-        owner: semantic-layer-business
         detail_doc: sources.md
         # What this number MEANS, in words a non-engineer can rule on. It names
         # no event, no surface and no table: which signals satisfy the rule is
@@ -198,7 +197,6 @@ metrics:
       measure: serve_user_count
     config:
       meta:
-        owner: semantic-layer-business
         detail_doc: sources.md
         business_rule:
           counts: >

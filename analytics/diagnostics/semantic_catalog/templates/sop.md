@@ -55,8 +55,8 @@ Governed metric definitions are authored in one place: the dbt semantic YAML
 
 To change a definition:
 
-1. Edit the metric in its `sem_*.yml`. The governance block (`owner`,
-   `detail_doc`, `retired` if deprecating) lives in `config.meta` alongside the
+1. Edit the metric in its `sem_*.yml`. The governance block (`detail_doc`,
+   `retired` if deprecating) lives in `config.meta` alongside the
    rule and the anchor.
 2. Regenerate the catalog in the same pull request: from `analytics/`, run
    `uv run python -m semantic_catalog.cli --write`. CI fails the pull request if

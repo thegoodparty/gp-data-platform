@@ -31,8 +31,8 @@ def _lifecycle_cell(lc: Lifecycle | None) -> str:
 
 def _catalog(records: list[MetricRecord], lifecycles: dict[str, Lifecycle]) -> str:
     header = (
-        "| Metric | Definition | Type | Source | Owner | Status | Created | Last updated | Detail |\n"
-        "|---|---|---|---|---|---|---|---|---|"
+        "| Metric | Definition | Type | Source | Status | Created | Last updated | Detail |\n"
+        "|---|---|---|---|---|---|---|---|"
     )
     rows = [header]
     for rec in records:
@@ -40,7 +40,7 @@ def _catalog(records: list[MetricRecord], lifecycles: dict[str, Lifecycle]) -> s
         detail = f"[{_cell(rec.detail_doc)}]({_cell(rec.detail_doc)})" if rec.detail_doc else ""
         rows.append(
             f"| {_cell(rec.label)} | {_cell(rec.definition)} | {rec.metric_type} | {_cell(rec.source)} "
-            f"| {_cell(rec.owner or '')} | {_cell(status_cell(rec))} | {_lifecycle_cell(lc)} | {detail} |"
+            f"| {_cell(status_cell(rec))} | {_lifecycle_cell(lc)} | {detail} |"
         )
     return f"{CATALOG_BEGIN}\n" + "\n".join(rows) + f"\n{CATALOG_END}"
 

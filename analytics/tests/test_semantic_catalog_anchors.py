@@ -16,7 +16,7 @@ SEM_DOC = {
                 }
             },
         },
-        {"name": "win_users", "config": {"meta": {"owner": "semantic-layer-data"}}},
+        {"name": "win_users", "config": {"meta": {}}},
     ]
 }
 
