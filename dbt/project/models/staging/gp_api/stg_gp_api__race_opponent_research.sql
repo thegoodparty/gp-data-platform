@@ -1,13 +1,5 @@
 with
-    source as (
-        select
-            * except (`completed_at`, `created_at`, `last_viewed_at`, `updated_at`),
-            cast(`completed_at` as timestamp_ntz) as `completed_at`,
-            cast(`created_at` as timestamp_ntz) as `created_at`,
-            cast(`last_viewed_at` as timestamp_ntz) as `last_viewed_at`,
-            cast(`updated_at` as timestamp_ntz) as `updated_at`
-        from {{ source("gp_api", "race_opponent_research") }}
-    ),
+    source as (select * from {{ source("gp_api", "race_opponent_research") }}),
     renamed as (
         select
             id,

@@ -1,11 +1,5 @@
 with
-    source as (
-        select
-            * except (`created_at`, `updated_at`),
-            cast(`created_at` as timestamp_ntz) as `created_at`,
-            cast(`updated_at` as timestamp_ntz) as `updated_at`
-        from {{ source("gp_api", "campaign_story") }}
-    ),
+    source as (select * from {{ source("gp_api", "campaign_story") }}),
     renamed as (
         select
             id,

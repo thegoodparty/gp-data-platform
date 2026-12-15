@@ -1,12 +1,5 @@
 with
-    source as (
-        select
-            * except (`created_at`, `resume_scheduled_for`, `updated_at`),
-            cast(`created_at` as timestamp_ntz) as `created_at`,
-            cast(`resume_scheduled_for` as timestamp_ntz) as `resume_scheduled_for`,
-            cast(`updated_at` as timestamp_ntz) as `updated_at`
-        from {{ source("gp_api", "experiment_run") }}
-    ),
+    source as (select * from {{ source("gp_api", "experiment_run") }}),
     renamed as (
         select
             {{ adapter.quote("run_id") }},

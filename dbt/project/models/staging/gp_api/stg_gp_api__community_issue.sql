@@ -1,12 +1,5 @@
 with
-    source as (
-        select
-            * except (`archived_at`, `created_at`, `updated_at`),
-            cast(`archived_at` as timestamp_ntz) as `archived_at`,
-            cast(`created_at` as timestamp_ntz) as `created_at`,
-            cast(`updated_at` as timestamp_ntz) as `updated_at`
-        from {{ source("gp_api", "community_issue") }}
-    ),
+    source as (select * from {{ source("gp_api", "community_issue") }}),
     renamed as (
         select
             {{ adapter.quote("id") }},

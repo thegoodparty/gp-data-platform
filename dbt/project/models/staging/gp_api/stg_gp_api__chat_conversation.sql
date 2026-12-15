@@ -1,12 +1,5 @@
 with
-    source as (
-        select
-            * except (`created_at`, `deleted_at`, `updated_at`),
-            cast(`created_at` as timestamp_ntz) as `created_at`,
-            cast(`deleted_at` as timestamp_ntz) as `deleted_at`,
-            cast(`updated_at` as timestamp_ntz) as `updated_at`
-        from {{ source("gp_api", "chat_conversation") }}
-    ),
+    source as (select * from {{ source("gp_api", "chat_conversation") }}),
     renamed as (
         select
             id,
@@ -14,7 +7,7 @@ with
             title,
             anchor,
             organization_slug,
-            cast(`owner_user_id` as int) as `owner_user_id`,
+            `owner_user_id`,
             cast(`created_at` as timestamp) as `created_at`,
             cast(`updated_at` as timestamp) as `updated_at`,
             cast(`deleted_at` as timestamp) as `deleted_at`
