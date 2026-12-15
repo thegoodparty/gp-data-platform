@@ -325,3 +325,38 @@ class TestBulkInsert:
         assert row1[2] is None
         assert row2[1] == []
         assert row2[2] == ["Mayor"]
+
+
+class TestSkipIdOverlap:
+    """The overlap query is skipped only when asked; the other gates still run."""
+
+    def _conn(self, prior=607966):
+        cur = MagicMock()
+        cur.fetchone.side_effect = [(0,)]
+        conn = MagicMock()
+        conn.cursor.return_value = cur
+        return conn, cur
+
+    def test_skip_runs_counts_and_nulls_but_not_the_overlap_join(self, monkeypatch):
+        from include.custom_functions import election_api_utils as u
+
+        monkeypatch.setattr(u, "prior_live_state", lambda cur, spec: (True, 607966))
+        conn, cur = self._conn()
+        gate = u.QualityGate(cold_start_floor=1, min_id_overlap=0.9, not_null_columns=("id",))
+        spec = u.TableSyncSpec(target_table="Person")
+        u.run_quality_checks(conn, spec, gate, 570566, skip_id_overlap=True)
+        sql = " ".join(str(c.args[0]) for c in cur.execute.call_args_list)
+        assert " JOIN " not in sql
+        assert "IS NULL" in sql
+
+    def test_without_skip_the_overlap_gate_still_refuses(self, monkeypatch):
+        from include.custom_functions import election_api_utils as u
+
+        monkeypatch.setattr(u, "prior_live_state", lambda cur, spec: (True, 607966))
+        cur = MagicMock()
+        cur.fetchone.side_effect = [(479238,)]
+        conn = MagicMock()
+        conn.cursor.return_value = cur
+        gate = u.QualityGate(cold_start_floor=1, min_id_overlap=0.9)
+        with pytest.raises(ValueError, match="staged id overlap 479238/607966"):
+            u.run_quality_checks(conn, u.TableSyncSpec(target_table="Person"), gate, 570566)
