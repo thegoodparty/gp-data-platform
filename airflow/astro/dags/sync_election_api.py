@@ -50,11 +50,11 @@ single task-group factory. The only cross-group ordering is
 needs the referenced staging table loaded with its PK in place. Loads run in
 parallel.
 
-The swap is gated behind the `election_api_swap_enabled` Variable (rehearsal
-mode unless it is exactly "true"): every night while disabled is a full
-dress rehearsal — every staging table built, loaded, indexed, and gated;
-only the swap is withheld. This DAG is the only writer to these tables, so
-rehearsal freezes ALL of them: keep the rehearsal window short.
+Every run publishes: the swap runs as soon as every table's quality gate has
+passed, and a failed gate stops it. There is no rehearsal switch. The old
+`election_api_swap_enabled` Variable was the cutover switch from the legacy
+writers, and a forgotten Variable silently stopped a run publishing while it
+still reported success.
 
 ### The voter-density tables are here, not in a DAG of their own
 
@@ -95,8 +95,6 @@ cluster that used to carry them is retired.
 - `aws_vpc_ecs` (Amazon Web Services) and the Variable `vpc_ecs_config`: what
   the operator needs to launch the steps. See `docs/vpc_ecs_task_operator.md`.
 - `databricks_catalog` — Databricks catalog name (e.g., `goodparty_data_catalog`).
-- `election_api_swap_enabled` — cutover switch for the set-wise swap.
-  Anything but "true" is rehearsal mode (no table is swapped).
 - `databricks_scopes` (optional) — OAuth scopes to request, comma-separated,
   matching those the service principal's secret was minted with (e.g.
   `sql, unity-catalog`). Unset requests `all-apis`, the SDK default. A secret
@@ -133,18 +131,13 @@ kicking a sync that depends on new columns.
 """
 
 import itertools
-import logging
 
-from airflow.sdk import Variable, dag, task, task_group
+from airflow.sdk import dag, task_group
 from include.custom_functions.election_api_steps import FINGERPRINT_ENV, code_fingerprint
 from include.custom_functions.election_api_tables import TABLES, MartSync
 from include.operators.vpc_ecs import VpcEcsTaskOperator
 from pendulum import datetime as pendulum_datetime
 from pendulum import duration
-
-t_log = logging.getLogger("airflow.task")
-
-SWAP_GATE_VARIABLE = "election_api_swap_enabled"
 
 # Per-run settings the steps read as Airflow Variables. Templated from this
 # deployment's Variables, so Astro stays the place to change them; the
@@ -248,17 +241,10 @@ def sync_election_api():
         for parent in table.parents:
             handles[parent]["build_indexes_and_fk"] >> handles[table.group_id]["build_indexes_and_fk"]
 
-    @task.short_circuit
-    def cutover_enabled() -> bool:
-        enabled = Variable.get(SWAP_GATE_VARIABLE, default="false").strip().lower() == "true"
-        if not enabled:
-            t_log.info("Swap disabled (rehearsal mode); staging left for parity checks")
-        return enabled
-
-    gate = cutover_enabled()
+    swap = _step("swap", ["swap"])
     for table in TABLES:
-        handles[table.group_id]["quality_checks"] >> gate
-    gate >> _step("swap", ["swap"]) >> _step("drop_old", ["drop-old"])
+        handles[table.group_id]["quality_checks"] >> swap
+    swap >> _step("drop_old", ["drop-old"])
 
 
 sync_election_api()
