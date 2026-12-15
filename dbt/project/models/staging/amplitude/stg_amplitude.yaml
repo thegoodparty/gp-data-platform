@@ -3,6 +3,11 @@ version: 2
 models:
   - name: stg_amplitude__active_users
     description: "Staging model for Amplitude Active Users Counts stream - tracks daily active user counts with incremental sync"
+    config:
+      # The Lakeflow source carries no classified tag to propagate, so without
+      # this the closed_until_classified row filter gives analyst no rows.
+      databricks_tags:
+        classified: "true"
     columns:
       - name: date
         description: "Date for the active users count (YYYY-MM-DD format)"
@@ -16,6 +21,11 @@ models:
 
   - name: stg_amplitude__annotations
     description: "Staging model for Amplitude Annotations stream - contains chart annotations and notes"
+    config:
+      # The Lakeflow source carries no classified tag to propagate, so without
+      # this the closed_until_classified row filter gives analyst no rows.
+      databricks_tags:
+        classified: "true"
     columns:
       - name: id
         description: "Unique identifier for the annotation in Amplitude"
@@ -37,6 +47,11 @@ models:
 
   - name: stg_amplitude__average_session_length
     description: "Staging model for Amplitude Average Session Length stream - tracks daily average session duration with incremental sync"
+    config:
+      # The Lakeflow source carries no classified tag to propagate, so without
+      # this the closed_until_classified row filter gives analyst no rows.
+      databricks_tags:
+        classified: "true"
     columns:
       - name: date
         description: "Date for the session length data (YYYY-MM-DD format)"
@@ -56,6 +71,11 @@ models:
 
   - name: stg_amplitude__cohorts
     description: "Staging model for Amplitude Cohorts stream - contains user cohort definitions and metadata"
+    config:
+      # The Lakeflow source carries no classified tag to propagate, so without
+      # this the closed_until_classified row filter gives analyst no rows.
+      databricks_tags:
+        classified: "true"
     columns:
       - name: id
         description: "Unique identifier for the cohort in Amplitude"
@@ -87,7 +107,11 @@ models:
       - name: hidden
         description: "Whether the cohort is hidden from users"
       - name: owners
-        description: "JSON array of user IDs who own this cohort"
+        description: "JSON array of Amplitude user emails who own this cohort"
+        # Colleague emails, so personnel data, classified as HubSpot owner
+        # emails are.
+        databricks_tags:
+          sensitive: identifier
         tests:
           - not_null
       - name: edit_id
@@ -97,7 +121,11 @@ models:
         tests:
           - not_null
       - name: viewers
-        description: "JSON array of user IDs who can view this cohort"
+        description: "JSON array of Amplitude user emails who can view this cohort"
+        # Colleague emails, so personnel data, classified as HubSpot owner
+        # emails are.
+        databricks_tags:
+          sensitive: identifier
         tests:
           - not_null
       - name: archived
@@ -320,6 +348,11 @@ models:
 
   - name: stg_amplitude__events_list
     description: "Staging model for Amplitude Events List stream - contains metadata about tracked events"
+    config:
+      # The Lakeflow source carries no classified tag to propagate, so without
+      # this the closed_until_classified row filter gives analyst no rows.
+      databricks_tags:
+        classified: "true"
     columns:
       - name: id
         description: "Not in the Lakeflow Connect export; always null."

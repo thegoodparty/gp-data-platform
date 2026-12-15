@@ -3,6 +3,11 @@ version: 2
 models:
   - name: stg_airbyte_source__amplitude_taxonomy_event_type
     description: "Staging model for the Amplitude Govern taxonomy stream - one row per event_type with human-curated metadata. category is flattened to its name and tags is parsed to an array in this layer."
+    config:
+      # The Airbyte source carries no classified tag to propagate, so without
+      # this the closed_until_classified row filter gives analyst no rows.
+      databricks_tags:
+        classified: "true"
     columns:
       - name: _airbyte_raw_id
         description: "Airbyte internal unique identifier for the raw record"
