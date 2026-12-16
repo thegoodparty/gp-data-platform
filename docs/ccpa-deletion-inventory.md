@@ -115,11 +115,11 @@ clean these all up and implement a fail safe scheduled "tidy" job going forward.
   stops updating.
 
   The three definitions are retired from dbt and the tables drop with the rest of the frozen
-  HubSpot feed in step 5: the 2025 civics chain reads the `archives` copies below instead, and
-  deals retired with its staging model. Of the three, only the contacts snapshot is probed, and it
-  is read live until then, all versions, so a subject whose record was closed is still found.
-  Nothing has ever probed the companies or deals snapshots; companies are probed from the companies
-  copy and deals are checked by hand.
+  HubSpot feed in batch 2: the 2025 civics chain reads the `archives` copies below instead, and
+  deals retired with its staging model. No probe reads them any longer; the contacts snapshot was
+  the only one probed, and that probe moved to the contacts copy below. Nothing has ever probed the
+  companies or deals snapshots. Until batch 2 runs, the three tables still exist in the warehouse
+  and must be swept by hand.
 - `snapshot__int__civics_person_canonical_ids`. Person id mint history, `hard_deletes:
   invalidate`, so removal is recorded rather than erased.
 - `snapshot__int__l2_nationwide_uniform`. Covered in group C, but this deletion
@@ -136,13 +136,13 @@ Also the December copies `airbyte_source__hubspot_api_engagements_20261210`,
 person registered after the copy date stays in all of them, as they stay in `airbyte_source`, so
 the register plus the staging filter is the control.
 
-The contact and company probes read the December copies. The frozen `airbyte_source.hubspot_api_*`
-tables and the three `snapshot__hubspot_api_*` tables have been dropped, so no probe reads them any
-longer. A probe moves when its table is physically retired.
+The contact and company probes read the December copies, and none reads the frozen
+`airbyte_source.hubspot_api_*` tables or the three `snapshot__hubspot_api_*` tables any longer. The
+frozen tables still exist until batch 2 drops them, so a subject whose rows sit only there is found
+by hand until then, not by the sweep.
 
-The tickets probe was removed with its table: tickets have no copy, and a conversation is read in
-HubSpot itself. `airbyte_internal`'s raw JSON is still read live; it is not dropped by the same
-change.
+The tickets probe is removed: tickets have no copy, and a conversation is read in HubSpot itself.
+`airbyte_internal`'s raw JSON is still read live; it is not dropped by the same change.
 
 **Other copies to check:** Databricks Delta time travel on every touched table, dbt
 Cloud run artifacts and logs, Airflow task logs on Astronomer (the loader logs row

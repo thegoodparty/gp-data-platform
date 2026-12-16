@@ -183,9 +183,10 @@ Copies upstream of the filter that still hold the rows:
   `..._endorsement_raw`, incremental merges. Their filters stop new rows and the downstream `int__` views
   re-filter, but a row already merged stays until a `--full-refresh` of that model.
 - `snapshot__m_election_api__person`. A snapshot closes a row rather than deleting it.
-  The three `snapshot__hubspot_api_*` tables are retired and no longer probed; the
-  contacts copy below replaced them, and nothing has ever probed the companies or deals
-  snapshots.
+  The three `snapshot__hubspot_api_*` tables are no longer probed: the contacts copy below
+  replaced the contacts one, and nothing has ever probed the companies or deals snapshots.
+  The tables themselves still exist until batch 2 drops them, so sweep them by hand until
+  then.
 - `archives.airbyte_source__hubspot_api_*_20260122` and
   `archives.airbyte_source__hubspot_api_*_20261210`, the January and December copies of the frozen
   HubSpot engagement, call, contact and owner streams. The December engagement and call copies are
@@ -199,14 +200,15 @@ Copies upstream of the filter that still hold the rows:
   13 versions of the 3 registered ids, and the companies filter removed none, so neither copy can
   promote a lower-ranked version of a suppressed object.
 
-  The contact and company probes read these copies. The frozen `airbyte_source.hubspot_api_*`
-  tables and the three `snapshot__hubspot_api_*` tables are retired, so no probe reads them any
-  longer. The whole-contact probe reads every version of the contacts copy so a subject whose
-  record was later closed is still found, while the surname anchor and the guard read the open
-  versions because both count people.
+  The contact and company probes read these copies. No probe reads the frozen
+  `airbyte_source.hubspot_api_*` tables or the three `snapshot__hubspot_api_*` tables any longer,
+  though those tables still exist until batch 2 drops them: a subject whose rows sit only there
+  has to be found by hand until then. The whole-contact probe reads every version of the contacts
+  copy so a subject whose record was later closed is still found, while the surname anchor and the
+  guard read the open versions because both count people.
 
-  The tickets probe had no copy and was removed with its table. A ticket's conversation is
-  read in HubSpot itself, so the sweep has no ticket source any more.
+  The tickets probe is removed: tickets have no copy, and a ticket's conversation is read in
+  HubSpot itself. Until batch 2 drops the frozen tickets table, check it by hand.
 
   No probe reads a HubSpot activity table, frozen or archived. That is an accepted gap, not a
   property of the copies: the frozen engagement and call tables were never probed, so a subject
