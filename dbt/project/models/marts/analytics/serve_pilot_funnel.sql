@@ -213,7 +213,7 @@ with
             -- The CaS outreach list: Serve priority segment, CaS onboarded, won a
             -- general this year, and owned by someone on the CaS team.
             coalesce(c.is_cas_target, false) as is_cas_target,
-            is_sitting and is_cas_target as is_pilot_eligible,
+            is_sitting and coalesce(c.is_cas_target, false) as is_pilot_eligible,
 
             -- Stages 2-3: the Win to Serve call. Serve Onboarded = Onboarded is the
             -- CaS team's own mark that the meeting happened.
