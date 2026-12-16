@@ -1,5 +1,6 @@
--- The gloss run covers every quote except the ones the welcome build added, so
--- the welcome build only fills what the gloss run lacks.
+-- Quality ratings for each real quote. Most come from pro_users_example_glosses.
+-- About 150 quotes were added later for other districts and are rated only in
+-- welcome_resident_voices, so that table fills the gap.
 with
     glosses as (
         select

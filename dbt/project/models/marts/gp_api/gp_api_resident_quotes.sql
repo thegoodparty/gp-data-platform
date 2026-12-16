@@ -1,11 +1,14 @@
--- One row per resident quote shown on the Serve welcome map. A real quote has
--- one row and one fuzzed point, which can fall in many districts. A synthetic
--- quote is placed in a single district, so the same template words appear once
--- per district, each with its own id and point.
+-- One row per quote for the Serve welcome map.
+--
+-- A real quote has one map point, and that point can sit inside several
+-- districts (a city, its county, its state), so one row serves all of them.
+-- A synthetic quote gets a different random point in each district it is used
+-- in, so the same words appear once per district, each with its own id.
 {{ config(materialized="table", liquid_clustered_by=["quote_id"]) }}
 
 with
-    -- A quote's gloss is the same in every district it falls in.
+    -- The source repeats a quote's text on every district row it links to,
+    -- so any one copy will do.
     real_text as (
         select quote_id, any_value(quote) as quote
         from {{ ref("stg_resident_quotes__real_quote_districts") }}

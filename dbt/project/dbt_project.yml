@@ -56,9 +56,9 @@ vars:
   # How many quotes the Serve welcome map shows. Mirrors RESIDENT_VOICES_MAX in
   # omni's contracts; synthetic quotes fill each district up to it.
   resident_quotes_map_size: 6
-  # The catalog and schema the resident quote inputs land in: the outputs of LLM
-  # and web steps run outside dbt, loaded by hand. One value for every target, as
-  # with hubspot_landing_schema above.
+  # Where the resident quote inputs live. They come from manual research and LLM
+  # steps outside dbt and are loaded by hand. Every target reads the same place,
+  # as with hubspot_landing_schema above.
   resident_quotes_landing_schema: "raw.resident_quotes"
   # Cuts on the two Haystaq percentile scores that feed
   # Voter_Independent_Affinity. Both are experiment tuneables and are mirrored
@@ -115,8 +115,8 @@ models:
       # every reader re-executes the full join.
       win:
         +materialized: table
-      # Each is read by the marts and by several tests; the real links model
-      # scans the voter file.
+      # Tables, not views: the marts and several tests read each one, and the
+      # real links model searches the voter file, which is slow to repeat.
       resident_quotes:
         +materialized: table
     # Applies to all files under models/governance/
@@ -183,8 +183,8 @@ models:
       l2_commercial:
         +materialized: table
       resident_quotes:
-        # Ephemeral for the same reason as airbyte_source_finance: the verbatim
-        # comments stay in the restricted landing schema.
+        # Ephemeral, like airbyte_source_finance: the full original comments
+        # can identify people, so they must not be copied out of raw.
         +materialized: ephemeral
 
 # Seed tables are read by analyst, and a table the row filter does not see as

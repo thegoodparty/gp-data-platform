@@ -1,16 +1,23 @@
--- Place-neutral synthetic quotes that fill each district in scope up to the
--- number the map shows, after the real quotes it can show. Each gets a random
--- point inside an H3 cell that holds the district's voters.
+-- Written example quotes that fill each district up to the number the map
+-- shows, when it does not have enough real ones. The quotes mention no place,
+-- so the same ten work in any district.
 --
--- Cells come from the district's finest resolution with enough cells of at
--- least K voters (the cells the voter-density mart publishes). A smaller
--- district falls back to its finest cells of any size. A synthetic pin is
--- labeled synthetic and tied to no resident, so a cell under K is safe to use.
--- A state has no district voter rows and borrows its counties' cells. A
--- district with no geocoded voter gets its quotes without a point.
+-- Each quote needs a map point inside the district. We have no district
+-- boundary shapes, so we use H3 cells instead: hexagons on a map grid, which
+-- the voter-density map already counts voters in for each district. A quote is
+-- placed at a random spot inside one of those cells.
 --
--- Every choice is a hash of the district id with a fixed seed, so a district
--- keeps its quotes and pins from run to run.
+-- Smaller hexagons are preferred, because the pin then lands closer to where
+-- people actually live. We prefer cells with at least 10 voters, the same
+-- privacy threshold the voter-density map uses, and only fall back to smaller
+-- cells when a district has too few. That fallback is safe because a synthetic
+-- pin is not about any real person.
+--
+-- States have no voter rows of their own, so they use their counties' cells.
+-- A district with no voter locations at all gets quotes without a point.
+--
+-- Choices are made with a hash of the district id instead of a random number,
+-- so a district keeps the same quotes and pins on every run.
 {% set map_size = var("resident_quotes_map_size") %}
 {% set k = var("voter_density_k") %}
 
@@ -102,8 +109,9 @@ with
         group by 1, 2
     ),
 
-    -- Finest resolution with enough K cells for one quote each, else the finest
-    -- with any K cell, else the finest of any size.
+    -- Pick the smallest hexagon size that has a 10-voter cell for every quote.
+    -- If there is none, the smallest size with any 10-voter cell. If there is
+    -- none of those either, the smallest size there is.
     resolution_choice as (
         select
             district_id,
@@ -143,9 +151,9 @@ with
             split(
                 regexp_extract(h3_centeraswkt(c.h3_index), 'POINT\\(([^)]+)\\)', 1), ' '
             ) as centroid,
-            -- Average H3 edge length in metres at the resolution, as degrees of
-            -- latitude. A jitter of up to a third of it on each axis keeps the pin
-            -- inside the cell, whose inner radius is 0.87 edges.
+            -- How far the pin may move from the cell's centre: a third of the
+            -- hexagon's side length, converted from metres to degrees. That
+            -- keeps every pin inside its hexagon.
             case
                 c.resolution when 6 then 3725 when 7 then 1406 when 8 then 531 else 201
             end

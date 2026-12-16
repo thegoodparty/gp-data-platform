@@ -1,5 +1,5 @@
--- Every district the Serve welcome can ask for has a quote the map can show,
--- except a district with no geocoded voter, where no pin can be placed.
+-- Every district has at least one quote the map can show. Districts with no
+-- voter locations are skipped, because there is nowhere to put a pin.
 select d.district_id
 from {{ ref("int__resident_quotes_districts") }} as d
 left anti join

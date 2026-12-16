@@ -1,6 +1,6 @@
--- Every district the Serve welcome can ask quotes for: the district of any
--- known position, plus the district a Win organization points at, which can be
--- an override the user picked that no position maps to.
+-- Every district the Serve welcome map might be asked about. Positions cover
+-- most of them. Organizations are added because a user can override their
+-- district with one that no position points at.
 with
     district_ids as (
         select district_id

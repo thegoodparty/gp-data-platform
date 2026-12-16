@@ -1,7 +1,6 @@
--- Which districts each resident quote belongs to, one row per quote and
--- district. district_id is the election database's district id, which every
--- position in election-api carries, so a position's quotes are those linked to
--- its district.
+-- Which districts each quote belongs to, one row per quote and district.
+-- district_id is the same id that election-api positions and gp-api
+-- organizations carry, so the app can look up quotes with no translation.
 {{ config(materialized="table", liquid_clustered_by=["district_id"]) }}
 
 with
@@ -34,8 +33,8 @@ select
     district_id,
     location_status,
     is_map_eligible,
-    -- Order within the district among quotes of the same kind: real by tier
-    -- then newest, synthetic by slot.
+    -- Best real quotes first (lowest tier, then most recent). Synthetic quotes
+    -- keep their seeded order so the map shows the same ones on every run.
     row_number() over (
         partition by district_id, is_synthetic
         order by tier, event_date desc nulls last, slot, quote_id

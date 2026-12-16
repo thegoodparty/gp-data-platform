@@ -1,17 +1,19 @@
--- One row per real quote and district it falls in, for districts in scope.
+-- One row per real quote and each district it belongs to.
 --
--- A quote has one fuzzed point. It counts as placed in a district only when the
--- nearest voter home to that point is registered in the district, the check the
--- quote's own source district already passed upstream. A quote collected for
--- one district often also falls in a county or state that contains it, and
--- there the same check decides whether its pin can be shown.
+-- Each quote has one map point, moved slightly away from the speaker's home so
+-- the home cannot be found. The upstream check only confirmed that point lies
+-- in the district the quote was collected for. Here it is checked again for
+-- every other district the quote is linked to, such as the county or state,
+-- because a point near a boundary can fall outside them. We test a point by
+-- finding the nearest voter home to it and asking whether that voter is
+-- registered in the district, because we have no district boundary shapes.
 --
--- The quote text stays out of this model, which sits in a broadly readable
--- schema; text_key, a hash of it, is enough to find duplicates. The restricted
--- mart joins the text back in.
+-- The quote text is left out because this schema is readable by more people
+-- than the mart. A hash of the words is enough to find duplicates.
 --
--- Serve poll and Win text replies answer outreach a user sent. A reply to an
--- internal or test user's outreach is dropped.
+-- Serve poll and Win text replies are answers to messages a user sent. If that
+-- user is staff or a test account, the reply is not a real resident's, so it
+-- is dropped.
 with
     districts as (select * from {{ ref("int__resident_quotes_districts") }}),
 
@@ -75,8 +77,9 @@ with
             and residence_addresses_longitude is not null
     ),
 
-    -- About 300 m by 300 m around the point; a fuzzed point is the mean of
-    -- nearby homes, so its nearest home is well inside that box.
+    -- Only search a box of about 300 m around the point, to keep the join
+    -- small. The point is an average of nearby homes, so a home is always
+    -- much closer than that.
     nearest_home as (
         select p.quote_id, h.voter_id
         from placed_points as p
@@ -120,7 +123,8 @@ with
             and i.district_id = l.district_id
     )
 
--- Two quotes can gloss to the same words in one district. Keep the best one.
+-- Two different comments can be shortened to the same words. Showing both in
+-- one district would look like a copy, so keep only the best one.
 select
     quote_id,
     district_id,
@@ -133,7 +137,10 @@ select
     location_status,
     lat,
     lon,
-    -- The rule the app shows a real quote by.
+    -- The same rule gp-api uses to pick real quotes for the map. 311 rows are
+    -- often just a request category, and tier 4 is someone asking for their own
+    -- project, so neither reads as a resident's view. Keep this in step with
+    -- pickResidentVoices in gp-api.
     source != '311'
     and coalesce(tier, 9) != 4
     and location_status = 'verified_in_district' as is_map_eligible

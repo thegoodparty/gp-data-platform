@@ -1,4 +1,6 @@
--- The verbatim quote is not selected: only the gloss reaches a built model.
+-- The full original comment is left out because it can name the speaker or
+-- their address. Only the short, cleaned-up version is published, and it comes
+-- from real_quote_districts.
 select
     quote_id,
     source,

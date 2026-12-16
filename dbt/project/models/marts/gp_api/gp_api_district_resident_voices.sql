@@ -1,5 +1,7 @@
--- The shape gp-api's resident voices read expects: one row per quote and
--- district, filtered by district_id. Point RESIDENT_VOICES_TABLE here.
+-- Joins the two quote tables back into the single-table shape gp-api already
+-- reads, so the app can switch to it by changing RESIDENT_VOICES_TABLE, with no
+-- code change. A real quote whose point lies outside this district gets no
+-- point, so the map never drops a pin outside the district.
 select
     l.quote_id,
     l.district_id,

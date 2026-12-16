@@ -1,4 +1,5 @@
--- No real quote answers outreach sent by an internal or test user.
+-- No quote is a reply to a message sent by staff or a test account, because
+-- those replies are not from real residents of a real candidate's district.
 with
     internal_user_ids as (
         select cast(u.user_id as string) as user_id
