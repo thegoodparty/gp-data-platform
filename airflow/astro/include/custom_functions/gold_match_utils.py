@@ -42,10 +42,6 @@ QUARANTINE_TABLE = "goodparty_data_catalog.model_predictions.llm_l2_br_match_qua
 # The pod's own rows carry the client's response-shape reason instead.
 QUARANTINE_REASON_ADJUDICATED_WRONG = "adjudicated_wrong"
 
-# Only for a pinned pre-removal build: gold_match_image_tag can still point at
-# a sha that loads its prompt from Braintrust and fails closed without the key. Forward it only
-# while the Variable exists, so deleting the key never breaks an old image.
-BRAINTRUST_VARIABLE = "BRAINTRUST_API_KEY"
 # The GoodParty-account role the pod assumes for Bedrock, and the trust
 # policy's ExternalId: the pod's own identity is Astronomer's and cannot
 # hold the grant (gold_match_iam.tf in gp-terraform-dataplatform).
@@ -90,9 +86,6 @@ def gold_match_pod_env() -> dict[str, str]:
     # the default on both sides.
     if fields.get("scopes"):
         env["DATABRICKS_SCOPES"] = ",".join(fields["scopes"])
-    braintrust_key = Variable.get(BRAINTRUST_VARIABLE, default=None)
-    if braintrust_key:
-        env[BRAINTRUST_VARIABLE] = braintrust_key
     return env
 
 
