@@ -16,7 +16,7 @@
 with
     live_p2p as (
         select id, campaignid, phone_list_id, date, script, message, status
-        from {{ ref("stg_airbyte_source__gp_api_db_outreach") }}
+        from {{ ref("stg_gp_api__outreach") }}
         where
             outreach_type = 'p2p'
             and status in ('pending', 'in_progress', 'completed')

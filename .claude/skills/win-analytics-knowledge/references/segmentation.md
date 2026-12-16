@@ -30,8 +30,8 @@ Part of the **win-analytics-knowledge** skill. Slicing the Win population.
 | `icp_office_win`, `icp_office_serve`, `icp_win_supersize` | ICP flags. **Use as slicing dimensions, NOT filters** (per DATA-1935 resolved scope). Not the same as `mart_analytics.user_journey.is_serve_icp`, which is the Serve organization's ICP and is filled only for Serve users (null for nearly every Win-only user, as of 2026-11). For a Win user's Serve-office ICP, use `icp_office_serve` here. |
 | `is_judicial`, `is_appointed` | Non-traditional office flags. Often correlated with NULL ICP / NULL `election_level`. |
 | `l2_district_name`, `l2_district_type`, `voter_count` | L2 district context — already surfaced from `int__icp_offices`. Use these instead of joining L2 directly. `l2_district_type` classifies into **districted** (substring ward / commissioner_district / subdistrict, plus the school-board and board-of-education district types) vs **at-large** (whole-jurisdiction lists: city, township, village, borough, county, town district, school district variants, community college); blanks are unknown, never at-large. Validated by seats (districted 96% single-seat, at-large 63% multi-seat); mapping lives in `analytics/projects/win_power_users/win_power_users.py::classify_district_structure`. |
-| Onboarding answers: `ballot_status`, `signup_goal` (**not on the mart**) | "Are you already on the ballot?" (`on-ballot` / `qualified-not-filed` / `considering` / `testing`) and "What do you most want help with?" are columns on the raw `airbyte_source.gp_api_db_campaign` since 2026-08-25, but `stg_airbyte_source__gp_api_db_campaign` drops them. Read the raw column coalesced with `get_json_object(data, '$.onboarding.ballotStatus')` (pre-August answers live only in that archive; 539 rows on 2026-10-01). Asked at campaign onboarding since 2026-05-07, so most older accounts were never asked: bucket them separately and do not compare their rates to answerers. Amplitude carries the same answer as user property `candidateStage` (`filed` / `qualified` / `considering` / `testing`) and event `Onboarding V2 - Ballot Status Completed`. In the Nov-2026 cohort `on-ballot` and `qualified-not-filed` ran ~24% Pro, `considering` and `testing` ~2.5%: the useful split is committed vs exploring. |
-| Manual office entry (**not on the mart**) | Candidates who type their office instead of picking it. In Amplitude, `officeLevel` on `Onboarding V2 - Office Completed` holds both the BallotReady level and the value `'manual'`, so a group-by on it gets a bogus category (omni #2115 added `officePath` from 2026-09-24). In the product DB, `details.raceId is null` on `stg_airbyte_source__gp_api_db_campaign` tracks the manual share (6.6% to 12.5% a month, Jun-Sep 2026). Manual campaigns rarely carry a filing window (3% vs 85%) or partisan type (5% vs ~100%). |
+| Onboarding answers: `ballot_status`, `signup_goal` (**not on the mart**) | "Are you already on the ballot?" (`on-ballot` / `qualified-not-filed` / `considering` / `testing`) and "What do you most want help with?" are columns on the raw `raw.gp_api.campaign` since 2026-08-25, but `stg_gp_api__campaign` drops them. Read the raw column coalesced with `get_json_object(data, '$.onboarding.ballotStatus')` (pre-August answers live only in that archive; 539 rows on 2026-10-01). Asked at campaign onboarding since 2026-05-07, so most older accounts were never asked: bucket them separately and do not compare their rates to answerers. Amplitude carries the same answer as user property `candidateStage` (`filed` / `qualified` / `considering` / `testing`) and event `Onboarding V2 - Ballot Status Completed`. In the Nov-2026 cohort `on-ballot` and `qualified-not-filed` ran ~24% Pro, `considering` and `testing` ~2.5%: the useful split is committed vs exploring. |
+| Manual office entry (**not on the mart**) | Candidates who type their office instead of picking it. In Amplitude, `officeLevel` on `Onboarding V2 - Office Completed` holds both the BallotReady level and the value `'manual'`, so a group-by on it gets a bogus category (omni #2115 added `officePath` from 2026-09-24). In the product DB, `details.raceId is null` on `stg_gp_api__campaign` tracks the manual share (6.6% to 12.5% a month, Jun-Sep 2026). Manual campaigns rarely carry a filing window (3% vs 85%) or partisan type (5% vs ~100%). |
 
 ## Dimensions requiring a join to `mart_civics.candidacy`
 
@@ -39,7 +39,7 @@ Part of the **win-analytics-knowledge** skill. Slicing the Win population.
 - `is_open_seat` (BR > TS > DDHQ; NULL on BR-only)
 - `is_partisan` (boolean)
 
-## Account provenance (join to `dbt.stg_airbyte_source__gp_api_db_user`)
+## Account provenance (join to `dbt.stg_gp_api__user`)
 
 `has_password` is the **signup-channel** dimension **for accounts created before 2026-04-01**, and
 the strongest Win engagement predictor measured on that population (CV AUC 0.70 power, 0.79 touch;
@@ -47,7 +47,7 @@ ranked first in every subset where it varies). It is not on `users_win_candidacy
 gp-api user staging table on `user_id`:
 
 ```sql
-left join goodparty_data_catalog.dbt.stg_airbyte_source__gp_api_db_user us
+left join goodparty_data_catalog.dbt.stg_gp_api__user us
   on cast(us.id as string) = cast(u.user_id as string)
 ```
 

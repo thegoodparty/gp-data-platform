@@ -64,7 +64,7 @@ with
             cast(null as string) as party_raw,
             cast(null as string) as br_candidate_id,
             created_at as first_seen_at
-        from {{ ref("stg_airbyte_source__gp_api_db_user") }}
+        from {{ ref("stg_gp_api__user") }}
     ),
 
     -- Earliest creation across both BR feeds, keyed on the person grain (same

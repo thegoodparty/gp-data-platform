@@ -1,15 +1,10 @@
--- One row per campaign version. The product DB overwrites a campaign in
--- place when a user reuses it for a new election, so current state alone
--- loses the earlier run. History is the archived raw stream; current state is
--- the live table, so the latest version stays fresh whatever happens to the
--- archive.
+-- One row per campaign version: a distinct campaign id, election date,
+-- position, office and state. gp-api overwrites a campaign in place, so earlier
+-- versions come from the frozen archive and the current one from the mirror.
 with
-    frozen_history as (
+    archived as (
         select
-            _airbyte_raw_id,
-            _airbyte_extracted_at,
-            _airbyte_meta,
-            _airbyte_generation_id,
+            observed_at,
             id,
             data,
             slug,
@@ -27,21 +22,13 @@ with
             vendor_ts_data,
             completed_task_ids,
             organization_slug,
-            -- The same record sits in both tables with the same extracted_at;
-            -- ties go to the live table.
-            1 as _source_rank
+            false as is_live_version
         from {{ ref("stg_archives__raw_gp_api_db_campaign") }}
     ),
 
-    -- The live table stores these three timestamps without time zone while
-    -- the raw parse yields TIMESTAMP. Cast here rather than in staging so the
-    -- live model's other consumers keep their types until they are checked.
-    current_state as (
+    live as (
         select
-            _airbyte_raw_id,
-            _airbyte_extracted_at,
-            _airbyte_meta,
-            _airbyte_generation_id,
+            cast(updated_at as timestamp) as observed_at,
             id,
             data,
             slug,
@@ -59,20 +46,10 @@ with
             vendor_ts_data,
             completed_task_ids,
             organization_slug,
-            0 as _source_rank
-        from {{ ref("stg_airbyte_source__gp_api_db_campaign") }}
+            true as is_live_version
+        from {{ ref("stg_gp_api__campaign") }}
     ),
 
-    unioned as (
-        select *
-        from frozen_history
-        union all
-        select *
-        from current_state
-    ),
-
-    -- These five fields define a version; changing them re-mints every
-    -- campaign_version_id downstream.
     versioned as (
         select
             *,
@@ -87,26 +64,19 @@ with
                     ]
                 )
             }} as campaign_version_id
-        from unioned
-    ),
-
-    deduplicated as (
-        select *
-        from versioned
-        qualify
-            row_number() over (
-                partition by campaign_version_id
-                order by _airbyte_extracted_at desc, _source_rank
+        from
+            (
+                select *
+                from archived
+                union all
+                select *
+                from live
             )
-            = 1
     )
 
 select
-    _airbyte_raw_id,
-    _airbyte_extracted_at,
-    _airbyte_meta,
-    _airbyte_generation_id,
     campaign_version_id,
+    observed_at,
     id,
     data,
     slug,
@@ -123,5 +93,11 @@ select
     date_verified,
     vendor_ts_data,
     completed_task_ids,
-    organization_slug
-from deduplicated
+    organization_slug,
+    is_live_version
+from versioned
+qualify
+    row_number() over (
+        partition by campaign_version_id order by is_live_version desc, observed_at desc
+    )
+    = 1

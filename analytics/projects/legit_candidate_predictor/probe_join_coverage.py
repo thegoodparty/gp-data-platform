@@ -141,7 +141,7 @@ PROBES["details_keys"] = f"""
 with {POP},
 c as (
   select cast(cp.id as string) as campaign_id, cp.details
-  from goodparty_data_catalog.dbt.stg_airbyte_source__gp_api_db_campaign cp
+  from goodparty_data_catalog.dbt.stg_gp_api__campaign cp
 ),
 j as (
   select p.signup_date, c.details
@@ -169,7 +169,7 @@ select count(*)                                                             as p
        sum(case when u.meta_data is not null then 1 else 0 end)               as has_meta_data,
        sum(case when u.zip is not null and u.zip <> '' then 1 else 0 end)     as has_zip
 from pop p
-left join goodparty_data_catalog.dbt.stg_airbyte_source__gp_api_db_user u
+left join goodparty_data_catalog.dbt.stg_gp_api__user u
   on cast(u.id as string) = cast(p.user_id as string)
 """
 
@@ -307,7 +307,7 @@ with {POP},
 u as (
   select p.signup_date, us.meta_data
   from pop p
-  join goodparty_data_catalog.dbt.stg_airbyte_source__gp_api_db_user us
+  join goodparty_data_catalog.dbt.stg_gp_api__user us
     on cast(us.id as string) = cast(p.user_id as string)
 ),
 ex as (

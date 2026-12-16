@@ -88,7 +88,7 @@ Neither Amplitude nor the product DB (`gp_api_db_outreach`) records every send. 
 
 ### Replies and opt-outs
 
-Text replies are stamped per recipient in `stg_airbyte_source__gp_api_db_contact_interaction_text` from 2026-07-22. gp-api stamps `responded_at` on a STOP reply too, so a real reply is `responded_at is not null and opted_out_at is null`; counting `responded_at` alone reads about 5% of recipients, of which about 6 in 7 are STOPs. Opt-outs also arrive from the vendor's opt-out flag without a reply. Reply bodies, each flagged `is_opt_out`, are in `airbyte_source.gp_api_db_poll_individual_message` (Win rows have an `outreach_id`) from 2026-08-16; they put real replies at about 0.6% to 0.75% of recipients, with opt-outs about 8 times as common. *Measured 2026-11-20.*
+Text replies are stamped per recipient in `stg_gp_api__contact_interaction_text` from 2026-07-22. gp-api stamps `responded_at` on a STOP reply too, so a real reply is `responded_at is not null and opted_out_at is null`; counting `responded_at` alone reads about 5% of recipients, of which about 6 in 7 are STOPs. Opt-outs also arrive from the vendor's opt-out flag without a reply. Reply bodies, each flagged `is_opt_out`, are in `stg_gp_api__poll_individual_message` (Win rows have an `outreach_id`) from 2026-08-16; they put real replies at about 0.6% to 0.75% of recipients, with opt-outs about 8 times as common. *Measured 2026-11-20.*
 
 ## Amplitude event landscape
 

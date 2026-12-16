@@ -10,7 +10,7 @@ with
 
     office_terms as (
         select id as elected_office_id, term_end_date
-        from {{ ref("stg_airbyte_source__gp_api_db_elected_office") }}
+        from {{ ref("stg_gp_api__elected_office") }}
     ),
 
     journey as (
@@ -61,7 +61,7 @@ with
 
     panel_lists as (
         select voter_file_filter_id
-        from {{ ref("stg_airbyte_source__gp_api_db_voter_file_filter") }}
+        from {{ ref("stg_gp_api__voter_file_filter") }}
         where is_civic_panel_member
     ),
 
@@ -74,7 +74,7 @@ with
             voter_file_filter_id,
             report_back_for_outreach_id,
             coalesce(`date`, createdat) as sent_at
-        from {{ ref("stg_airbyte_source__gp_api_db_outreach") }}
+        from {{ ref("stg_gp_api__outreach") }}
         where
             organization_slug is not null
             and campaignid is null

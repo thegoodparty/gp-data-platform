@@ -119,7 +119,7 @@ with
         where campaign.is_latest_version and campaign.is_pledged
         union
         select person.gp_person_id
-        from {{ ref("stg_airbyte_source__gp_api_db_elected_office") }} as office
+        from {{ ref("stg_gp_api__elected_office") }} as office
         inner join
             person_ids as person
             on person.record_key = 'gp_api|' || cast(office.user_id as string)

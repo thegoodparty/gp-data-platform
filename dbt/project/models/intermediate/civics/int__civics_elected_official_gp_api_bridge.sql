@@ -31,7 +31,11 @@ with
             gp_api_organization_slug,
             term_start_date as sworn_in_date
         from clustered
-        where source_name = 'gp_api'
+        where
+            source_name = 'gp_api'
+            -- The clusters are a snapshot; skip offices deleted since.
+            and cast(source_id as string)
+            in (select id from {{ ref("stg_gp_api__elected_office") }})
     ),
 
     br_resolvable as (

@@ -1,17 +1,19 @@
 models:
   - name: stg_archives__raw_gp_api_db_campaign
     description: >
-      Parsed rows of the archived Airbyte raw stream for campaigns: one row per
-      record Airbyte extracted before the destination's Direct-Load upgrade,
-      including states the product later overwrote in place. Not deduplicated;
-      versioning happens downstream.
+      Frozen campaign history up to 2026-09-18, one row per extracted state,
+      including states the product later overwrote. Not deduplicated.
     columns:
-      - name: _airbyte_raw_id
-        description: Airbyte record id, unique per extracted record.
+      - name: record_id
+        description: Unique per extracted state.
         data_tests:
           - unique
           - not_null
+      - name: observed_at
+        description: When the state was extracted.
+        data_tests:
+          - not_null
       - name: id
-        description: Campaign id from the product database. Repeats across extracted states.
+        description: Campaign id. Repeats across states.
         data_tests:
           - not_null

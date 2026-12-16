@@ -68,7 +68,7 @@ with
         select u.user_id, from_json(c.details, 'map<string,string>') as det
         from users as u
         left join
-            {{ ref("stg_airbyte_source__gp_api_db_campaign") }} as c
+            {{ ref("stg_gp_api__campaign") }} as c
             on cast(c.id as string) = cast(u.campaign_id as string)
     ),
 
@@ -79,7 +79,7 @@ with
             regexp_replace(coalesce(gu.phone, ''), '[^0-9]', '') as digits
         from users as u
         left join
-            {{ ref("stg_airbyte_source__gp_api_db_user") }} as gu
+            {{ ref("stg_gp_api__user") }} as gu
             on cast(gu.id as string) = cast(u.user_id as string)
     ),
 

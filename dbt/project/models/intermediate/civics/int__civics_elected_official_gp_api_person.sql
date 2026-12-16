@@ -5,7 +5,7 @@
 -- accidentally collide with BR/TS canonical IDs.
 --
 -- hubspot_contact_id is renamed/cast in staging
--- (stg_airbyte_source__gp_api_db_user) per project convention.
+-- (stg_gp_api__user) per project convention.
 with
     gp_api as (select * from {{ ref("int__civics_elected_official_gp_api") }}),
 
@@ -34,7 +34,7 @@ with
     -- HubSpot contact ID — column renamed/cast in staging per project convention
     raw_users as (
         select id as user_id, hubspot_contact_id, created_at
-        from {{ ref("stg_airbyte_source__gp_api_db_user") }}
+        from {{ ref("stg_gp_api__user") }}
     ),
 
     -- One person can hold two different seats with two app accounts, and BR keys both

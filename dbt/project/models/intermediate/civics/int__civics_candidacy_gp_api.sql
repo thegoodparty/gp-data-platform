@@ -35,8 +35,7 @@ with
     users as (select user_id from {{ ref("users") }} where campaign_count > 0),
 
     user_hubspot as (
-        select id as user_id, hubspot_contact_id
-        from {{ ref("stg_airbyte_source__gp_api_db_user") }}
+        select id as user_id, hubspot_contact_id from {{ ref("stg_gp_api__user") }}
     ),
 
     -- Someone confirmed the person is running. Contact grain, so one 'Yes'

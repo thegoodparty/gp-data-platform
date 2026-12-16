@@ -217,7 +217,6 @@ with
             tbl_gp_db_campaign.id as product_campaign_id,
 
             -- assessments
-            tbl_gp_db_ptv.data:`winNumber`::string as win_number,
             null::string as win_number_model,
 
             -- Matching logic
@@ -248,11 +247,8 @@ with
             {{ ref("clean_states") }} as tbl_states_company
             on trim(upper(tbl_companies.state)) = tbl_states_company.state_raw
         left join
-            {{ ref("stg_airbyte_source__gp_api_db_campaign") }} as tbl_gp_db_campaign
+            {{ ref("stg_gp_api__campaign") }} as tbl_gp_db_campaign
             on tbl_companies.id = tbl_gp_db_campaign.data:hubspotid::string
-        left join
-            {{ ref("stg_airbyte_source__gp_api_db_path_to_victory") }} as tbl_gp_db_ptv
-            on tbl_gp_db_campaign.id = tbl_gp_db_ptv.campaign_id
         {% if is_incremental() %}
             where
                 tbl_contacts.updated_at >= (select max(updated_at) from {{ this }})
@@ -332,7 +328,6 @@ select
     email_contacts,
     email_match,
     name_match,
-    win_number,
     win_number_model,
     product_campaign_id
 -- One row per contact (best company match). Dedup to the candidacy grain

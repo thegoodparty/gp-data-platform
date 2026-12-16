@@ -38,7 +38,7 @@ with
         select
             get_json_object(campaign.details, '$.state') as state,
             count(*) as active_pro_campaigns
-        from {{ ref("stg_airbyte_source__gp_api_db_campaign") }} as campaign
+        from {{ ref("stg_gp_api__campaign") }} as campaign
         cross join cycle as c
         where
             campaign.is_active

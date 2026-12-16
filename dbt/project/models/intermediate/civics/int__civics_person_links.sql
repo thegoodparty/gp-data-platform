@@ -18,10 +18,7 @@ with
         where br_candidacy_id is not null and br_candidate_id is not null
     ),
 
-    users as (
-        select id, hubspot_contact_id
-        from {{ ref("stg_airbyte_source__gp_api_db_user") }}
-    ),
+    users as (select id, hubspot_contact_id from {{ ref("stg_gp_api__user") }}),
 
     contacts as (
         select

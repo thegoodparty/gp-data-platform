@@ -175,7 +175,7 @@ replies as (
   select outreach_id, count(*) as recipients,
     count(responded_at) as replied, count(opted_out_at) as opted_out,
     count(case when responded_at is not null and opted_out_at is null then 1 end) as replied_real
-  from {CAT}.dbt.stg_airbyte_source__gp_api_db_contact_interaction_text
+  from {CAT}.dbt.stg_gp_api__contact_interaction_text
   group by 1
 ),
 sends as (
@@ -192,7 +192,7 @@ join pop using (user_id)
 left join {CAT}.dbt.int__outreach_purpose p on p.outreach_id = a.outreach_id
 left join replies r on cast(r.outreach_id as string) = cast(a.outreach_id as string)
 left join sends sd on sd.send_key = 'gp_api_outreach|' || cast(a.outreach_id as string)
-left join {CAT}.dbt.stg_airbyte_source__gp_api_db_outreach o
+left join {CAT}.dbt.stg_gp_api__outreach o
   on cast(o.id as string) = cast(a.outreach_id as string)"""
 
 

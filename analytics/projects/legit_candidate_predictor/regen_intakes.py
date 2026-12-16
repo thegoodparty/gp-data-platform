@@ -45,8 +45,7 @@ FAMILIES = [
     dict(
         name="gp_user_details_features",
         key="user_id",
-        source="dbt.stg_airbyte_source__gp_api_db_user + gp_api_db_campaign.details "
-        "(latest campaign per user)",
+        source="dbt.stg_gp_api__user + gp_api_db_campaign.details " "(latest campaign per user)",
         join="user_id -> user table; campaign_id -> details map, row_number=1 by " "campaign created_at desc",
         pit_class="B claimed (creation-time writes); validated by "
         "audit_details_mutability.py on the post-2026-04-13 CDC window",

@@ -1,11 +1,9 @@
 with
     campaigns as (select * from {{ ref("int__civics_campaign_versions") }}),
 
-    users as (select * from {{ ref("stg_airbyte_source__gp_api_db_user") }}),
+    users as (select * from {{ ref("stg_gp_api__user") }}),
 
-    organizations as (
-        select * from {{ ref("stg_airbyte_source__gp_api_db_organization") }}
-    ),
+    organizations as (select * from {{ ref("stg_gp_api__organization") }}),
 
     positions as (select * from {{ ref("m_election_api__position") }}),
 
@@ -58,7 +56,10 @@ with
             ) as ballotready_race_id,
             row_number() over (
                 partition by c.id
-                order by c.updated_at desc nulls last, c._airbyte_extracted_at desc
+                order by
+                    c.is_live_version desc,
+                    c.updated_at desc nulls last,
+                    c.observed_at desc
             )
             = 1 as is_latest_version
         from campaigns c

@@ -1,13 +1,11 @@
 with
-    organizations as (
-        select * from {{ ref("stg_airbyte_source__gp_api_db_organization") }}
-    ),
+    organizations as (select * from {{ ref("stg_gp_api__organization") }}),
 
-    campaigns as (select * from {{ ref("stg_airbyte_source__gp_api_db_campaign") }}),
+    campaigns as (select * from {{ ref("stg_gp_api__campaign") }}),
 
     elected_offices as (select * from {{ ref("int__serve_office_start") }}),
 
-    users as (select * from {{ ref("stg_airbyte_source__gp_api_db_user") }}),
+    users as (select * from {{ ref("stg_gp_api__user") }}),
 
     positions as (select * from {{ ref("m_election_api__position") }}),
 

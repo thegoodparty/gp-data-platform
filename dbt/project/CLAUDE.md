@@ -200,7 +200,7 @@ names like `candidacies.sql`, `candidates.sql`, `user_signups_by_month.sql`,
 etc.
 
 ### Other Layers
-- **Staging models**: `stg_<source>__<table>.sql` (e.g., `stg_airbyte_source__gp_api_db_user.sql`)
+- **Staging models**: `stg_<source>__<table>.sql` (e.g., `stg_gp_api__user.sql`)
 - **Intermediate models**: `int__<domain>_<object>_<year>.sql` (e.g., `int__civics_candidacy_2025.sql`)
 
 ## Terminology Definitions

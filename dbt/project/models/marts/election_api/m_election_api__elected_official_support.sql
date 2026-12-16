@@ -152,9 +152,9 @@ with
                 tv.votes_received, gv.votes_received, pp.votes_received
             ) as support_constituents,
             pos_l2.icp_voter_count as total_constituents
-        from {{ ref("stg_airbyte_source__gp_api_db_elected_office") }} as eo
+        from {{ ref("stg_gp_api__elected_office") }} as eo
         inner join
-            {{ ref("stg_airbyte_source__gp_api_db_organization") }} as org
+            {{ ref("stg_gp_api__organization") }} as org
             on eo.organization_slug = org.slug
         inner join
             {{ ref("m_election_api__position") }} as pos on org.position_id = pos.id

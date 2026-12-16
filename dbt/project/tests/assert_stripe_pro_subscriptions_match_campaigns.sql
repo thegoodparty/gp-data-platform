@@ -52,7 +52,7 @@ with
             is_pro,
             updated_at,
             details:subscriptionid::string as subscription_id
-        from {{ ref("stg_airbyte_source__gp_api_db_campaign") }}
+        from {{ ref("stg_gp_api__campaign") }}
         where details:subscriptionid::string is not null
     ),
 
@@ -105,8 +105,7 @@ with
             u.stripe_customer_id as owner_stripe_customer_id
         from pro_subscriptions as s
         inner join campaign_links as l using (subscription_id)
-        inner join
-            {{ ref("stg_airbyte_source__gp_api_db_user") }} as u on u.id = l.user_id
+        inner join {{ ref("stg_gp_api__user") }} as u on u.id = l.user_id
         where s.is_live and u.stripe_customer_id != s.stripe_customer_id
     ),
 

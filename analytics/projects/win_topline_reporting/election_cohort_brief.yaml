@@ -26,9 +26,9 @@ population:
     dates outside [2020-01-01, 2050-01-01].
   source_model: |
     mart_analytics.users_win_candidacy (population, Pro), mart_analytics.users_win_base
-    (is_activated, first_campaign_sent_at), airbyte_source.gp_api_db_campaign
+    (is_activated, first_campaign_sent_at), raw.gp_api.campaign
     (ballot_status column coalesced with data:$.onboarding.ballotStatus archive),
-    dbt.stg_airbyte_source__gp_api_db_outreach (product-DB send reference).
+    dbt.stg_gp_api__outreach (product-DB send reference).
 data_provenance:
   schema_status: prod
   coverage_start: |

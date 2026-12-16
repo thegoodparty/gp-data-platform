@@ -45,7 +45,7 @@ with
     -- population visible: entity resolution owns closing it, not this model.
     email_reachable as (
         select distinct lower(trim(u.email)) as user_email
-        from {{ ref("stg_airbyte_source__gp_api_db_user") }} as u
+        from {{ ref("stg_gp_api__user") }} as u
         inner join contacts as c on c.contact_email = lower(trim(u.email))
     ),
 
@@ -62,7 +62,7 @@ with
             cast(id as bigint) as user_id,
             hubspot_contact_id,
             lower(trim(email)) as user_email
-        from {{ ref("stg_airbyte_source__gp_api_db_user") }}
+        from {{ ref("stg_gp_api__user") }}
     ),
 
     touch_rollup as (

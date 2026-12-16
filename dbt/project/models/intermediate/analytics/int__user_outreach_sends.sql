@@ -33,7 +33,7 @@ with
     -- to versions would multiply it by the version count.
     campaign_users as (
         select id as campaign_id, user_id
-        from {{ ref("stg_airbyte_source__gp_api_db_campaign") }}
+        from {{ ref("stg_gp_api__campaign") }}
         where not coalesce(is_demo, false)
     ),
 
@@ -41,7 +41,7 @@ with
     -- campaign id, so it is keyed through the organization instead.
     serve_org_users as (
         select organization_slug, min(user_id) as user_id
-        from {{ ref("stg_airbyte_source__gp_api_db_elected_office") }}
+        from {{ ref("stg_gp_api__elected_office") }}
         where organization_slug is not null
         group by organization_slug
     ),
@@ -58,7 +58,7 @@ with
             -- fall back, because the native flows carry no `date`.
             coalesce(o.date, o.createdat) as send_at,
             try_cast(o.billable_text_count as bigint) as billable_text_count
-        from {{ ref("stg_airbyte_source__gp_api_db_outreach") }} as o
+        from {{ ref("stg_gp_api__outreach") }} as o
         left join campaign_users as cu on cu.campaign_id = o.campaignid
         left join serve_org_users as so on so.organization_slug = o.organization_slug
         -- A row with a campaign id is Win even when the campaign is a demo, so
@@ -345,10 +345,9 @@ with
             if(p.is_completed, 'committed', 'requested') as basis,
             p.targetaudiencesize as recipient_count,
             'gp_api_poll|' || p.id as send_key
-        from {{ ref("stg_airbyte_source__gp_api_db_poll") }} as p
+        from {{ ref("stg_gp_api__poll") }} as p
         join
-            {{ ref("stg_airbyte_source__gp_api_db_elected_office") }} as eo
-            on eo.id = p.elected_office_id
+            {{ ref("stg_gp_api__elected_office") }} as eo on eo.id = p.elected_office_id
     ),
 
     unioned as (

@@ -101,16 +101,16 @@ with
         where stripe_customer_id is not null
     ),
 
-    -- The campaign archive begins 2026-04-13, so a user already Pro at first
-    -- sighting has no observable transition and is excluded: taking their
-    -- first snapshot as a start date would date 1,754 users to the day the
-    -- archive opened. Only the 95 that flipped while under observation count.
+    -- Archived states only, not deduplicated versions, so the first Pro
+    -- sighting survives. The live table has no stable observation time, so a
+    -- switch after the archive froze stays undated. A user already Pro when the
+    -- archive opened (2026-04-13) has no observable transition.
     pro_versions as (
         select
             user_id,
-            min(_airbyte_extracted_at) as first_seen_at,
-            min(case when is_pro then _airbyte_extracted_at end) as first_pro_seen_at
-        from {{ ref("int__civics_campaign_versions") }}
+            min(observed_at) as first_seen_at,
+            min(case when is_pro then observed_at end) as first_pro_seen_at
+        from {{ ref("stg_archives__raw_gp_api_db_campaign") }}
         group by user_id
     ),
 

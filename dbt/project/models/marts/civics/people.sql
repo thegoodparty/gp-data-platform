@@ -79,8 +79,7 @@ with
             nullif(trim(u.phone), '') as phone
         from records as r
         inner join
-            {{ ref("stg_airbyte_source__gp_api_db_user") }} as u
-            on cast(u.id as string) = r.source_id
+            {{ ref("stg_gp_api__user") }} as u on cast(u.id as string) = r.source_id
         where r.source_name = 'gp_api'
         qualify
             row_number() over (
@@ -251,8 +250,7 @@ with
             nullif(trim(u.email), '') as email
         from records as r
         inner join
-            {{ ref("stg_airbyte_source__gp_api_db_user") }} as u
-            on cast(u.id as string) = r.source_id
+            {{ ref("stg_gp_api__user") }} as u on cast(u.id as string) = r.source_id
         where r.source_name = 'gp_api'
         union all
         select

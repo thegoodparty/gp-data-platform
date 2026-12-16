@@ -34,11 +34,10 @@ with
         where source_name = 'stripe'
     ),
 
-    -- Loader time rather than event time, so a quiet day is not read as a
-    -- stalled sync.
+    -- The mirror has no loader time, so the newest user edit stands in.
     gp_api_load as (
-        select max(_airbyte_extracted_at) as gp_api_loaded_at
-        from {{ ref("stg_airbyte_source__gp_api_db_user") }}
+        select max(cast(updated_at as timestamp)) as gp_api_loaded_at
+        from {{ ref("stg_gp_api__user") }}
     ),
 
     -- The Amplitude export has no loader column; server_upload_time is when

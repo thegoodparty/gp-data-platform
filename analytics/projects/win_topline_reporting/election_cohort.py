@@ -26,10 +26,8 @@ with cand as (
     select c.user_id, lower(c.user_email) as email, cast(c.campaign_id as string) as campaign_id,
            c.is_pro, c.is_active, c.election_date, c.user_created_at,
            -- canonical internal rule, same as int__civics_internal_persons
-           (regexp_extract(lower(c.user_email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%')
-            or arrays_overlap(from_json(gu.roles, 'array<string>'), array('admin', 'sales'))) as is_internal
+           regexp_extract(lower(c.user_email), '@(.+)$', 1) ilike any ('%goodparty%', '%mailinator%') as is_internal
     from {cat}.mart_analytics.users_win_candidacy c
-    left join {cat}.dbt.stg_airbyte_source__gp_api_db_user gu on cast(gu.id as string) = cast(c.user_id as string)
     where c.is_latest_version and not c.is_demo
       and c.election_date between date'{window_start}' and date'{window_end}'
 ),
@@ -38,7 +36,7 @@ ballot as (
     select c.user_id,
            coalesce(rc.ballot_status, get_json_object(rc.data, '$.onboarding.ballotStatus')) as ballot_status
     from cand c
-    join {cat}.airbyte_source.gp_api_db_campaign rc on cast(rc.id as string) = c.campaign_id
+    join raw.gp_api.campaign rc on cast(rc.id as string) = c.campaign_id
 ),
 users as (
     select c.user_id, min(c.email) as email, min(c.user_created_at) as user_created_at,
@@ -59,8 +57,8 @@ sent as (
     -- product-DB reference: an outreach row that committed (completed/in progress, or approved
     -- under the legacy flow) and was not canceled. 'pending' legacy rows are requests, not sends.
     select sc.user_id, count(*) as committed_rows
-    from {cat}.dbt.stg_airbyte_source__gp_api_db_outreach o
-    join {cat}.dbt.stg_airbyte_source__gp_api_db_campaign sc on sc.id = o.campaignId
+    from {cat}.dbt.stg_gp_api__outreach o
+    join {cat}.dbt.stg_gp_api__campaign sc on sc.id = o.campaignId
     where o.canceled_at is null
       and (o.status in ('completed', 'in_progress') or o.approved_at is not null)
     group by sc.user_id

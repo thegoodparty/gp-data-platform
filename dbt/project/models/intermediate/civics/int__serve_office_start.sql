@@ -3,13 +3,11 @@
 -- started office makes its holder a Serve user. Every Serve count reads
 -- serve_start_status from here so the rule lives in one place.
 with
-    offices as (
-        select * from {{ ref("stg_airbyte_source__gp_api_db_elected_office") }}
-    ),
+    offices as (select * from {{ ref("stg_gp_api__elected_office") }}),
 
     polls as (
         select elected_office_id, min(created_at) as first_poll_at
-        from {{ ref("stg_airbyte_source__gp_api_db_poll") }}
+        from {{ ref("stg_gp_api__poll") }}
         group by elected_office_id
     ),
 

@@ -31,7 +31,7 @@ select cast(u.user_id as bigint)                              as user_id,
                 then 1 else 0 end)                            as sales_touch_before_signup,
        max(case when pr.gp_user_id is not null then 1 else 0 end) as in_prospects
 from goodparty_data_catalog.mart_analytics.users_win_candidacy u
-left join goodparty_data_catalog.dbt.stg_airbyte_source__gp_api_db_user us
+left join goodparty_data_catalog.dbt.stg_gp_api__user us
   on cast(us.id as string) = cast(u.user_id as string)
 left join goodparty_data_catalog.mart_analytics.prospects pr
   on cast(pr.gp_user_id as string) = cast(u.user_id as string)

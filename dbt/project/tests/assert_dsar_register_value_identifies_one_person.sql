@@ -6,6 +6,7 @@
     known on 2026-12-10 removed, so it cannot stand in for the live table yet. -#}
 {%- set first_party = [
     ("airbyte_source", "gp_api_db_user", "id", "email", "phone", "true"),
+    ("gp_api", "user", "id", "email", "phone", "true"),
     (
         "airbyte_source",
         "hubspot_api_contacts",
