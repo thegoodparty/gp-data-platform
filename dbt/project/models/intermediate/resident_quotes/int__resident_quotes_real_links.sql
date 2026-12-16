@@ -162,7 +162,7 @@ qualify
             is_map_eligible desc,
             location_status = 'verified_in_district' desc,
             is_source_district desc,
-            tier,
+            coalesce(tier, 9),
             quote_id
     )
     = 1

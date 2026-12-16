@@ -33,10 +33,11 @@ select
     district_id,
     location_status,
     is_map_eligible,
-    -- Best real quotes first (lowest tier, then most recent). Synthetic quotes
-    -- keep their seeded order so the map shows the same ones on every run.
+    -- Best real quotes first (lowest tier, then most recent). A quote with no
+    -- tier is unrated, so it goes last rather than first. Synthetic quotes keep
+    -- their seeded order so the map shows the same ones on every run.
     row_number() over (
         partition by district_id, is_synthetic
-        order by tier, event_date desc nulls last, slot, quote_id
+        order by coalesce(tier, 9), event_date desc nulls last, slot, quote_id
     ) as display_rank
 from links
