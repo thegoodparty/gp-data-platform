@@ -10,6 +10,7 @@ All models materialize as tables in the `mart_civics` schema.
 |---|---|---|
 | `users` | user_id | GP application users with aggregate campaign and organization counts |
 | `campaigns` | campaign_version_id | GP campaigns with historical version tracking |
+| `campaigns_missing_upstream_race` | campaign_id | Latest-version campaigns on races BallotReady no longer returns, with a live same-position same-stage replacement where one exists |
 | `organizations` | organization_slug | Links users to Win campaigns or Serve elected offices |
 | `candidacy` | gp_candidacy_id | Candidacies from HubSpot archive (2025) and BallotReady (2026+) |
 | `candidate` | gp_candidate_id | Unique persons; on 2026+ rows the id is the person id (`gp_person_id` alias) |
