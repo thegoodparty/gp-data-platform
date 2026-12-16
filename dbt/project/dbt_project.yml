@@ -167,6 +167,13 @@ models:
         +schema: mart_finance
         +tags: ["mart", "finance"]
     staging:
+      gp_api:
+        # raw.gp_api carries no table tags, so nothing propagates `classified`
+        # down and the catalog row filter would give analyst no rows here or in
+        # any view built on these. Person-bearing columns stay masked by the
+        # column tags declared on the gp_api source.
+        +databricks_tags:
+          classified: "true"
       airbyte_source_finance:
         # Ephemeral, not view: these streams carry the general ledger plus vendor
         # and customer PII, and a materialized staging layer would copy that into

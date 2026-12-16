@@ -6960,10 +6960,24 @@ sources:
       - name: annotation_note_attachment
         description: gp-api table `annotation_note_attachment`
       - name: annotation_review
+        # Colleague emails (every row is @goodparty.org), personnel data
+        # masked like the Amplitude cohort owners.
+        columns:
+          - name: reviewer_email
+            config:
+              meta:
+                sensitive: identifier
         description: gp-api table `annotation_review`
       - name: artifact_feedback
         description: gp-api table `artifact_feedback`
       - name: artifact_review
+        # Colleague emails (every row is @goodparty.org), personnel data
+        # masked like the Amplitude cohort owners.
+        columns:
+          - name: reviewer_email
+            config:
+              meta:
+                sensitive: identifier
         description: gp-api table `artifact_review`
       - name: campaign
         columns:
