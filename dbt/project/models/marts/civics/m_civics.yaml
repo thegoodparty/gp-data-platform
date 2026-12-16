@@ -378,6 +378,143 @@ models:
         databricks_tags:
           open: "true"
 
+  - name: campaigns_missing_upstream_race
+    description: >
+      Latest-version Goodparty.org campaigns whose saved BallotReady race is
+      flagged is_missing_upstream: BallotReady no longer returns that race, so
+      the campaign's saved election date can be stale. Left-joins a live future
+      replacement race for the same position and stage (primary/runoff) when
+      one exists, so support can see what to offer the candidate. Campaigns
+      without a same-stage replacement need a manual decision, not an automatic
+      remap.
+
+      Grain: One row per latest-version campaign on a missing race.
+
+    columns:
+      - name: campaign_id
+        description: Primary key - unique campaign identifier from gp-api
+        data_tests:
+          - unique
+          - not_null
+        databricks_tags:
+          open: "true"
+
+      - name: campaign_slug
+        description: URL-friendly campaign identifier used in app URLs
+
+      - name: organization_slug
+        description: Organization linked to this campaign
+        databricks_tags:
+          open: "true"
+
+      - name: user_id
+        description: Foreign key to the campaign owner in the users table
+
+      - name: user_email
+        description: Campaign owner's email address
+
+      - name: campaign_office
+        description: Office the campaign is targeting
+        databricks_tags:
+          open: "true"
+
+      - name: campaign_state
+        description: U.S. state where the campaign is running
+        databricks_tags:
+          open: "true"
+
+      - name: is_active
+        description: Whether the campaign is currently active
+        databricks_tags:
+          open: "true"
+
+      - name: is_pro
+        description: Whether the campaign is on pro tier
+        databricks_tags:
+          open: "true"
+
+      - name: is_demo
+        description: Whether the campaign is a demo/test account
+        databricks_tags:
+          open: "true"
+
+      - name: campaign_election_date
+        description: >
+          Election date saved on the campaign at onboarding. May be stale when
+          the saved race has been removed or moved by BallotReady.
+        databricks_tags:
+          open: "true"
+
+      - name: ballotready_position_id
+        description: BallotReady position database ID for the campaign
+        databricks_tags:
+          open: "true"
+
+      - name: ballotready_race_id
+        description: >
+          Missing BallotReady race database ID saved on the campaign. Always
+          present: the model only keeps campaigns that join a flagged race.
+        data_tests:
+          - not_null
+        databricks_tags:
+          open: "true"
+
+      - name: missing_race_br_hash_id
+        description: BallotReady hash ID of the missing race
+        databricks_tags:
+          open: "true"
+
+      - name: missing_race_election_date
+        description: Election date of the missing race
+        databricks_tags:
+          open: "true"
+
+      - name: missing_race_position_id
+        description: Election-api position ID of the missing race
+        databricks_tags:
+          open: "true"
+
+      - name: missing_race_is_primary
+        description: Whether the missing race is a primary stage
+        databricks_tags:
+          open: "true"
+
+      - name: missing_race_is_runoff
+        description: Whether the missing race is a runoff stage
+        databricks_tags:
+          open: "true"
+
+      - name: replacement_br_database_id
+        description: >
+          Live future replacement race database ID for the same position and
+          stage. Null when no same-stage replacement exists.
+        databricks_tags:
+          open: "true"
+
+      - name: replacement_br_hash_id
+        description: BallotReady hash ID of the proposed replacement race
+        databricks_tags:
+          open: "true"
+
+      - name: replacement_election_date
+        description: Election date of the proposed replacement race
+        databricks_tags:
+          open: "true"
+
+      - name: replacement_is_missing_upstream
+        description: >
+          Whether the proposed replacement race is itself flagged missing
+          upstream. Always false where a replacement is present.
+        data_tests:
+          - not_null:
+              config:
+                where: "replacement_br_database_id is not null"
+          - accepted_values:
+              arguments:
+                values: [false]
+        databricks_tags:
+          open: "true"
+
   - name: organizations
     description: >
       Organizations from gp-api, representing the central entity that ties a
