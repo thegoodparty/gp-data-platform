@@ -42,7 +42,7 @@ with
     ),
 
     -- BallotReady terms, with a hand-verified end date replacing the feed's
-    -- where a term ended early and the feed still carries the full term.
+    -- where the feed's term end date is wrong.
     br_terms as (
         select
             terms.gp_elected_official_term_id,

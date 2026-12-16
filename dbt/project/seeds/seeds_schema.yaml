@@ -509,14 +509,15 @@ seeds:
 
   - name: office_holder_term_end_overrides
     description: >
-      Manual end dates for BallotReady office-holder terms that ended early
-      (a resignation, removal or death) while the feed still carries the full
-      term. The end date replaces BallotReady's in the election-api
-      office-holder mart, so is_current follows from it and the profile shows
-      the real term. Each row is checked against a public source. Keyed on
-      br_office_holder_id; the relationships test fails if the term leaves the
-      feed, and the redundancy test warns once BallotReady records the same or
-      an earlier end date, so the row can be removed.
+      Manual end dates for BallotReady office-holder terms whose end date is
+      wrong in either direction: a term that ended early (a resignation,
+      removal or death) while the feed still carries the full term, or one the
+      feed cuts too short. The end date replaces BallotReady's in the
+      election-api office-holder mart, so is_current follows from it and the
+      profile shows the real term. Each row is checked against a public
+      source. Keyed on br_office_holder_id; the relationships test fails if the
+      term leaves the feed, and the redundancy test warns once BallotReady
+      records the override's end date, so the row can be removed.
     config:
       column_types:
         br_office_holder_id: BIGINT
@@ -532,7 +533,7 @@ seeds:
                 to: ref('elected_official_terms')
                 field: br_office_holder_id
       - name: end_at
-        description: Date the term actually ended
+        description: Date the term actually ends
         data_tests:
           - not_null
       - name: holder
