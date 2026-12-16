@@ -1,0 +1,88 @@
+version: 2
+
+# Inputs for the resident quotes on the Serve welcome map. They are produced
+# outside dbt, because collecting comments needs web research and shortening
+# them needs an LLM. They are loaded by hand, and dbt does everything after.
+#
+# A "gloss" in these tables is the short version of a comment: 12 words or
+# fewer, written in the first person, with names and addresses removed. It is
+# the text the map shows.
+sources:
+  - name: resident_quotes
+    database: "{{ var('resident_quotes_landing_schema').split('.')[0] }}"
+    schema: "{{ var('resident_quotes_landing_schema').split('.')[1] }}"
+    description: >
+      Resident quote inputs for the Serve welcome map. Restricted: the full
+      original comments can name the speaker or their address. dbt reads them
+      only through the ephemeral staging models in this folder, which leave the
+      full comments out, so no table dbt builds contains them.
+    config:
+      freshness: null
+    tables:
+      - name: real_resident_quotes
+        description: >
+          One row per real resident comment: the full original text, where it
+          came from, and a map point moved slightly away from the speaker's home
+          and checked to lie in the district it was collected for. user_ids are
+          the Win users the comment was collected for. For a Serve poll or Win
+          text reply, it is the user who sent the message being answered.
+        columns:
+          - name: quote_id
+            data_tests:
+              - not_null
+              - unique
+      - name: real_quote_districts
+        description: >
+          One row per real comment and each district it falls in, with its
+          gloss (the short version the map shows).
+        columns:
+          - name: quote_id
+            data_tests:
+              - not_null
+              - relationships:
+                  arguments:
+                    to: source('resident_quotes', 'real_resident_quotes')
+                    field: quote_id
+      - name: pro_users_example_glosses
+        description: >
+          The LLM's review of each real comment: whether to use it, a quality
+          tier from 1 (best) to 4, and a rank. gloss_id is the quote_id.
+        columns:
+          - name: gloss_id
+            data_tests:
+              - not_null
+              - unique
+      - name: welcome_resident_voices
+        description: >
+          Quotes gathered later for offices not yet on Serve. dbt reads only its
+          real rows, for the quality tier of about 150 quotes that
+          pro_users_example_glosses does not cover.
+      - name: anytown_synthetic_quotes
+        description: >
+          Ten written example quotes, one per topic, that mention no place and
+          so can be shown in any district. They are not from real residents and
+          must be labeled as synthetic wherever they appear.
+        columns:
+          - name: quote_id
+            data_tests:
+              - not_null
+              - unique
+          - name: quote
+            data_tests:
+              - not_null
+              - unique
+
+models:
+  - name: stg_resident_quotes__real_quotes
+    description: >
+      Real resident comments without the full original text, one row per
+      comment.
+  - name: stg_resident_quotes__real_quote_districts
+    description: Each real comment's short version and the districts it falls in.
+  - name: stg_resident_quotes__real_quote_ranks
+    description: >
+      Whether to use each real comment, and its quality tier and rank.
+      Taken from pro_users_example_glosses, or from welcome_resident_voices for
+      comments that table does not cover.
+  - name: stg_resident_quotes__anytown_quotes
+    description: The ten written example quotes used where real ones run out.

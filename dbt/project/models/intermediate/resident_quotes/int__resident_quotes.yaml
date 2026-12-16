@@ -1,0 +1,67 @@
+version: 2
+
+models:
+  - name: int__resident_quotes_districts
+    description: >
+      Every district the Serve welcome map might be asked about: the district
+      of every position, plus any district a Win organization points at.
+    columns:
+      - name: district_id
+        description: District id, the same as election-api and gp-api use.
+        data_tests:
+          - not_null
+          - unique
+
+  - name: int__resident_quotes_real_links
+    description: >
+      One row per real quote and each district it belongs to, with no two
+      rows in a district sharing the same words. Holds no quote text.
+      location_status says whether the quote's map point lies in this
+      district, judged by whether the nearest voter home is registered there.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["quote_id", "district_id"]
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["district_id", "text_key"]
+    columns:
+      - name: quote_id
+        data_tests:
+          - not_null
+      - name: district_id
+        data_tests:
+          - not_null
+      - name: text_key
+        description: >
+          Fingerprint of the quote's words, ignoring case and punctuation, used
+          to find duplicates without storing the text.
+        data_tests:
+          - not_null
+      - name: location_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["verified_in_district", "outside_district", "no_location"]
+      - name: is_map_eligible
+        description: >
+          The map can show this quote in this district. It must not be a 311
+          request category or tier 4 (someone asking for their own project),
+          and its point must lie in the district.
+
+  - name: int__resident_quotes_synthetic
+    description: >
+      Written example quotes that fill each district up to the number the map
+      shows, once its real quotes are counted. Each has a random point in an
+      area of the district where voters live, and the same point on every
+      run. Not from real residents.
+    columns:
+      - name: quote_id
+        data_tests:
+          - not_null
+          - unique
+      - name: location_status
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["in_district_cell", "no_location"]

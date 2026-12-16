@@ -1022,3 +1022,125 @@ models:
         description: The latest non-null uploaded value, by upload time then row.
       - name: last_uploaded_at
         description: When the latest upload naming this person was created.
+
+  - name: gp_api_resident_quotes
+    description: >
+      Resident quotes for the Serve welcome map, one row per quote. A real
+      quote is a short first-person version (12 words or fewer) of something a
+      resident said at a public meeting, in a 311 request or in a reply to a
+      candidate's message, with names and addresses removed. Its map point is
+      an average of nearby homes, so it never marks the speaker's home.
+      Synthetic quotes are written examples and must be labeled as synthetic
+      wherever they are shown. Join to districts through
+      gp_api_resident_quote_districts. The shortening can miss a personal
+      detail, so read access stays with mart_gp_api_readers.
+    columns:
+      - name: quote_id
+        data_tests:
+          - not_null
+          - unique
+      - name: is_synthetic
+        description: True for a written example quote, false for a real resident's.
+        data_tests:
+          - not_null
+      - name: quote
+        data_tests:
+          - not_null
+      - name: source
+        description: >
+          Where a real quote came from (public_comment, 311, serve_poll,
+          win_text_reply, minutes, meeting_video, written_comment), or
+          synthetic.
+        data_tests:
+          - not_null
+      - name: tier
+        description: >
+          Quality tier of a real quote, 1 best. Tier 4 is someone asking for
+          their own project, permit, business or event. Null for synthetic.
+      - name: topic
+        description: The local issue the quote is about.
+      - name: lat
+        description: >
+          Latitude of the quote's map pin, never a resident's home. For a real
+          quote, the average of nearby homes. For a synthetic quote, a random
+          spot in an area of its district where voters live. Null when the
+          quote has no point.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: -90
+                max_value: 90
+      - name: lon
+        description: Longitude of the quote's pin.
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: -180
+                max_value: 180
+
+  - name: gp_api_resident_quote_districts
+    description: >
+      Which districts each resident quote belongs to, one row per quote and
+      district. Every district of a position or Win organization has at least
+      one quote the map can show, unless it has no voter locations, and no
+      district has the same words twice.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: ["quote_id", "district_id"]
+    columns:
+      - name: quote_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('gp_api_resident_quotes')
+                field: quote_id
+      - name: district_id
+        description: >
+          District id, the same as on election-api positions and gp-api
+          organizations.
+        data_tests:
+          - not_null
+      - name: location_status
+        description: >
+          verified_in_district: a real quote whose point is in this district.
+          outside_district: a real quote whose point is not. in_district_cell:
+          a synthetic quote, placed in this district. no_location: no point.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values:
+                  ["verified_in_district", "outside_district", "in_district_cell", "no_location"]
+      - name: is_map_eligible
+        description: >
+          The map can show the quote in this district. A real quote must not be
+          a 311 request or tier 4, and its point must be in the district. A
+          synthetic quote only needs a point.
+        data_tests:
+          - not_null
+      - name: display_rank
+        description: >
+          Order within the district, counted separately for real and synthetic
+          quotes, 1 first. Real quotes by best tier, then most recent.
+          Synthetic quotes in a fixed order that does not change between runs.
+        data_tests:
+          - not_null
+
+  - name: gp_api_district_resident_voices
+    description: >
+      The table gp-api reads for the Serve welcome map (set as its
+      RESIDENT_VOICES_TABLE), one row per quote and district, with the columns
+      gp-api selects. A real quote whose point lies outside the district has no
+      point here, so the map never places a pin outside the district.
+    columns:
+      - name: quote_id
+      - name: district_id
+      - name: quote
+      - name: is_synthetic
+      - name: source
+      - name: tier
+      - name: display_rank
+      - name: location_status
+      - name: lat_fuzzed
+      - name: lon_fuzzed
