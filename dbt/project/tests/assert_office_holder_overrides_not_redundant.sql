@@ -1,6 +1,6 @@
 -- Warns when an office-holder override seed row has become redundant because
 -- BallotReady now carries the correction itself: an end override whose term
--- BallotReady already ends on or before the override date, or an added term
+-- BallotReady already ends on the override date, or an added term
 -- whose person BallotReady now has a term for on the same position. Remove the
 -- reported rows from the seed.
 {{ config(severity="warn") }}
@@ -10,7 +10,7 @@ from {{ ref("office_holder_term_end_overrides") }} as o
 inner join
     {{ ref("elected_official_terms") }} as t
     on o.br_office_holder_id = t.br_office_holder_id
-where t.term_end_date <= o.end_at
+where t.term_end_date = o.end_at
 
 union all
 
