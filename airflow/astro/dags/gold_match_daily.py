@@ -37,13 +37,13 @@ anything; unpausing is the owner-gated activation checklist.
 
 ### Variables (set in Astro Environment Manager):
 - `databricks_conn_id` — selects the Databricks connection.
-- `gold_match_image_tag` — REQUIRED: the gate-passed build's sha (the
-  evaluated artifact is the production artifact). Unset fails the run at
-  render; `latest` works only as an explicit, provenance-warned override.
+- `gold_match_image_tag` — optional: defaults to `latest`, so every merge
+  ships on the next run. Set it to a build's 40-hex sha to pin or roll back
+  with no redeploy.
 - `gold_match_image_pull_secret` — image pull secret name from Astronomer
   support (the GHCR package is private; the pull secret is required).
-- `BRAINTRUST_API_KEY` — only needed while `gold_match_image_tag` predates
-  the Braintrust removal; forwarded when set, omitted when absent.
+- `BRAINTRUST_API_KEY` — only needed while the image predates the
+  Braintrust removal; forwarded when set, omitted when absent.
 - `gold_match_aws_role_arn` / `gold_match_aws_external_id` — the
   GoodParty-account role the pod assumes for Bedrock and its trust
   ExternalId; the pod's own identity is Astronomer's.
@@ -77,14 +77,12 @@ t_log = logging.getLogger("airflow.task")
 _PINNED_TAG = re.compile(r"[0-9a-f]{40}")
 
 GOLD_MATCH_IMAGE_TAG_VARIABLE = "gold_match_image_tag"
-# REQUIRED, no `latest` default, unlike matcha: an unattended loop on a
-# mutable tag silently runs whatever main last published, and the evaluated
-# artifact must be the production artifact. The Variable holds the
-# gate-passed build's sha; an unset Variable fails the task at render
-# (loudly, before any pod runs), and `latest` works only as an explicit,
-# provenance-warned override.
+# Same contract as matcha: `latest` by default, so a merge ships on the next
+# run; set the Variable to a sha to pin or roll back with no redeploy. `image`
+# is a KPO template field, so it resolves at task runtime.
 GOLD_MATCH_IMAGE = (
-    "ghcr.io/thegoodparty/gp-data-platform/gold-match:" f"{{{{ var.value.{GOLD_MATCH_IMAGE_TAG_VARIABLE} }}}}"
+    "ghcr.io/thegoodparty/gp-data-platform/gold-match:"
+    f"{{{{ var.value.get('{GOLD_MATCH_IMAGE_TAG_VARIABLE}', 'latest') }}}}"
 )
 IMAGE_PULL_SECRET_VARIABLE = "gold_match_image_pull_secret"
 # Steady state is minutes; a wave day (~8k offices) adds roughly an hour, so

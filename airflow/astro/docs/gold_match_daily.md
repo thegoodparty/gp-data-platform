@@ -124,9 +124,9 @@ Set on the Astro deployment:
 | Variable | Purpose |
 |---|---|
 | `databricks_conn_id` | Selects the Databricks connection (`databricks_dev` / `databricks`). |
-| `gold_match_image_tag` | REQUIRED (no default, on both deployments): the sha of the gate-passed build. An unattended loop on `latest` would silently run whatever main last published after every merge, so the evaluated artifact IS the production artifact here: a matcher merge changes nothing until this Variable is deliberately updated to the new build's sha post-gate. Unset fails the run loudly at render; `latest` works only as an explicit override for supervised debugging. |
+| `gold_match_image_tag` | Optional, defaults to `latest`: every merge to main ships on the next run, as with matcha. Set it to a build's 40-hex sha (CI publishes one beside `latest`) to pin a build or roll back with no redeploy; delete it to return to `latest`. |
 | `gold_match_image_pull_secret` | Kubernetes image pull secret name from Astronomer support (`ghcr-pull`). The GHCR package is private, so this is required, not optional. Provisioning and ROTATION: see `ghcr_pull_credential.md` in this directory — the backing token expires yearly and every private pull breaks at once when it does. |
-| `BRAINTRUST_API_KEY` | Only while `gold_match_image_tag` is on a build from before the Braintrust removal: that image loads its prompt from Braintrust and fails closed without it. The pod env forwards it when the Variable exists and omits it when not, so delete it once the tag points at a post-removal build. |
+| `BRAINTRUST_API_KEY` | Only while `gold_match_image_tag` pins a build from before the Braintrust removal: that image loads its prompt from Braintrust and fails closed without it. The pod env forwards it when the Variable exists and omits it when not, so delete it once no pre-removal build is pinned. |
 | `gold_match_aws_role_arn` | The GoodParty-account IAM role the pod assumes to call Bedrock (`gold-match-bedrock-<env>`, created by gp-terraform-dataplatform). The pod's own AWS identity is the deployment's Astronomer-managed workload identity, which lives in Astronomer's account and cannot hold the grant, so the role in our account trusts it and the pod assumes it with self-refreshing credentials. Unset fails the run at pre_execute. |
 | `gold_match_aws_external_id` | The `sts:ExternalId` that role's trust policy requires (the loader's per-environment id; a fixed nonce, not a credential). Unset fails the run at pre_execute. |
 
@@ -145,9 +145,9 @@ read them at source rather than trusting a number here. Pods are billed on their
 
 `image_pull_policy: Always` plus the tag Variable: the `match_pod` log's provenance line says
 whether the image was pinned. The image also bakes `GIT_SHA` at build, which the entry point
-records in its run-log row — so every written run carries its own code provenance. In normal
-operation the Variable is always a pinned sha (see the table above), so the mutable-tag warning
-fires only when someone explicitly overrides to `latest` for supervised debugging.
+records in its run-log row — so every written run carries its own code provenance, including on
+`latest`. On `latest` (the default) the provenance line is a mutable-tag warning; read the run-log
+row's git sha for the exact build.
 
 ## Bookkeeping tables (matcher-owned; nothing on the serving path reads them)
 
