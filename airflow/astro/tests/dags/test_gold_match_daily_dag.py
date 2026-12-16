@@ -100,16 +100,15 @@ def test_pod_runs_the_daily_module_with_the_dagrun_key():
     assert args[args.index("--run-key") + 1] == "{{ dag_run.start_date }}"
 
 
-def test_pod_image_requires_the_tag_variable_with_no_mutable_default():
-    """An unattended loop with a `latest` default silently runs whatever main
-    last published after every merge — the evaluated artifact must be the
-    production artifact, so the Variable (the gate-passed sha) is required and
-    an unset value fails at render, before any pod runs. Always because
-    Kubernetes otherwise infers pull policy FROM the tag."""
+def test_pod_image_defaults_to_latest_with_an_optional_pin():
+    """Like matcha: `latest` unless the Variable pins a sha. Always because
+    Kubernetes otherwise infers pull policy FROM the tag, and IfNotPresent
+    would let a node run a stale cached `latest`."""
     pod = _DAG.get_task("match_pod")
-    assert "var.value.gold_match_image_tag" in pod.image
-    assert "latest" not in pod.image
-    assert pod.image.startswith("ghcr.io/thegoodparty/gp-data-platform/gold-match:")
+    assert pod.image == (
+        "ghcr.io/thegoodparty/gp-data-platform/gold-match:"
+        "{{ var.value.get('gold_match_image_tag', 'latest') }}"
+    )
     assert pod.image_pull_policy == "Always"
 
 
