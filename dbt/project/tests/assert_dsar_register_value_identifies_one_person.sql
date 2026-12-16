@@ -2,19 +2,13 @@
 -- (a campaign inbox, an office line). Warn only; the fix is a register correction.
 {{ config(severity="warn") }}
 
-{#- Both contact sources until the frozen table drops: the copy had the erasures
-    known on 2026-12-10 removed, so it cannot stand in for the live table yet. -#}
+{#- The contacts copy stands in for the frozen table, whose definition is retired; the
+    table itself drops in batch 2. The copy had the erasures known on 2026-12-10 removed,
+    so it cannot find a contact erased before then; the register holds that id, and this
+    test's failure mode is a shared value, not a missing one. -#}
 {%- set first_party = [
     ("airbyte_source", "gp_api_db_user", "id", "email", "phone", "true"),
     ("gp_api", "user", "id", "email", "phone", "true"),
-    (
-        "airbyte_source",
-        "hubspot_api_contacts",
-        "id",
-        "get_json_object(properties, '$.email')",
-        "get_json_object(properties, '$.phone')",
-        "true",
-    ),
     (
         "archives",
         "snapshot__hubspot_api_contacts_20261210",

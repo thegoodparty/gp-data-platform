@@ -35,6 +35,27 @@ CATALOG = "goodparty_data_catalog"
 # A pattern no value matches, for identifiers the request did not supply.
 NOMATCH = "'%__nomatch__%'"
 
+# Frozen relations the sweep no longer reads, because their definitions were retired.
+# They still exist in the warehouse until batch 2 drops them, and some hold rows the
+# December copies lost: the copies had the 2026-12-10 erasures removed. The script names
+# any that still exist on every run, so a CLEAR report cannot be read as complete. The
+# whole frozen feed is listed, not only what this sweep used to read, because a table left
+# out would be swept by nothing and warned about by nothing.
+RETIRED_NOT_SWEPT = [
+    (f"{CATALOG}.airbyte_source.hubspot_api_contacts", "frozen HubSpot contacts table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_companies", "frozen HubSpot companies table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_engagements", "frozen HubSpot engagements table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_engagements_calls", "frozen HubSpot calls table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_owners", "frozen HubSpot owners table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_owners_archived", "frozen HubSpot archived owners table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_tickets", "frozen HubSpot tickets table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_feedback_submissions", "frozen HubSpot feedback table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_deals", "frozen HubSpot deals table"),
+    (f"{CATALOG}.dbt.snapshot__hubspot_api_contacts", "HubSpot contacts snapshot"),
+    (f"{CATALOG}.dbt.snapshot__hubspot_api_companies", "HubSpot companies snapshot"),
+    (f"{CATALOG}.dbt.snapshot__hubspot_api_deals", "HubSpot deals snapshot"),
+]
+
 # Insert-only raw JSON of every version ever extracted. Large enough that scanning it
 # blows the connector's retry budget on an X-Small warehouse, so it is opt-in.
 DEEP_ONLY = {"airbyte_internal raw hubspot contacts"}
@@ -45,15 +66,9 @@ ANCHOR_TABLES = [
     ("gp_api user", "raw.gp_api.`user`", "last_name"),
     ("gp_api_db_user", f"{CATALOG}.airbyte_source.gp_api_db_user", "last_name"),
     ("mart_civics.people", f"{CATALOG}.mart_civics.people", "last_name"),
-    # Both sides until the frozen table drops, and open versions in the copy only: the
-    # anchor counts people, and the copy holds every version.
+    # Open versions only: the anchor counts people, and the copy holds every version.
     (
         "hubspot_contacts",
-        f"{CATALOG}.airbyte_source.hubspot_api_contacts",
-        "properties_lastname",
-    ),
-    (
-        "hubspot_contacts_copy",
         f"(select * from {CATALOG}.archives.snapshot__hubspot_api_contacts_20261210"
         " where dbt_valid_to is null)",
         "properties_lastname",
@@ -205,17 +220,6 @@ def build_probes(
         ),
         (
             "A product",
-            "airbyte_source.hubspot_api_contacts",
-            f"""select id, properties_email, properties_phone, properties_firstname,
-                       properties_lastname, properties_state, properties_address, archived
-                from {CATALOG}.airbyte_source.hubspot_api_contacts
-                where lower(coalesce(properties_email,'')) = {e}
-                   or lower(coalesce(properties_lastname,'')) like {last_like}
-                   or {sql_phone_digits("properties_phone")} like {phone_like}
-                   or {blob("properties")}""",
-        ),
-        (
-            "A product",
             "archives.snapshot__hubspot_api_contacts_20261210",
             f"""select id, properties_email, properties_phone, properties_firstname,
                        properties_lastname, properties_state, properties_address, archived,
@@ -239,15 +243,8 @@ def build_probes(
             f"""select contact_id, company_ids_json, max(loaded_at) as newest_load
                 from raw.hubspot.companion_contact_company_associations
                 where contact_id in (
-                    -- Live table, the copy (every version, so a contact whose matching
-                    -- row was later closed still resolves) and Lakeflow; the union
-                    -- dedupes the ids.
-                    select id
-                    from {CATALOG}.airbyte_source.hubspot_api_contacts
-                    where lower(coalesce(properties_email,'')) = {e}
-                       or lower(coalesce(properties_lastname,'')) like {last_like}
-                       or {sql_phone_digits("properties_phone")} like {phone_like}
-                    union
+                    -- The copy (every version, so a contact whose matching row was later
+                    -- closed still resolves) and Lakeflow; the union dedupes the ids.
                     select id
                     from {CATALOG}.archives.snapshot__hubspot_api_contacts_20261210
                     where lower(coalesce(properties_email,'')) = {e}
@@ -286,13 +283,7 @@ def build_probes(
                         from raw.hubspot.companion_activity_contact_associations
                     )
                     where cid in (
-                        -- Live table, the copy (every version) and Lakeflow, as above.
-                        select id
-                        from {CATALOG}.airbyte_source.hubspot_api_contacts
-                        where lower(coalesce(properties_email,'')) = {e}
-                           or lower(coalesce(properties_lastname,'')) like {last_like}
-                           or {sql_phone_digits("properties_phone")} like {phone_like}
-                        union
+                        -- The copy (every version) and Lakeflow, as above.
                         select id
                         from {CATALOG}.archives.snapshot__hubspot_api_contacts_20261210
                         where lower(coalesce(properties_email,'')) = {e}
@@ -310,13 +301,6 @@ def build_probes(
         ),
         (
             "A product",
-            "airbyte_source.hubspot_api_companies",
-            f"""select id, properties_candidate_name, properties_phone, properties_address, properties_state
-                from {CATALOG}.airbyte_source.hubspot_api_companies
-                where {blob("properties")}""",
-        ),
-        (
-            "A product",
             "archives.snapshot__hubspot_api_companies_20261210",
             f"""select id, properties_candidate_name, properties_phone, properties_address,
                        properties_state, dbt_valid_from, dbt_valid_to
@@ -328,15 +312,6 @@ def build_probes(
             "archives.airbyte_source__hubspot_api_contacts_20260122",
             f"""select id, properties_email, properties_firstname, properties_lastname
                 from {CATALOG}.archives.airbyte_source__hubspot_api_contacts_20260122
-                where lower(coalesce(properties_email,'')) = {e}
-                   or lower(coalesce(properties_lastname,'')) like {last_like}
-                   or {blob("properties")}""",
-        ),
-        (
-            "D copies",
-            "dbt.snapshot__hubspot_api_contacts",
-            f"""select id, properties_email, dbt_valid_from, dbt_valid_to
-                from {CATALOG}.dbt.snapshot__hubspot_api_contacts
                 where lower(coalesce(properties_email,'')) = {e}
                    or lower(coalesce(properties_lastname,'')) like {last_like}
                    or {blob("properties")}""",
@@ -404,14 +379,6 @@ def build_probes(
                     )
                    or lower(to_json(user_properties)) like {email_like}
                 having count(*) > 0""",
-        ),
-        (
-            "record of request",
-            "airbyte_source.hubspot_api_tickets",
-            f"""select id, createdAt, properties_subject
-                from {CATALOG}.airbyte_source.hubspot_api_tickets
-                where lower(coalesce(properties_content,'')) like {email_like}
-                   or lower(coalesce(properties_content,'')) like {last_like}""",
         ),
         (
             "record of request",
@@ -599,17 +566,7 @@ def build_guard(email: str, phone: str) -> str:
     sources = [
         ("raw", "gp_api", "user", "id", "email", "phone", "true"),
         (CATALOG, "airbyte_source", "gp_api_db_user", "id", "email", "phone", "true"),
-        # Both sides until the frozen table drops; the copy is filtered to open versions
-        # because the guard counts people and the copy holds every version.
-        (
-            CATALOG,
-            "airbyte_source",
-            "hubspot_api_contacts",
-            "id",
-            "get_json_object(properties, '$.email')",
-            "get_json_object(properties, '$.phone')",
-            "true",
-        ),
+        # Open versions only: the guard counts people, and the copy holds every version.
         (
             CATALOG,
             "archives",
@@ -656,6 +613,24 @@ def run(probes, dbc):
         else:
             misses.append((group, source))
     return hits, misses, errors, slow
+
+
+def existing_retired(dbc) -> list[tuple[str, str]]:
+    """RETIRED_NOT_SWEPT entries that still exist, checked live so the warning self-clears."""
+    names = ", ".join(f"'{table.rsplit('.', 1)[1]}'" for table, _ in RETIRED_NOT_SWEPT)
+    sql = f"""
+        select table_schema, table_name
+        from goodparty_data_catalog.information_schema.tables
+        where table_name in ({names})
+          and table_schema in ('airbyte_source', 'dbt')
+    """
+    try:
+        rows = dbc.run_query(sql)
+    except Exception as exc:  # noqa: BLE001
+        # An unreadable check must not turn into a silent clean report.
+        return [(f"<could not check> {str(exc)[:80]}", "check failed")]
+    present = {f"goodparty_data_catalog.{r['table_schema']}.{r['table_name']}" for _, r in rows.iterrows()}
+    return [(table, why) for table, why in RETIRED_NOT_SWEPT if table in present]
 
 
 def main() -> int:
@@ -733,6 +708,17 @@ def main() -> int:
     for source, why in NO_PERSON_COLUMNS:
         print(f"  {source}: {why}")
 
+    still_present = existing_retired(dbc)
+    if still_present:
+        print(
+            "\nNOT SWEPT - retired relations that still exist in the warehouse\n"
+            "  Their definitions were removed, but the tables are not dropped yet. They hold\n"
+            "  rows the December copies lost, so a CLEAR above is not complete until they are\n"
+            "  dropped: check them by hand."
+        )
+        for table, why in still_present:
+            print(f"  {table} ({why})")
+
     print("\nThe L2 voter file is out of scope by policy and was not swept.")
 
     print("\nREGISTER GUARD: distinct people each proposed contact value would suppress")
@@ -760,7 +746,9 @@ def main() -> int:
         print("     date '<received>', date '<received + 45d>', '<note>', current_timestamp(), '<you>'),")
     print(f"    ('<TICKET>', {lit(args.name)}, 'gp_api_user_id', '<id from the gp_api_db_user hit>',")
     print("     date '<received>', date '<received + 45d>', '<note>', current_timestamp(), '<you>'),")
-    print(f"    ('<TICKET>', {lit(args.name)}, 'hs_contact_id', '<id from the hubspot_api_contacts hit>',")
+    print(
+        f"    ('<TICKET>', {lit(args.name)}, 'hs_contact_id', '<id from the snapshot__hubspot_api_contacts_20261210 hit>',"
+    )
     print("     date '<received>', date '<received + 45d>', '<note>', current_timestamp(), '<you>'),")
     print(f"    ('<TICKET>', {lit(args.name)}, 'br_person_id', '<br_person_id from a BallotReady hit>',")
     print("     date '<received>', date '<received + 45d>', '<note>', current_timestamp(), '<you>');")
