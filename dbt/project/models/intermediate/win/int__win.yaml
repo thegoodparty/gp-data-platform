@@ -321,3 +321,53 @@ models:
           - dbt_utils.accepted_range:
               arguments:
                 min_value: 0
+  - name: int__win_campaign_race_replacements
+    description: >
+      Win campaigns with an upcoming election whose saved race BallotReady no
+      longer returns (`is_missing_upstream`), each with the live race that
+      replaced it when one can be named. The reviewed input to gp-api's race
+      backfill, which moves each campaign to its replacement race.
+
+      A replacement is a race for the same position that BallotReady still
+      returns, with an election on or after today, on the same election day
+      (BallotReady re-created the race, sometimes relabelled) or of the same
+      stage within 18 months (the election moved). A same-day race wins over a
+      moved one, then the nearest day. A tie names no replacement.
+
+      Grain: one row per affected campaign.
+    columns:
+      - name: campaign_id
+        description: gp-api campaign id.
+        data_tests: [unique, not_null]
+      - name: user_id
+        description: gp-api user id of the campaign owner.
+      - name: organization_slug
+        description: The campaign's organization.
+      - name: position_database_id
+        description: BallotReady position of the saved race, which the replacement shares.
+        data_tests: [not_null]
+      - name: from_race_database_id
+        description: BallotReady database id of the saved race.
+        data_tests: [not_null]
+      - name: from_race_id
+        description: The saved race's BallotReady hash, as stored in the campaign's details.raceId.
+        data_tests: [not_null]
+      - name: from_election_day
+        description: Election day of the saved race.
+      - name: saved_election_date
+        description: The campaign's details.electionDate.
+      - name: to_race_database_id
+        description: BallotReady database id of the replacement race. Null when match_rule is none or ambiguous.
+      - name: to_race_id
+        description: The replacement race's BallotReady hash, which the backfill writes to details.raceId.
+      - name: to_election_day
+        description: Election day of the replacement race.
+      - name: match_rule
+        description: How the replacement was found.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [same_date, same_stage_within_18_months, ambiguous, none]
+      - name: best_candidate_count
+        description: Races tied at the best rank. 1 when a replacement is named, more than 1 when ambiguous, 0 when none.
