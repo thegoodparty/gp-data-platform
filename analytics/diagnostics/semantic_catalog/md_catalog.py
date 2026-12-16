@@ -1,20 +1,20 @@
 """Render the thin canonical_metrics.md routing rows from metric records.
 
 The file keeps its "resolve a concept here first" contract: Concept, one-line
-definition, source, owns-detail link, ratified. Generated rows live inside the
+definition, source, owns-detail link, status. Generated rows live inside the
 begin/end markers so hand-authored (not-yet-encoded) rows can coexist during the
 epic.
 """
 
 from __future__ import annotations
 
-from semantic_catalog.records import MetricRecord, ratified_cell
+from semantic_catalog.records import MetricRecord, status_cell
 
 BEGIN_MARK = "<!-- semantic-catalog:begin -->"
 END_MARK = "<!-- semantic-catalog:end -->"
 
 _HEADER = (
-    "| Concept | Governed definition (one line) | Source | Owns detail | Ratified |\n" "|---|---|---|---|---|"
+    "| Concept | Governed definition (one line) | Source | Owns detail | Status |\n" "|---|---|---|---|---|"
 )
 
 
@@ -28,7 +28,7 @@ def _row(rec: MetricRecord) -> str:
     concept = f"**{_cell(rec.label)}**"
     return (
         f"| {concept} | {_cell(rec.definition)} | {_cell(rec.source)} "
-        f"| {detail} | {_cell(ratified_cell(rec))} |"
+        f"| {detail} | {_cell(status_cell(rec))} |"
     )
 
 

@@ -92,6 +92,7 @@ select
     first_used_for_outreach_at::timestamp_ntz as first_used_for_outreach_at,
     recommended_intent,
     coalesce(recommended_modified, false) as is_recommended_modified,
+    coalesce(civic_panel_member, false) as is_civic_panel_member,
     {%- for family, expr in flags.items() %}
         coalesce({{ expr }}, false) as has_{{ family }}_filter,
     {%- endfor %}

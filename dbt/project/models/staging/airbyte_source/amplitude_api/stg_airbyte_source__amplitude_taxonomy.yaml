@@ -3,6 +3,11 @@ version: 2
 models:
   - name: stg_airbyte_source__amplitude_taxonomy_event_type
     description: "Staging model for the Amplitude Govern taxonomy stream - one row per event_type with human-curated metadata. category is flattened to its name and tags is parsed to an array in this layer."
+    config:
+      # The Airbyte source carries no classified tag to propagate, so without
+      # this the closed_until_classified row filter gives analyst no rows.
+      databricks_tags:
+        classified: "true"
     columns:
       - name: _airbyte_raw_id
         description: "Airbyte internal unique identifier for the raw record"
@@ -38,6 +43,10 @@ models:
         description: "Govern tags, parsed from the JSON array (array<string>)"
       - name: owner
         description: "Govern-recorded owner of the event"
+        # A Govern owner is a colleague, so personnel data, masked like the
+        # cohort owners. Empty today, but tagged before anyone fills it in.
+        databricks_tags:
+          sensitive: identifier
       - name: is_hidden_from_dropdowns
         description: "Whether the event is hidden from UI dropdowns"
       - name: is_hidden_from_persona_results

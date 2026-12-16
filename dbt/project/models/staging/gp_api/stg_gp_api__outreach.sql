@@ -41,5 +41,8 @@ select
     door_knocking_turf_id,
     campaign_plan_due_date,
     door_knocking_route_id,
-    stripe_checkout_session_id
+    stripe_checkout_session_id,
+    report_back_for_outreach_id,
+    managed_panel_wave_id,
+    managed_panel_confirmation_for_id
 from {{ source("gp_api", "outreach") }}

@@ -25,6 +25,7 @@ See `docs/vpc_ecs_task_operator.md`.
 
 import json
 import re
+import time
 from dataclasses import dataclass, fields
 from typing import Any
 
@@ -51,6 +52,13 @@ _DIGEST = re.compile(r"[0-9a-f]{64}")
 RESULT_PREFIX = "RESULT "
 # How far back from the end of the log to look for it.
 _RESULT_TAIL = 200
+# CloudWatch can answer a read from the end with an empty page (and a token)
+# while the stream holds events, or lag a few seconds behind the container's
+# exit. The read follows the token back, and re-reads a few times before it
+# calls the result missing.
+_RESULT_READ_ATTEMPTS = 4
+_RESULT_READ_WAIT_SECONDS = 5
+_RESULT_PAGES_PER_READ = 10
 
 
 def _logs_client(op: "VpcEcsTaskOperator"):
@@ -185,17 +193,44 @@ class VpcEcsTaskOperator(EcsRunTaskOperator):
         return self._read_result()
 
     def _read_result(self) -> str:
-        events = _logs_client(self).get_log_events(
-            logGroupName=self.awslogs_group,
-            logStreamName=self._get_logs_stream_name(),
-            startFromHead=False,
-            limit=_RESULT_TAIL,
-        )["events"]
-        for event in reversed(events):
-            message = event["message"].rstrip("\n")
-            if message.startswith(RESULT_PREFIX):
-                return message.removeprefix(RESULT_PREFIX)
+        for attempt in range(_RESULT_READ_ATTEMPTS):
+            if attempt:
+                time.sleep(_RESULT_READ_WAIT_SECONDS)
+            result = self._find_result(self._tail_messages())
+            if result is not None:
+                return result
+            self.log.info("No %s line in the log yet (read %d)", RESULT_PREFIX.strip(), attempt + 1)
         raise RuntimeError(
             f"step finished without a {RESULT_PREFIX.strip()} line in the last {_RESULT_TAIL} log lines "
             f"of {self._get_logs_stream_name()}"
         )
+
+    def _tail_messages(self) -> list[str]:
+        """The stream's last `_RESULT_TAIL` messages, newest first, following
+        the backward token past empty pages until the start of the stream."""
+        client = _logs_client(self)
+        messages: list[str] = []
+        token = None
+        for _ in range(_RESULT_PAGES_PER_READ):
+            kwargs: dict[str, Any] = {
+                "logGroupName": self.awslogs_group,
+                "logStreamName": self._get_logs_stream_name(),
+                "startFromHead": False,
+                "limit": _RESULT_TAIL - len(messages),
+            }
+            if token:
+                kwargs["nextToken"] = token
+            page = client.get_log_events(**kwargs)
+            messages.extend(e["message"].rstrip("\n") for e in reversed(page["events"]))
+            nxt = page.get("nextBackwardToken")
+            if len(messages) >= _RESULT_TAIL or not nxt or nxt == token:
+                break
+            token = nxt
+        return messages[:_RESULT_TAIL]
+
+    @staticmethod
+    def _find_result(newest_first: list[str]) -> str | None:
+        for message in newest_first:
+            if message.startswith(RESULT_PREFIX):
+                return message.removeprefix(RESULT_PREFIX)
+        return None

@@ -1817,6 +1817,30 @@ models:
         description: >
           Whether the race is partisan, as entered: nonpartisan, partisan, or
           partisan for primary only. Blank reads null.
+      - name: candidacy_ran_as_major_party
+        description: >
+          EXCLUDE WHERE TRUE from every Win count past signup (onboarding,
+          activation, Pro, revenue, results). Signup counts keep these users.
+          True when the anchor run's civics candidacy appeared on a Democratic
+          or Republican ballot line at any stage, per
+          int__civics_candidacy_ballot_party. The product is for independents,
+          and candidacy_party cannot show this because onboarding offers
+          neither party. Never null; a run with no civics candidacy or no
+          vendor party reads false.
+        data_tests:
+          - not_null
+      - name: candidacy_ballot_party_source
+        description: >
+          Which vendor decided candidacy_ran_as_major_party: ballotready, or
+          ddhq where BallotReady lists no party. Null where neither does.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["ballotready", "ddhq"]
+      - name: candidacy_ballot_parties
+        description: >
+          The deciding vendor's party names for the run, comma separated, so
+          an excluded row shows why.
       - name: candidacy_election_date
         description: >
           Election date of the anchor run. Every election-anchored duration

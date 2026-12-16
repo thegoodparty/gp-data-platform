@@ -5079,6 +5079,49 @@ models:
               arguments:
                 values: ["br_position_id", "normalized_position"]
 
+  - name: int__civics_candidacy_ballot_party
+    description: >
+      The party lines each candidacy appeared under on the ballot, and whether
+      any was Democratic or Republican. One row per candidacy in the candidacy
+      stage mart.
+
+      Read from the vendors because the product's party never says D or R:
+      onboarding blocks both, so a major-party candidate switches to
+      Independent to carry on. The parsed party_affiliation on the vendor
+      models is not used either, since it reads a fusion ticket (Independent
+      plus Republican) as Independent.
+    columns:
+      - name: gp_candidacy_id
+        description: Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: br_party_names
+        description: >
+          Every party name BallotReady lists for the candidacy, over all its
+          stages, sorted. Empty where BallotReady has no party.
+      - name: ddhq_party_names
+        description: >
+          Every party DDHQ lists for the candidacy, over all its stages,
+          sorted. Empty where DDHQ has none.
+      - name: ballot_party_source
+        description: >
+          The vendor that decides ran_as_major_party: ballotready wherever it
+          lists a party, ddhq only where BallotReady lists none, null where
+          neither does.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["ballotready", "ddhq"]
+      - name: ran_as_major_party
+        description: >
+          The deciding vendor lists a Democratic or Republican line on any
+          stage. Any name containing either word counts, so state variants
+          (Democratic-Farmer-Labor) and self-described labels (Moderate
+          Democrat) do too. False where neither vendor lists a party.
+        data_tests:
+          - not_null
+
 unit_tests:
   # One person holds two different seats with two app accounts, and BR keys both
   # seats to one candidate. Only the user holding the BR person's selected term
@@ -5140,3 +5183,47 @@ unit_tests:
       rows:
         - {gp_api_user_id: 30, gp_elected_official_id: "22222222-2222-2222-2222-222222222222", er_cluster_id: "cluster-3", bridge_br_office_holder_id: 601, bridge_br_candidate_id: 901}
         - {gp_api_user_id: 40, gp_elected_official_id: "54ef54e1-be74-9696-7907-a9dba20e99d2", er_cluster_id: null, bridge_br_office_holder_id: null, bridge_br_candidate_id: null}
+
+  - name: candidacy_ballot_party_rules
+    description: >
+      BallotReady decides where it lists a party and reads every line, DDHQ
+      fills only where BallotReady lists none, and a major-party line on any
+      stage flags the candidacy.
+    model: int__civics_candidacy_ballot_party
+    given:
+      - input: ref('candidacy_stage')
+        rows:
+          # Fusion ticket: Independent plus Republican.
+          - {gp_candidacy_id: "fusion", br_candidacy_id: "1", ddhq_candidate_id: null, ddhq_race_id: null}
+          # BallotReady third party, DDHQ Republican: BallotReady wins.
+          - {gp_candidacy_id: "br_wins", br_candidacy_id: "2", ddhq_candidate_id: "20", ddhq_race_id: "200"}
+          # No BallotReady party, DDHQ Democratic.
+          - {gp_candidacy_id: "ddhq_fills", br_candidacy_id: "3", ddhq_candidate_id: "30", ddhq_race_id: "300"}
+          # Democratic primary, third-party general.
+          - {gp_candidacy_id: "primary_only", br_candidacy_id: "4", ddhq_candidate_id: null, ddhq_race_id: null}
+          - {gp_candidacy_id: "primary_only", br_candidacy_id: "5", ddhq_candidate_id: null, ddhq_race_id: null}
+          # Self-described label.
+          - {gp_candidacy_id: "self_label", br_candidacy_id: "6", ddhq_candidate_id: null, ddhq_race_id: null}
+          # Neither vendor lists a party.
+          - {gp_candidacy_id: "no_party", br_candidacy_id: null, ddhq_candidate_id: "70", ddhq_race_id: "700"}
+      - input: ref('int__ballotready_s3_candidacies_gated')
+        rows:
+          - {br_candidacy_id: 1, parties: '[{"name"=>"Independent", "short_name"=>"I"}, {"name"=>"Republican", "short_name"=>"R"}]'}
+          - {br_candidacy_id: 2, parties: '[{"name"=>"No Labels Party", "short_name"=>"I"}]'}
+          - {br_candidacy_id: 3, parties: '[]'}
+          - {br_candidacy_id: 4, parties: '[{"name"=>"Democratic", "short_name"=>"D"}]'}
+          - {br_candidacy_id: 5, parties: '[{"name"=>"People First Party", "short_name"=>"I"}]'}
+          - {br_candidacy_id: 6, parties: '[{"name"=>"Moderate Democrat", "short_name"=>"MD"}]'}
+      - input: ref('stg_ddhq__election_results')
+        rows:
+          - {candidate_id: 20, ddhq_race_id: 200, candidate_party: "Republican"}
+          - {candidate_id: 30, ddhq_race_id: 300, candidate_party: "Democratic"}
+          - {candidate_id: 70, ddhq_race_id: 700, candidate_party: ""}
+    expect:
+      rows:
+        - {gp_candidacy_id: "fusion", ballot_party_source: "ballotready", ran_as_major_party: true}
+        - {gp_candidacy_id: "br_wins", ballot_party_source: "ballotready", ran_as_major_party: false}
+        - {gp_candidacy_id: "ddhq_fills", ballot_party_source: "ddhq", ran_as_major_party: true}
+        - {gp_candidacy_id: "primary_only", ballot_party_source: "ballotready", ran_as_major_party: true}
+        - {gp_candidacy_id: "self_label", ballot_party_source: "ballotready", ran_as_major_party: true}
+        - {gp_candidacy_id: "no_party", ballot_party_source: null, ran_as_major_party: false}

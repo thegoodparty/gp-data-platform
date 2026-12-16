@@ -3941,6 +3941,21 @@ models:
       - name: candidacy_partisan_type
         databricks_tags:
           open: "true"
+      - name: candidacy_ran_as_major_party
+        description: >
+          EXCLUDE WHERE TRUE from every Win count past signup (onboarding,
+          activation, Pro, revenue, results). Signup counts keep these users.
+          True when the user's anchor run was on the ballot as a Democrat or
+          Republican, per BallotReady, or DDHQ where BallotReady lists no
+          party. Never null.
+        databricks_tags:
+          open: "true"
+      - name: candidacy_ballot_party_source
+        databricks_tags:
+          open: "true"
+      - name: candidacy_ballot_parties
+        databricks_tags:
+          open: "true"
       - name: candidacy_election_date
         databricks_tags:
           open: "true"
@@ -5218,3 +5233,240 @@ models:
       - name: is_incumbent
         databricks_tags:
           open: "true"
+
+  - name: serve_pilot_funnel
+    description: >
+      One row per gp-api elected office, tracking its official through the Serve
+      pilot funnel: eligibility, the CaS call, the civic panel GoodParty builds
+      for them, their own outreach to it, and reporting back to it. HubSpot
+      stages (eligibility and the call) hold the contact's current value only;
+      every product stage carries the date it was first reached. Covers every
+      office, including win offices never started; filter on serve_start_status
+      or is_pilot_eligible for the pilot population.
+    data_tests:
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "not is_panel_complete or panel_completed_at is not null"
+      - dbt_utils.expression_is_true:
+          arguments:
+            expression: "hubspot_url is null or hubspot_contact_id is not null"
+    columns:
+      - name: elected_office_id
+        description: gp-api elected office id. Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: organization_slug
+        description: >
+          gp-api organization the office belongs to. A few started offices have
+          none yet; they stay as rows but cannot reach a panel stage.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: user_id
+        description: gp-api user who holds the office.
+      - name: hubspot_contact_id
+        description: The holder's HubSpot contact, as user_journey resolves it.
+      - name: serve_start_status
+        description: started or never_started, from int__serve_office_start.
+      - name: serve_started_at
+        description: When the holder started Serve; null if never started.
+      - name: is_sitting
+        description: True unless the office's term has ended. A missing end date counts as sitting.
+        databricks_tags:
+          open: "true"
+      - name: is_cas_supported
+        description: HubSpot company "CaS Onboarded", via user_journey. False when unknown.
+        databricks_tags:
+          open: "true"
+      - name: is_serve_founding_member
+        description: HubSpot contact "Serve Founding Member Opt In". False when unset.
+        databricks_tags:
+          open: "true"
+      - name: is_pilot_eligible
+        description: Stage 1. Sitting, CaS supported and in the Serve ICP.
+        databricks_tags:
+          open: "true"
+      - name: serve_meeting_booked
+        description: Raw HubSpot contact "Serve meeting booked" value.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Yes", "No", "true", "false"]
+              config:
+                severity: warn
+      - name: serve_meeting_attended
+        description: Raw HubSpot contact "Serve meeting attended" value.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Yes", "No", "true", "false"]
+              config:
+                severity: warn
+      - name: has_meeting_booked
+        description: Stage 2. serve_meeting_booked reads yes.
+        databricks_tags:
+          open: "true"
+      - name: has_meeting_attended
+        description: Stage 3. serve_meeting_attended reads yes.
+        databricks_tags:
+          open: "true"
+      - name: panel_approved_at
+        description: Stage 4. When the official approved a managed civic panel.
+        databricks_tags:
+          open: "true"
+      - name: panel_status
+        description: Current managed panel status.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["building", "ready", "paused", "stopped", "exhausted"]
+      - name: is_panel_without_call
+        description: >
+          Approved a panel without HubSpot recording a Serve meeting attended,
+          so CaS can follow up with an official who skipped the call.
+        databricks_tags:
+          open: "true"
+      - name: panel_waves_sent
+        description: Highest invite wave sent for the office's panel; 0 if none.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: panel_first_invite_sent_at
+        description: When GoodParty's first invite wave went out. Not the official's own outreach.
+        databricks_tags:
+          open: "true"
+      - name: panel_completed_at
+        description: Stage 5. When the panel reached its goal (ready, or the full milestone).
+        databricks_tags:
+          open: "true"
+      - name: is_panel_complete
+        description: Panel status is ready or exhausted.
+        databricks_tags:
+          open: "true"
+      - name: first_panel_send_at
+        description: >
+          Stage 6. The official's first sent text or poll to a panel-only list.
+          GoodParty's invite waves and thank-you text are excluded.
+        databricks_tags:
+          open: "true"
+      - name: panel_sends
+        description: Sent texts and polls to a panel-only list, report backs excluded.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null
+      - name: first_report_back_at
+        description: >
+          Stage 7. The first report back to the people a panel send asked.
+          A targeted reply to a few residents is not a report back.
+        databricks_tags:
+          open: "true"
+      - name: second_report_back_at
+        description: Stage 8. The report back that closed a second panel ask.
+        databricks_tags:
+          open: "true"
+      - name: completed_loops
+        description: Panel asks closed by a report back. Counts loops, not sends.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null
+      - name: is_joined_before_pilot
+        description: >
+          Not pilot eligible, but already set up a panel or texted one. These
+          officials started before the pilot and enter the funnel at stage 4.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null
+      - name: is_in_funnel
+        description: >
+          Pilot eligible or joined before the pilot. The dashboard's population.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null
+      - name: is_serve_icp
+        description: The office is in the Serve ideal customer profile.
+        databricks_tags:
+          open: "true"
+      - name: registered_at
+        description: When the official signed up to GoodParty.
+      - name: is_incumbent
+        description: The candidacy behind the office was an incumbent's.
+      - name: office_category
+        description: Office category of the candidacy behind the office.
+      - name: office_level
+        description: Office level (local, county, state...) of the candidacy.
+      - name: state
+        description: State of the candidacy behind the office.
+      - name: is_pro
+        description: The candidacy behind the office was on Pro.
+      - name: display_name
+        description: >
+          First initial and last name ("J. Smith"), so the follow-up list
+          identifies an official without the full name.
+      - name: hubspot_url
+        description: >
+          Link to the official's HubSpot contact. Untagged like
+          hubspot_contact_id, since the link carries that id.
+      - name: amplitude_url
+        description: >
+          Link to the official's Amplitude user. Untagged like user_id, since
+          the link carries that id.
+      - name: current_stage_number
+        description: Furthest stage reached, 0 to 8.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null
+      - name: current_stage
+        description: >
+          Furthest stage reached, as a label that sorts in stage order. 0 means
+          not eligible and no panel.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - 0_not_eligible
+                  - 1_eligible
+                  - 2_meeting_booked
+                  - 3_meeting_attended
+                  - 4_panel_set_up
+                  - 5_panel_complete
+                  - 6_panel_outreach
+                  - 7_reported_back
+                  - 8_did_it_again
+      - name: current_stage_at
+        description: >
+          When the official reached their furthest stage. Null for stages 0 to
+          3, which HubSpot does not date.
+        databricks_tags:
+          open: "true"
+      - name: days_at_stage
+        description: Days since current_stage_at.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - dbt_utils.accepted_range:
+              arguments:
+                min_value: 0
+      - name: has_skipped_stage
+        description: >
+          Reached a stage without an earlier one after eligibility, such as a
+          panel with no call recorded.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null

@@ -2,18 +2,17 @@
 
 > **⚠ HIGH PRIORITY — the semantic layer supersedes this table.** Where a concept exists in the
 > dbt semantic layer (`dbt/project/models/**/sem_*.yml`), that model's `config.meta` is the source
-> of truth for the definition and owner, and `analytics/diagnostics/semantic_catalog/config/ratifications.yml`
-> is the source of truth for the `ratified:` date (a metric absent from that file is pending). Both
-> **override this projected table, which can lag them**. Check them as a first-class step *before*
-> trusting a `Ratified` value here. This projection is regenerated from both and can be stale
-> between regenerations (observed 2026-08 on the Serve catalog).
+> of truth for the definition and owner, and **overrides the generated table at the bottom of this
+> file**. Sign-off on a Win or Serve metric change happens in omni: its Analytics Approval check
+> holds the refresh that carries the change until a designated Product or Analytics approver
+> approves it. There is no per-metric ratified date.
 
 The single governed answer for each Win-product concept. **Resolve a concept here first**;
 follow the "owns detail" link for the full definition's caveats, coverage, and query patterns.
 
 **Governance.** These definitions are human-owned. Claude may draft the surrounding prose,
 column descriptions, and gotchas in the linked docs, but must **not invent or silently change
-a definition in this table**. The **Ratified** column records per-row sign-off: a date plus the
+a definition in this table**. In the hand-authored table, the **Ratified** column records per-row sign-off: a date plus the
 owner's initials once the metric owner has confirmed the definition. Treat a `pending` row as
 lifted from the prior runbook and not yet settled — confirm with the metric owner before
 building a headline on it. Ratifying a row is a human edit, never Claude's.
@@ -47,11 +46,11 @@ add a row here (and have the owner ratify it) rather than letting the definition
 a domain doc.
 
 <!-- semantic-catalog:begin -->
-| Concept | Governed definition (one line) | Source | Owns detail | Ratified |
+| Concept | Governed definition (one line) | Source | Owns detail | Status |
 |---|---|---|---|---|
-| **GoodParty Cumulative Wins** | Running total of gp_api-sourced candidacy stages flagged as won for 2026 elections whose stage date has already passed. Accumulates all time, so each period shows the cumulative win count to date. | ref('candidacy_stage') | [outcomes.md](outcomes.md) | pending |
-| **GoodParty Win Rate** | Count of gp_api-sourced candidacy stages flagged as won for 2026 elections whose stage date has already passed. | ref('candidacy_stage') | [outcomes.md](outcomes.md) | pending |
-| **Win Activated Users** | Count of Win-product users who have activated: they have reached voters through the product at least once (first_campaign_sent_at is not null). The activated slice of win_users; the Activated Candidates OKR. Definition owned by users_win_base.is_activated, which is anchored on the legs declared in this metric's config.meta.anchored_on and compiled by is_outreach_activation_event. What counts: a social post shared, an SMS or robocall campaign sent, a door knocked or a call logged, or a door-knocking or phone-banking campaign completed. Door and call logs fire once per person reached, so they count toward whether and when a user activated but never toward campaigns sent. What does not. Self-reported outreach, where a candidate records something they did off-platform, is excluded by the method qualifier: counting it let the OKR hold steady through a month in which the in-product leg had stopped firing entirely. Preparation (creating a call list, downloading a call sheet, building an audience) is not outreach, and neither is a campaign created with nobody contacted yet. Outreach from Serve is excluded by the product qualifier, but only from 2026-09-29: earlier events do not say which product sent them. Because the legs went live at different dates, a series over this metric carries instrumentation steps and must not be read as growth. | ref('users_win_base') | [engagement.md](engagement.md) | rule 2026-10-02 · build 2026-10-01 |
-| **Win Active Candidates 30d** | Count of Win-product users who viewed the candidate dashboard in the trailing 30 days: the Active Candidates OKR. Definition owned by users_win_base.is_active_candidate_30d, which is anchored on the dashboard-view union declared in this metric's config.meta.anchored_on: the site-wide page event at path '/dashboard' plus the named surface events, which the product has renamed three times. The window is evaluated against current_date() in the mart, so this metric is as-of-run-time and cannot be sliced historically by registered_at. | ref('users_win_base') | [engagement.md](engagement.md) | rule 2026-09-27 · build 2026-09-21 |
-| **Win Users** | Count of Win-product users. Slice or filter by the engagement dimensions (has_viewed_dashboard, is_active_candidate_30d, etc.) at query time. | ref('users_win_base') | [engagement.md](engagement.md) | rule 2026-09-27 · build 2026-08-04 |
+| **GoodParty Cumulative Wins** | Running total of gp_api-sourced candidacy stages flagged as won for 2026 elections whose stage date has already passed. Accumulates all time, so each period shows the cumulative win count to date. | ref('candidacy_stage') | [outcomes.md](outcomes.md) | active |
+| **GoodParty Win Rate** | Count of gp_api-sourced candidacy stages flagged as won for 2026 elections whose stage date has already passed. | ref('candidacy_stage') | [outcomes.md](outcomes.md) | active |
+| **Win Activated Users** | Count of Win-product users who have activated: they have reached voters through the product at least once (first_campaign_sent_at is not null). The activated slice of win_users; the Activated Candidates OKR. Definition owned by users_win_base.is_activated, which is anchored on the legs declared in this metric's config.meta.anchored_on and compiled by is_outreach_activation_event. What counts: a social post shared, an SMS or robocall campaign sent, a door knocked or a call logged, or a door-knocking or phone-banking campaign completed. Door and call logs fire once per person reached, so they count toward whether and when a user activated but never toward campaigns sent. What does not. Self-reported outreach, where a candidate records something they did off-platform, is excluded by the method qualifier: counting it let the OKR hold steady through a month in which the in-product leg had stopped firing entirely. Preparation (creating a call list, downloading a call sheet, building an audience) is not outreach, and neither is a campaign created with nobody contacted yet. Outreach from Serve is excluded by the product qualifier, but only from 2026-09-29: earlier events do not say which product sent them. Because the legs went live at different dates, a series over this metric carries instrumentation steps and must not be read as growth. | ref('users_win_base') | [engagement.md](engagement.md) | active |
+| **Win Active Candidates 30d** | Count of Win-product users who viewed the candidate dashboard in the trailing 30 days: the Active Candidates OKR. Definition owned by users_win_base.is_active_candidate_30d, which is anchored on the dashboard-view union declared in this metric's config.meta.anchored_on: the site-wide page event at path '/dashboard' plus the named surface events, which the product has renamed three times. The window is evaluated against current_date() in the mart, so this metric is as-of-run-time and cannot be sliced historically by registered_at. | ref('users_win_base') | [engagement.md](engagement.md) | active |
+| **Win Users** | Count of Win-product users. Slice or filter by the engagement dimensions (has_viewed_dashboard, is_active_candidate_30d, etc.) at query time. | ref('users_win_base') | [engagement.md](engagement.md) | active |
 <!-- semantic-catalog:end -->

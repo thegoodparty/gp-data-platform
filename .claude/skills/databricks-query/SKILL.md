@@ -9,10 +9,10 @@ Query Databricks through the official `databricks` CLI over U2M OAuth. No repo c
 
 ## Auth (one-time, then occasional refresh)
 
-OAuth profile `dbc-3d8ca484-79f3` (host `dbc-3d8ca484-79f3.cloud.databricks.com`). Minting or refreshing the token is an interactive browser flow, so the **human must run it**:
+Host `dbc-3d8ca484-79f3.cloud.databricks.com`. Profile names are set per machine, so check yours with `databricks auth profiles`; the helper uses whichever one is marked Default unless you pass `--profile <name>` or set `DATABRICKS_CONFIG_PROFILE`. Minting or refreshing the token is an interactive browser flow, so the **human must run it**:
 
 ```bash
-databricks auth login --profile dbc-3d8ca484-79f3
+databricks auth login --profile <your-profile>
 ```
 
 In a gp-pi container, the engineer runs `dbx-login` in a `gp-pi shell` instead, and the agent never starts a browser login itself.
@@ -38,7 +38,7 @@ The helper is stdlib-only and shells out to the `databricks` CLI (no venv or ext
 ### Raw API (fallback, and the pattern to port to Codex/other agents)
 
 ```bash
-env -u DATABRICKS_TOKEN databricks api post /api/2.0/sql/statements -p dbc-3d8ca484-79f3 --json '{
+env -u DATABRICKS_TOKEN databricks api post /api/2.0/sql/statements -p <your-profile> --json '{
   "warehouse_id": "18583d8b081c6486",
   "statement": "SELECT 1",
   "wait_timeout": "50s"
@@ -51,7 +51,7 @@ Rows land in `result.data_array`; column names in `manifest.schema.columns`. If 
 
 | Thing | Value |
 |-------|-------|
-| OAuth profile | `dbc-3d8ca484-79f3` |
+| OAuth profile | yours, from `databricks auth profiles` (helper default: the one marked Default) |
 | SQL warehouse id | `18583d8b081c6486` (serverless, auto-starts) |
 | Main catalog | `goodparty_data_catalog` |
 
@@ -65,7 +65,7 @@ Discover structure by querying `goodparty_data_catalog.information_schema.tables
 
 ## Beyond SQL (non-SQL CLI commands)
 
-All read-only and gated by your OAuth identity. Prefix with `env -u DATABRICKS_TOKEN` and pass `-p dbc-3d8ca484-79f3` (or `export DATABRICKS_CONFIG_PROFILE=dbc-3d8ca484-79f3` once per shell).
+All read-only and gated by your OAuth identity. Prefix with `env -u DATABRICKS_TOKEN` and pass `-p <your-profile>` (or `export DATABRICKS_CONFIG_PROFILE=<your-profile>` once per shell).
 
 | Need | Command |
 |------|---------|
@@ -84,8 +84,8 @@ Other groups exist (`genie`, `pipelines`, `clusters`, `experiments`, `model-regi
 | Symptom | Fix |
 |---------|-----|
 | `unknown command "query"` / `"sql"` | There is no SQL subcommand. Execute via `api post /api/2.0/sql/statements` (or the helper). |
-| `cannot configure default credentials` | Pass the profile (`-p dbc-3d8ca484-79f3`), don't rely on the empty DEFAULT. |
-| `token expired` / `older CLI versions` | Re-run `databricks auth login --profile dbc-3d8ca484-79f3`. |
+| `cannot configure default credentials` | Pass a profile that exists (`databricks auth profiles`), or mark one as Default. |
+| `token expired` / `older CLI versions` | Re-run `databricks auth login --profile <your-profile>`. |
 | auth error citing a `dapi…` token | A stale `DATABRICKS_TOKEN` is in the env; prefix `env -u DATABRICKS_TOKEN` (the helper already does). |
 | `--profile` swallows the next word (zsh) | zsh does not word-split `$var`; write the flag literally or set `DATABRICKS_CONFIG_PROFILE=`. |
 | Query seems to hang | Large/slow result; the helper polls. For huge scans add a `LIMIT` or `--csv > file`. |
