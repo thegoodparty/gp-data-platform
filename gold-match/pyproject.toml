@@ -7,14 +7,12 @@ requires-python = ">=3.14"
 # the series it was written and evaluated under. Python 3.14 forces only
 # pandas (2.2.3 -> 2.3.x) and databricks-sql-connector (4.1.4 -> 4.4) past
 # omni's lock; nothing forces the rest, so the port doesn't move them, and
-# the two eval-critical SDKs (google-genai, braintrust) are held to omni's
-# exact minors. pyarrow is never imported directly: omni's env carries it,
+# the eval-critical SDK (google-genai) is held to omni's exact minor. pyarrow is never imported directly: omni's env carries it,
 # and without it databricks-sql-connector drops its arrow/cloud-fetch result
 # path and warns on every import. Relaxing any of this is client-PR work.
 dependencies = [
     "boto3>=1.40.55,<2.0.0",
     "botocore>=1.40.55,<2.0.0",
-    "braintrust>=0.17.0,<0.18.0",
     "databricks-sdk>=0.133.0,<1.0.0",
     "databricks-sql-connector>=4.4.0,<5.0.0",
     "google-genai>=1.56.0,<1.57.0",

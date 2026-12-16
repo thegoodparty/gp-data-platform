@@ -24,15 +24,12 @@ than adding a priced, tested id when one is actually needed.
 
 import hashlib
 import json
-import os
 import threading
 
 import jsonschema
 
 from bedrock_clients._retry import call_with_retries
 from bedrock_clients.throttle import RateLimiter
-from shared.braintrust import get_client as get_braintrust_client
-from shared.braintrust import is_enabled as braintrust_enabled
 
 _MODEL_ID = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
 _TOOL_NAME = "emit_match_selection"
@@ -149,7 +146,6 @@ class BedrockStructuredContentClient:
         self,
         prompt: str,
         response_schema: dict,
-        trace_name: str | None = None,
         validation_schema: dict | None = None,
         **kwargs,
     ) -> dict:
@@ -217,18 +213,6 @@ class BedrockStructuredContentClient:
                     last_error = e
             raise last_error
 
-        if braintrust_enabled():
-            return get_braintrust_client().traced_call(
-                name=trace_name or "generate_structured_content",
-                input_data={"prompt": prompt},
-                llm_call_fn=llm_fn,
-                prompt=prompt,
-                metadata={
-                    "model": self.model_id,
-                    "temperature": self.temperature,
-                    "environment": os.getenv("ENVIRONMENT", "local"),
-                },
-            )
         return llm_fn()
 
     def get_usage_stats(self) -> dict:

@@ -115,6 +115,7 @@ service in this package imports, and belongs with the containerization work.
 
 The matcher core -- the district and query embedding text, the menu
 construction (top 13 by cosine, plus the bare "state" query inserted at
-index 10), the LLM prompt, its response schema, and the Braintrust project
-and prompt identifiers -- is an owner-decided constraint and is not touched
-here.
+index 10), the LLM prompt and its response schema -- is an owner-decided
+constraint and is not touched here. The prompt text lives in this package
+(`_PROMPT_TEMPLATE` in `l2_br_matcher.py`), carried over from the pinned
+Braintrust version production ran on.

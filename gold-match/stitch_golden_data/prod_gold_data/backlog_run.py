@@ -31,9 +31,6 @@ from pathlib import Path
 import httpx
 import pandas as pd
 
-import stitch_golden_data.prod_gold_data.l2_br_matcher as _matcher_mod
-from shared.braintrust import build_cached_prompt as _orig_build_cached_prompt
-from shared.braintrust import flush_logs
 from shared.databricks_client import DatabricksClient
 from stitch_golden_data.prod_gold_data.l2_br_match_schema import RESULTS_TABLE_PATH
 from stitch_golden_data.prod_gold_data.l2_br_match_writer import MatchResultWriter
@@ -138,27 +135,6 @@ def _prior_answers_sha256(databricks: DatabricksClient, before: datetime) -> str
         for r in df.itertuples(index=False)
     }
     return _sha(prior)
-
-
-# -- the pinned prompt, fail-loud (both halves of the gate driver's pattern) --
-
-
-def _strict_build_cached_prompt(prompt_name: str, variables: dict, fallback_prompt: str | None = None) -> str:
-    """Per-office half: a mid-run render failure must crash the run, never
-    silently swap in the in-code fallback prompt."""
-    rendered = _orig_build_cached_prompt(prompt_name, variables, fallback_prompt=None)
-    if not rendered:
-        raise RuntimeError(f"pinned prompt {prompt_name!r} failed to render; failing loud, not falling back")
-    return rendered
-
-
-def _require_pinned_prompt(matcher: L2BrMatcher) -> None:
-    """Construction half: with Braintrust simply unconfigured (no API key),
-    the matcher itself only warns and proceeds on the fallback -- fine for ad
-    hoc dev use, but exactly the drift a production run must never allow.
-    """
-    if matcher.prompt_provenance is None:
-        raise RuntimeError("pinned prompt did not load (is BRAINTRUST_API_KEY set?); refusing to run on the fallback")
 
 
 # -- office exclusion + pending-list capture (one instance-local wrap) --
@@ -407,10 +383,6 @@ async def _run(args: argparse.Namespace) -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
     _assert_fresh_out_dir(out_dir)
 
-    # Installed before anything can call the matcher: a per-office render
-    # failure must crash this run, never silently swap in the fallback.
-    _matcher_mod.build_cached_prompt = _strict_build_cached_prompt
-
     run_key = datetime.now(UTC).replace(microsecond=0)  # minted ONCE; nothing else mints one
     embedding_client, llm = _build_clients(args.model_config)
     matcher = L2BrMatcher(embedding_client=embedding_client, llm=llm)
@@ -419,7 +391,6 @@ async def _run(args: argparse.Namespace) -> None:
     if args.input_table:
         matcher.pending_offices_path = args.input_table
     try:
-        _require_pinned_prompt(matcher)
         if args.compare_against:
             # Before the paid run: a pin mismatch found only after run() has
             # spent the embedding/LLM budget would waste it on a comparison
@@ -500,7 +471,6 @@ async def _run(args: argparse.Namespace) -> None:
         (out_dir / "run-record.json").write_text(json.dumps(record, indent=1))
         print(f"wrote {written} row(s) under run key {run_key.isoformat()}", flush=True)
     finally:
-        flush_logs()
         try:
             matcher.close()
         except Exception:

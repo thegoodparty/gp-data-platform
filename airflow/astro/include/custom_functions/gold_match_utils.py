@@ -42,7 +42,6 @@ QUARANTINE_TABLE = "goodparty_data_catalog.model_predictions.llm_l2_br_match_qua
 # The pod's own rows carry the client's response-shape reason instead.
 QUARANTINE_REASON_ADJUDICATED_WRONG = "adjudicated_wrong"
 
-BRAINTRUST_VARIABLE = "BRAINTRUST_API_KEY"
 # The GoodParty-account role the pod assumes for Bedrock, and the trust
 # policy's ExternalId: the pod's own identity is Astronomer's and cannot
 # hold the grant (gold_match_iam.tf in gp-terraform-dataplatform).
@@ -64,8 +63,8 @@ def gold_match_pod_env() -> dict[str, str]:
     Built on the same connection accessor as the gate tasks. The gold-match
     client reads DATABRICKS_SERVER_HOSTNAME (a bare host), not the
     DATABRICKS_HOST form matcha's pod takes, so the mapping lives here in one
-    place. ENVIRONMENT tags the pod's Braintrust spans and logs; the entry
-    point's tables are production-only by construction, so it is a literal.
+    place. ENVIRONMENT tags the pod's logs; the entry point's tables are
+    production-only by construction, so it is a literal.
     """
     fields = conn_kwargs()
     host = fields["host"].removeprefix("https://").removeprefix("http://").rstrip("/")
@@ -74,9 +73,6 @@ def gold_match_pod_env() -> dict[str, str]:
         "DATABRICKS_HTTP_PATH": fields["http_path"],
         "DATABRICKS_CLIENT_ID": fields["client_id"],
         "DATABRICKS_CLIENT_SECRET": fields["client_secret"],
-        # Fail here (Variable.get raises) rather than inside the paid pod: the
-        # pinned prompt refuses to load without the key anyway.
-        "BRAINTRUST_API_KEY": Variable.get(BRAINTRUST_VARIABLE),
         # Same fail-here posture: without the role the pod would call Bedrock as
         # Astronomer's identity and be refused after the (paid) universe build began.
         "GOLD_MATCH_AWS_ROLE_ARN": Variable.get(AWS_ROLE_ARN_VARIABLE),

@@ -52,7 +52,7 @@ create table if not exists {RUN_LOG_TABLE_PATH} (
     quarantined_this_run int not null comment 'Offices whose match_office call raised the client typed response-shape error this run.',
     embedding_config string comment 'JSON: matcher.embedding_client.resolved_config().',
     llm_config string comment 'JSON: matcher.llm.resolved_config().',
-    prompt_provenance string comment 'JSON: the pinned Braintrust prompt resolved provenance.',
+    prompt_provenance string comment 'JSON: which prompt the run used: the in-repo template and its version id.',
     git_sha string not null comment 'From the GIT_SHA env baked in at image build. The entry point refuses to run without it.',
     created_at timestamp not null comment 'Wall-clock time this row was inserted, distinct from run_key (the run own logical time).'
 )

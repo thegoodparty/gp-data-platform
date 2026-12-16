@@ -55,7 +55,6 @@ def test_pod_env_speaks_the_clients_names():
         patch.object(gm, "Variable", autospec=True) as mock_variable,
     ):
         variables = {
-            "BRAINTRUST_API_KEY": "bt-key",
             "gold_match_aws_role_arn": "arn:aws:iam::333:role/gold-match-bedrock-prod",
             "gold_match_aws_external_id": "ext-123",
         }
@@ -66,7 +65,6 @@ def test_pod_env_speaks_the_clients_names():
         "DATABRICKS_HTTP_PATH": "/sql/1.0/warehouses/x",
         "DATABRICKS_CLIENT_ID": "cid",
         "DATABRICKS_CLIENT_SECRET": "sec",
-        "BRAINTRUST_API_KEY": "bt-key",
         # The GoodParty-account role the pod assumes for Bedrock; its own
         # identity is Astronomer's and cannot hold the grant.
         "GOLD_MATCH_AWS_ROLE_ARN": "arn:aws:iam::333:role/gold-match-bedrock-prod",
@@ -93,7 +91,7 @@ def test_pod_env_forwards_narrowed_scopes():
         patch.object(gm, "conn_kwargs", autospec=True, return_value=fields),
         patch.object(gm, "Variable", autospec=True) as mock_variable,
     ):
-        mock_variable.get.return_value = "bt"
+        mock_variable.get.return_value = "v"
         env = gm.gold_match_pod_env()
     assert env["DATABRICKS_SCOPES"] == "sql,unity-catalog"
 

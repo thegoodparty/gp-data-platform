@@ -76,9 +76,7 @@ def test_happy_path_returns_tool_input_verbatim():
     stubber.add_response("converse", converse_response(payload), expected_converse("pick one"))
     with stubber:
         llm = make_llm(client)
-        out = llm.generate_structured_content(
-            prompt="pick one", response_schema=SCHEMA, trace_name="stitch-match-selection"
-        )
+        out = llm.generate_structured_content(prompt="pick one", response_schema=SCHEMA)
     assert out == payload
     assert llm.get_usage_stats()["api_calls"] == 1
 
@@ -131,34 +129,6 @@ def test_schema_violation_raises_and_usage_still_counted():
     assert stats["api_calls"] == 2
     assert stats["prompt_tokens"] == 1600
     assert stats["total_cost"] > 0
-
-
-def test_validation_failure_raises_inside_the_traced_callable():
-    """The Braintrust span must see the failure (and never log a clean
-    success for a rejected response): validation lives inside llm_call_fn."""
-    client, stubber = make_client_and_stubber()
-    bad = {"selected_candidate_number": 2, "selection_confidence": 950}
-    for _ in range(2):
-        stubber.add_response("converse", converse_response(bad), expected_converse("p"))
-    seen = {}
-
-    class FakeBT:
-        def traced_call(self, name, input_data, llm_call_fn, prompt=None, metadata=None):
-            try:
-                return llm_call_fn()
-            except Exception as e:
-                seen["raised_inside"] = type(e).__name__
-                raise
-
-    with (
-        stubber,
-        patch("bedrock_clients.structured.braintrust_enabled", return_value=True),
-        patch("bedrock_clients.structured.get_braintrust_client", return_value=FakeBT()),
-    ):
-        llm = make_llm(client)
-        with pytest.raises(StructuredOutputError):
-            llm.generate_structured_content(prompt="p", response_schema=SCHEMA, trace_name="t")
-    assert seen["raised_inside"] == "StructuredOutputError"
 
 
 def test_throttling_retried_then_succeeds():
