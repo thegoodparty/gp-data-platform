@@ -56,10 +56,10 @@ vars:
   # How many quotes the Serve welcome map shows. Mirrors RESIDENT_VOICES_MAX in
   # omni's contracts; synthetic quotes fill each district up to it.
   resident_quotes_map_size: 6
-  # Where the resident quote inputs land. They are the outputs of LLM and web
-  # steps run outside dbt and live in the analyst's schema that produced them
-  # until they move to a shared ingest schema; change this when they do.
-  resident_quotes_landing_schema: private_samuel
+  # The catalog and schema the resident quote inputs land in: the outputs of LLM
+  # and web steps run outside dbt, loaded by hand. One value for every target, as
+  # with hubspot_landing_schema above.
+  resident_quotes_landing_schema: "raw.resident_quotes"
   # Cuts on the two Haystaq percentile scores that feed
   # Voter_Independent_Affinity. Both are experiment tuneables and are mirrored
   # in omni as DISLIKE_CUT and THIRD_CUT in recommendedListsRules.util.ts, which

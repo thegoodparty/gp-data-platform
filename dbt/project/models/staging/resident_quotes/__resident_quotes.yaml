@@ -5,10 +5,11 @@ version: 2
 # text replies, minutes), their short first-person glosses, the districts each
 # one falls in, and the place-neutral synthetic fallback quotes. They need an LLM
 # or a web fetch, so dbt cannot produce them; they land as tables and dbt does
-# the rest. The var lets them move to an ingest schema without touching a model.
+# the rest.
 sources:
   - name: resident_quotes
-    schema: "{{ var('resident_quotes_landing_schema') }}"
+    database: "{{ var('resident_quotes_landing_schema').split('.')[0] }}"
+    schema: "{{ var('resident_quotes_landing_schema').split('.')[1] }}"
     description: >
       Resident quote inputs for the Serve welcome map. Restricted: the verbatim
       comments can name the speaker or their address. Read only through the
