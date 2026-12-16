@@ -58,6 +58,41 @@ def _load_sweep():
     return _load_module("scope_subject", SWEEP)
 
 
+class _FakeRows:
+    """Just enough of a DataFrame for the retired-relation check."""
+
+    def __init__(self, rows):
+        self._rows = rows
+
+    def iterrows(self):
+        return iter([(i, r) for i, r in enumerate(self._rows)])
+
+
+class _FakeCatalog:
+    """Returns one fixed row, or none, whatever SQL it is handed."""
+
+    def __init__(self, rows):
+        self._rows = rows
+
+    def run_query(self, sql):
+        return _FakeRows(self._rows)
+
+
+def test_a_still_present_retired_table_is_reported_as_not_swept():
+    """The sweep no longer reads the frozen tables, so a run must say so while they exist."""
+    sweep = _load_sweep()
+    present = sweep.existing_retired(
+        _FakeCatalog([{"table_schema": "airbyte_source", "table_name": "hubspot_api_contacts"}])
+    )
+    assert any("hubspot_api_contacts" in table for table, _ in present)
+
+
+def test_the_not_swept_list_is_empty_once_the_tables_are_dropped():
+    """The warning has to clear itself once batch 2 drops the relations, not nag forever."""
+    sweep = _load_sweep()
+    assert sweep.existing_retired(_FakeCatalog([])) == []
+
+
 def _source_table(name: str) -> dict:
     doc = yaml.safe_load(SOURCES.read_text())
     source = next(s for s in doc["sources"] if s["name"] == "hubspot")

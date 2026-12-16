@@ -2,10 +2,10 @@
 -- (a campaign inbox, an office line). Warn only; the fix is a register correction.
 {{ config(severity="warn") }}
 
-{#- The contacts copy stands in for the frozen table, which dropped in batch 1. It had
-    the erasures known on 2026-12-10 removed, so it cannot find a contact erased before
-    then; the register holds that id, and this test's failure mode is a shared value, not
-    a missing one. -#}
+{#- The contacts copy stands in for the frozen table, whose definition is retired; the
+    table itself drops in batch 2. The copy had the erasures known on 2026-12-10 removed,
+    so it cannot find a contact erased before then; the register holds that id, and this
+    test's failure mode is a shared value, not a missing one. -#}
 {%- set first_party = [
     ("airbyte_source", "gp_api_db_user", "id", "email", "phone", "true"),
     ("gp_api", "user", "id", "email", "phone", "true"),

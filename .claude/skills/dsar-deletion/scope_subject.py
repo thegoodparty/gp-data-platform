@@ -35,6 +35,27 @@ CATALOG = "goodparty_data_catalog"
 # A pattern no value matches, for identifiers the request did not supply.
 NOMATCH = "'%__nomatch__%'"
 
+# Frozen relations the sweep no longer reads, because their definitions were retired.
+# They still exist in the warehouse until batch 2 drops them, and some hold rows the
+# December copies lost: the copies had the 2026-12-10 erasures removed. The script names
+# any that still exist on every run, so a CLEAR report cannot be read as complete. The
+# whole frozen feed is listed, not only what this sweep used to read, because a table left
+# out would be swept by nothing and warned about by nothing.
+RETIRED_NOT_SWEPT = [
+    (f"{CATALOG}.airbyte_source.hubspot_api_contacts", "frozen HubSpot contacts table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_companies", "frozen HubSpot companies table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_engagements", "frozen HubSpot engagements table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_engagements_calls", "frozen HubSpot calls table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_owners", "frozen HubSpot owners table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_owners_archived", "frozen HubSpot archived owners table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_tickets", "frozen HubSpot tickets table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_feedback_submissions", "frozen HubSpot feedback table"),
+    (f"{CATALOG}.airbyte_source.hubspot_api_deals", "frozen HubSpot deals table"),
+    (f"{CATALOG}.dbt.snapshot__hubspot_api_contacts", "HubSpot contacts snapshot"),
+    (f"{CATALOG}.dbt.snapshot__hubspot_api_companies", "HubSpot companies snapshot"),
+    (f"{CATALOG}.dbt.snapshot__hubspot_api_deals", "HubSpot deals snapshot"),
+]
+
 # Insert-only raw JSON of every version ever extracted. Large enough that scanning it
 # blows the connector's retry budget on an X-Small warehouse, so it is opt-in.
 DEEP_ONLY = {"airbyte_internal raw hubspot contacts"}
@@ -594,6 +615,24 @@ def run(probes, dbc):
     return hits, misses, errors, slow
 
 
+def existing_retired(dbc) -> list[tuple[str, str]]:
+    """RETIRED_NOT_SWEPT entries that still exist, checked live so the warning self-clears."""
+    names = ", ".join(f"'{table.rsplit('.', 1)[1]}'" for table, _ in RETIRED_NOT_SWEPT)
+    sql = f"""
+        select table_schema, table_name
+        from goodparty_data_catalog.information_schema.tables
+        where table_name in ({names})
+          and table_schema in ('airbyte_source', 'dbt')
+    """
+    try:
+        rows = dbc.run_query(sql)
+    except Exception as exc:  # noqa: BLE001
+        # An unreadable check must not turn into a silent clean report.
+        return [(f"<could not check> {str(exc)[:80]}", "check failed")]
+    present = {f"goodparty_data_catalog.{r['table_schema']}.{r['table_name']}" for _, r in rows.iterrows()}
+    return [(table, why) for table, why in RETIRED_NOT_SWEPT if table in present]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--name", required=True, help='Full name as given, e.g. "First Last"')
@@ -668,6 +707,17 @@ def main() -> int:
     print("\nNOT PROBED (no person-level columns)")
     for source, why in NO_PERSON_COLUMNS:
         print(f"  {source}: {why}")
+
+    still_present = existing_retired(dbc)
+    if still_present:
+        print(
+            "\nNOT SWEPT - retired relations that still exist in the warehouse\n"
+            "  Their definitions were removed, but the tables are not dropped yet. They hold\n"
+            "  rows the December copies lost, so a CLEAR above is not complete until they are\n"
+            "  dropped: check them by hand."
+        )
+        for table, why in still_present:
+            print(f"  {table} ({why})")
 
     print("\nThe L2 voter file is out of scope by policy and was not swept.")
 
