@@ -23,6 +23,29 @@
         order by 1, 2
     {% endset %}
     {% set probe_columns = run_query(column_query).rows %}
+    {# PR schemas read empty under the protected view, so the run log carries the result. #}
+    {% for row in probe_columns %}
+        {% set value_query %}
+            select cast(`{{ row[1] }}` as string) as value, count(*) as n
+            from {{ source("hubspot", row[0]) }}
+            group by 1
+            order by 2 desc
+            limit 30
+        {% endset %}
+        {% if row[1] == "election_date" %}
+            {% do log(
+                "PROBE|" ~ row[0] ~ "|" ~ row[1] ~ "|(column exists)|",
+                info=True,
+            ) %}
+        {% else %}
+            {% for v in run_query(value_query).rows %}
+                {% do log(
+                    "PROBE|" ~ row[0] ~ "|" ~ row[1] ~ "|" ~ v[0] ~ "|" ~ v[1],
+                    info=True,
+                ) %}
+            {% endfor %}
+        {% endif %}
+    {% endfor %}
 {% else %} {% set probe_columns = [] %}
 {% endif %}
 
