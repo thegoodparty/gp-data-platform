@@ -28,7 +28,6 @@ class MetricRecord:
     source: str
     dimensions: tuple[str, ...]
     filter: str | None
-    owner: str | None
     detail_doc: str | None
     retired: str | None
     yaml_file: str

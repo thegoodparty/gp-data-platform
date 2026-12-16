@@ -17,7 +17,7 @@ addition through the calibration pass.
 
 ## How to resolve a concept
 
-1. **Resolve governed status via the semantic layer first.** The definition and its `owner` live in `dbt/project/models/**/sem_*.yml` `config.meta`, the first-line source of truth for governed status. Then open [`references/canonical_metrics.md`](references/canonical_metrics.md) as the projected registry; note it can lag the yml. If the concept is governed, use that definition and follow its "owns detail" link. Do not redefine a metric that is already governed.
+1. **Resolve governed status via the semantic layer first.** The definition lives in `dbt/project/models/**/sem_*.yml` `config.meta`, the first-line source of truth for governed status. Then open [`references/canonical_metrics.md`](references/canonical_metrics.md) as the projected registry; note it can lag the yml. If the concept is governed, use that definition and follow its "owns detail" link. Do not redefine a metric that is already governed.
 2. **If it's not canonical, route by domain** using the table below, then open that one doc.
 3. **Verify against the live catalog.** The live `goodparty_data_catalog` (or the model SQL) is ground truth, not these docs — docs drift, and this skill is young. Confirm any named table/column/event before relying on it. The verification protocol lives in the process skill's `methodology.md`.
 
@@ -37,7 +37,7 @@ addition through the calibration pass.
 
 The canonical definitions are human-owned. Claude may draft prose, column descriptions, and
 gotchas in the domain docs, but must not invent or silently change a metric definition in
-`canonical_metrics.md` — flag a proposed change for the metric owner instead.
+`canonical_metrics.md` — flag a proposed change for a Product or Analytics approver instead.
 
 Each data fact lives in exactly one file. When a domain doc fully owns a fact, other docs (and
 the gotchas symptom table) point to it rather than restating it. Keep it that way.

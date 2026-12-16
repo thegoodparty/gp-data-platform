@@ -31,7 +31,6 @@ metrics:
     filter: "{{ Dimension('user__is_activated') }}"
     config:
       meta:
-        owner: semantic-layer-business
         detail_doc: engagement.md
   - name: demo_users
     label: Demo Users
@@ -51,6 +50,5 @@ exposures:
       email: analytics@example.org
     config:
       meta:
-        owner: semantic-layer-business
         detail_doc: engagement.md
         definition: Share of activated users returning in week one.

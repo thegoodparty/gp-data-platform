@@ -85,7 +85,6 @@ def test_records_by_target_raises_on_unmapped_sem_file():
         source="ref('m')",
         dimensions=(),
         filter=None,
-        owner=None,
         detail_doc=None,
         retired=None,
         yaml_file="sem_unmapped__thing.yml",

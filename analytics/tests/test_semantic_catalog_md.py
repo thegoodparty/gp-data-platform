@@ -17,7 +17,6 @@ def _rec(**kw):
         source="ref('users_win_base')",
         dimensions=("is_activated",),
         filter=None,
-        owner="semantic-layer-business",
         detail_doc="engagement.md",
         retired=None,
         yaml_file="sem_analytics__users_win.yml",

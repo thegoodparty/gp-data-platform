@@ -19,16 +19,14 @@ def test_parses_metric_with_governance_meta():
     assert m.definition.startswith("Count of users who have sent")
     assert m.metric_type == "simple"
     assert m.source == "ref('users_demo_base')"
-    assert m.owner == "semantic-layer-business"
     assert m.detail_doc == "engagement.md"
     assert m.retired is None
     assert m.filter is not None
     assert "is_activated" in m.dimensions
 
 
-def test_pending_metric_has_no_owner_or_detail_doc():
+def test_metric_without_detail_doc():
     m = _by_name(parse_semantic_file(FIXTURE))["demo_users"]
-    assert m.owner is None
     assert m.detail_doc is None
 
 
