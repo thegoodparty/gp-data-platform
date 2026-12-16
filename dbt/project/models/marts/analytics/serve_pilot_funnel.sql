@@ -3,8 +3,9 @@
 -- query production on every dashboard load.
 {{ config(materialized="table") }}
 
--- Stages 1-3 come from HubSpot, which holds only each contact's current value, so
--- they carry no date. The product stages keep the date each was first reached.
+-- Stages 1-3 follow the CaS team's own HubSpot definitions: eligibility from
+-- company properties, the call from Serve meetings and the Serve Onboarded
+-- outcome. Product stages keep the date each was first reached.
 with
     offices as (select * from {{ ref("int__serve_office_start") }}),
 
@@ -30,13 +31,79 @@ with
         from {{ ref("user_journey") }}
     ),
 
-    contacts as (
+    cas_owners as (
+        select hs_owner_id
+        from {{ ref("hubspot_owner_teams") }}
+        where is_campaign_success
+    ),
+
+    -- A contact can sit on several companies; any one meeting the rule counts.
+    contact_companies as (
         select
-            cast(id as string) as hubspot_contact_id,
-            serve_founding_member_opt_in,
-            serve_meeting_booked,
-            serve_meeting_attended
-        from {{ ref("stg_hubspot__contacts") }}
+            cast(cw.contact_id as string) as hubspot_contact_id,
+            bool_or(
+                coalesce(co.is_serve_priority_segment, false)
+                and coalesce(co.is_cas_supported, false)
+                and co.general_election_result = 'Won General'
+                and year(try_cast(co.election_date as date)) = year(current_date())
+                and o.hs_owner_id is not null
+            ) as is_cas_target,
+            bool_or(co.is_serve_founding_member) as is_serve_founding_member,
+            max_by(
+                co.serve_onboarded_status,
+                case
+                    co.serve_onboarded_status
+                    when 'Onboarded'
+                    then 4
+                    when 'Attempting'
+                    then 3
+                    when 'Unreachable'
+                    then 2
+                    when 'Declined'
+                    then 1
+                    else 0
+                end
+            ) as serve_onboarded_status
+        from {{ ref("int__hubspot_contacts_w_companies") }} as cw
+        inner join {{ ref("stg_hubspot__companies") }} as co on co.id = cw.company_id
+        left join cas_owners as o on o.hs_owner_id = co.hubspot_owner_id
+        group by 1
+    ),
+
+    -- The Win to Serve call. Early calls were booked by hand and carry no type, so
+    -- a Serve outcome also marks one.
+    serve_meetings as (
+        select
+            contact_id as hubspot_contact_id,
+            m.created_at,
+            m.meeting_start_at,
+            m.meeting_outcome
+        from {{ ref("stg_hubspot__meetings") }} as m
+        lateral view explode(m.contact_ids) as contact_id
+        where
+            m.meeting_type = 'CaS - Win to Serve' or m.meeting_outcome like 'SERVE - %'
+            {%- set link_ids = var("serve_meeting_link_ids", []) %}
+            {%- if link_ids %}
+                or m.meeting_link_id in ('{{ link_ids | join("', '") }}')
+            {%- endif %}
+    ),
+
+    meetings_by_contact as (
+        select
+            hubspot_contact_id,
+            min(created_at) as meeting_booked_at,
+            min(meeting_start_at) filter (
+                where
+                    meeting_outcome in (
+                        'COMPLETED',
+                        'SERVE - OPT-IN',
+                        'SERVE - REJECTED',
+                        'SERVE - DIFY'
+                    )
+            ) as meeting_attended_at,
+            max_by(meeting_outcome, meeting_start_at) as latest_meeting_outcome
+        from serve_meetings
+        group by 1
     ),
 
     panels as (
@@ -141,22 +208,37 @@ with
             -- Stage 1: eligible for the pilot
             t.term_end_date is null or t.term_end_date >= current_date() as is_sitting,
             coalesce(j.is_cas_supported, false) as is_cas_supported,
-            coalesce(c.serve_founding_member_opt_in, false) as is_serve_founding_member,
+            coalesce(c.is_serve_founding_member, false) as is_serve_founding_member,
             coalesce(j.is_serve_icp, false) as is_serve_icp,
-            is_sitting
-            and coalesce(j.is_cas_supported, false)
-            and coalesce(j.is_serve_icp, false) as is_pilot_eligible,
+            -- The CaS outreach list: Serve priority segment, CaS onboarded, won a
+            -- general this year, and owned by someone on the CaS team.
+            coalesce(c.is_cas_target, false) as is_cas_target,
+            is_sitting and is_cas_target as is_pilot_eligible,
 
-            -- Stages 2-3: the CaS call. Raw values are kept until the property's
-            -- options are confirmed; the flags read the common yes spellings.
-            c.serve_meeting_booked,
-            c.serve_meeting_attended,
+            -- Stages 2-3: the Win to Serve call. Serve Onboarded = Onboarded is the
+            -- CaS team's own mark that the meeting happened.
+            c.serve_onboarded_status,
+            m.meeting_booked_at,
+            m.meeting_attended_at,
+            m.latest_meeting_outcome,
             coalesce(
-                lower(c.serve_meeting_booked) in ('yes', 'true'), false
+                m.meeting_booked_at is not null
+                or c.serve_onboarded_status = 'Onboarded',
+                false
             ) as has_meeting_booked,
             coalesce(
-                lower(c.serve_meeting_attended) in ('yes', 'true'), false
+                m.meeting_attended_at is not null
+                or c.serve_onboarded_status = 'Onboarded',
+                false
             ) as has_meeting_attended,
+            -- A no-show or cancellation no longer counts as booked: the official is
+            -- back to being chased, or marked unreachable or declined.
+            not has_meeting_attended
+            and coalesce(
+                m.latest_meeting_outcome in ('NO_SHOW', 'SERVE - NO SHOW', 'CANCELED')
+                or c.serve_onboarded_status in ('Declined', 'Unreachable'),
+                false
+            ) as is_meeting_stalled,
 
             -- Stage 4: panel set up
             p.approved_at as panel_approved_at,
@@ -200,7 +282,9 @@ with
         from offices as o
         left join office_terms as t on t.elected_office_id = o.elected_office_id
         left join journey as j on j.user_id = o.user_id
-        left join contacts as c on c.hubspot_contact_id = j.hubspot_contact_id
+        left join contact_companies as c on c.hubspot_contact_id = j.hubspot_contact_id
+        left join
+            meetings_by_contact as m on m.hubspot_contact_id = j.hubspot_contact_id
         left join panels as p on p.organization_slug = o.organization_slug
         left join panel_full as f on f.panel_id = p.panel_id
         left join panel_waves as w on w.panel_id = p.panel_id
@@ -224,7 +308,7 @@ with
                 then 4
                 when has_meeting_attended
                 then 3
-                when has_meeting_booked
+                when has_meeting_booked and not is_meeting_stalled
                 then 2
                 when is_pilot_eligible
                 then 1
@@ -286,7 +370,8 @@ select
         then '1_eligible'
         else '0_not_eligible'
     end as current_stage,
-    -- Stages 1 to 3 have no date: HubSpot keeps only the current value.
+    -- Stage 1 has no date; an official onboarded with no Serve meeting on record
+    -- has none for stages 2 and 3 either.
     case
         current_stage_number
         when 8
@@ -299,6 +384,10 @@ select
         then panel_completed_at
         when 4
         then panel_approved_at
+        when 3
+        then meeting_attended_at
+        when 2
+        then meeting_booked_at
     end as current_stage_at,
     datediff(current_date(), current_stage_at) as days_at_stage,
     -- Reached a stage without passing an earlier one, e.g. a panel with no call.

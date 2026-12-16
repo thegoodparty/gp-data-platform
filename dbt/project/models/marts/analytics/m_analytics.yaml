@@ -5238,9 +5238,10 @@ models:
     description: >
       One row per gp-api elected office, tracking its official through the Serve
       pilot funnel: eligibility, the CaS call, the civic panel GoodParty builds
-      for them, their own outreach to it, and reporting back to it. HubSpot
-      stages (eligibility and the call) hold the contact's current value only;
-      every product stage carries the date it was first reached. Covers every
+      for them, their own outreach to it, and reporting back to it. Stages 1
+      to 3 follow the CaS team's HubSpot definitions (company properties and
+      Win to Serve meetings); every product stage carries the date it was first
+      reached. Covers every
       office, including win offices never started; filter on serve_start_status
       or is_pilot_eligible for the pilot population.
     data_tests:
@@ -5281,37 +5282,73 @@ models:
         databricks_tags:
           open: "true"
       - name: is_serve_founding_member
-        description: HubSpot contact "Serve Founding Member Opt In". False when unset.
+        description: >
+          HubSpot company "Serve Founding Member" on any of the contact's
+          companies. Set by hand and by an automation after a panel exists, so it
+          is a label, not the eligibility rule. False when unset.
         databricks_tags:
           open: "true"
+      - name: is_cas_target
+        description: >
+          On the CaS team's Serve outreach list: a company of the contact has
+          Serve Priority Segment true, CaS Onboarded yes, won a general election
+          this year, and an owner on the CaS team.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null
       - name: is_pilot_eligible
-        description: Stage 1. Sitting, CaS supported and in the Serve ICP.
+        description: Stage 1. Sitting and on the CaS outreach list (is_cas_target).
         databricks_tags:
           open: "true"
-      - name: serve_meeting_booked
-        description: Raw HubSpot contact "Serve meeting booked" value.
+      - name: serve_onboarded_status
+        description: >
+          HubSpot company "Serve Onboarded" (best value across the contact's
+          companies). Onboarded marks a completed Win to Serve call.
+        databricks_tags:
+          open: "true"
         data_tests:
           - accepted_values:
               arguments:
-                values: ["Yes", "No", "true", "false"]
+                values: ["Onboarded", "Attempting", "Unreachable", "Declined"]
               config:
                 severity: warn
-      - name: serve_meeting_attended
-        description: Raw HubSpot contact "Serve meeting attended" value.
-        data_tests:
-          - accepted_values:
-              arguments:
-                values: ["Yes", "No", "true", "false"]
-              config:
-                severity: warn
+      - name: meeting_booked_at
+        description: >
+          When the first Win to Serve meeting was booked: a meeting of type
+          "CaS - Win to Serve" or with a Serve outcome. Null for calls booked by
+          hand without either.
+        databricks_tags:
+          open: "true"
+      - name: meeting_attended_at
+        description: Start of the first Win to Serve meeting with a completed or Serve opt-in, rejected or done-for-you outcome.
+        databricks_tags:
+          open: "true"
+      - name: latest_meeting_outcome
+        description: Outcome of the most recent Win to Serve meeting.
+        databricks_tags:
+          open: "true"
       - name: has_meeting_booked
-        description: Stage 2. serve_meeting_booked reads yes.
+        description: Stage 2. Ever booked a Win to Serve meeting, or Serve Onboarded is Onboarded.
         databricks_tags:
           open: "true"
+        data_tests:
+          - not_null
       - name: has_meeting_attended
-        description: Stage 3. serve_meeting_attended reads yes.
+        description: Stage 3. Attended a Win to Serve meeting, or Serve Onboarded is Onboarded.
         databricks_tags:
           open: "true"
+        data_tests:
+          - not_null
+      - name: is_meeting_stalled
+        description: >
+          Booked but not attended, and the last meeting was a no-show or
+          cancellation, or Serve Onboarded is Declined or Unreachable. A stalled
+          official sits at stage 1, not stage 2.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null
       - name: panel_approved_at
         description: Stage 4. When the official approved a managed civic panel.
         databricks_tags:
@@ -5459,8 +5496,8 @@ models:
                   - 8_did_it_again
       - name: current_stage_at
         description: >
-          When the official reached their furthest stage. Null for stages 0 to
-          3, which HubSpot does not date.
+          When the official reached their furthest stage. Null for stages 0 and
+          1, and for stages 2 and 3 when the call has no Serve meeting on record.
         databricks_tags:
           open: "true"
       - name: days_at_stage
