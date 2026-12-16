@@ -285,11 +285,20 @@ def _check_prior_pin(prior_out_dir: Path, this_prompt_provenance: dict | None) -
     again from `compare_runs` itself as a cheap re-assert.
     """
     prior_manifest = json.loads((prior_out_dir / "dry-run-manifest.json").read_text())
-    prior_pin = (prior_manifest.get("prompt_provenance") or {}).get("resolved_version")
-    this_pin = (this_prompt_provenance or {}).get("resolved_version")
-    if prior_pin != this_pin:
+    prior = prior_manifest.get("prompt_provenance") or {}
+    this = this_prompt_provenance or {}
+    prior_pin = prior.get("resolved_version")
+    this_pin = this.get("resolved_version")
+    # Older manifests came from a Braintrust load and carry no template hash;
+    # the constant alone is all there is to compare against them. Once both
+    # sides name the in-repo template, the hash is the comparison: an edit to
+    # _PROMPT_TEMPLATE without a version bump is still a different prompt.
+    prior_sha = prior.get("template_sha256")
+    this_sha = this.get("template_sha256")
+    if prior_pin != this_pin or (prior_sha is not None and this_sha is not None and prior_sha != this_sha):
         raise RuntimeError(
-            f"prompt pin mismatch: prior run resolved {prior_pin!r}, this run resolved {this_pin!r}; not comparable"
+            f"prompt pin mismatch: prior run resolved {prior_pin!r} (template {prior_sha!r}), "
+            f"this run resolved {this_pin!r} (template {this_sha!r}); not comparable"
         )
 
 

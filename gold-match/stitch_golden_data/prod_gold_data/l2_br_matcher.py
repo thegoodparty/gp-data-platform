@@ -19,6 +19,7 @@ l2_br_match_writer.py.
 import argparse
 import asyncio
 import functools
+import hashlib
 import math
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -735,6 +736,7 @@ class L2BrMatcher:
             "slug": "stitch-golden-data-matcher",
             "source": "repo",
             "resolved_version": PINNED_PROMPT_VERSION,
+            "template_sha256": hashlib.sha256(_PROMPT_TEMPLATE.encode()).hexdigest(),
         }
 
     async def _run_in_pool(self, func: Any, *args: Any, **kwargs: Any) -> Any:

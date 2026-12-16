@@ -211,9 +211,12 @@ class TestUniverseSha256:
         assert key_sha256 == "7d5849d18de5ddd1256f98796957c7d3b73d2ba237e3beded562d4e2294b646d"
 
 
-def _manifest(pin_version="xact-1", **overrides) -> dict:
+def _manifest(pin_version="xact-1", template_sha256=None, **overrides) -> dict:
+    provenance = {"resolved_version": pin_version}
+    if template_sha256 is not None:
+        provenance["template_sha256"] = template_sha256
     base = {
-        "prompt_provenance": {"resolved_version": pin_version},
+        "prompt_provenance": provenance,
         "embedding_config": {"model_id": "titan"},
         "llm_config": {"model_id": "haiku"},
         "inputs": {"pending_sha256": "p1", "prior_answers_sha256": "j1"},
@@ -308,6 +311,28 @@ class TestManifestCompare:
 
         with pytest.raises(RuntimeError, match="prompt pin mismatch"):
             compare_runs(_manifest(pin_version="xact-NEW"), [_answer_row(1)], prior_dir)
+
+    def test_hard_fails_on_a_template_edit_under_the_same_pin(self, tmp_path):
+        """Failure this catches: the prompt text edited in the repo without
+        the constant bumped, so both manifests name the same version while
+        the run was scored against a different template."""
+        tmp_path.joinpath("dry-run-manifest.json").write_text(
+            json.dumps(_manifest(pin_version="xact-1", template_sha256="sha-OLD"))
+        )
+        tmp_path.joinpath("dry-run-answers.json").write_text(json.dumps([_answer_row(1)]))
+
+        with pytest.raises(RuntimeError, match="prompt pin mismatch"):
+            compare_runs(_manifest(pin_version="xact-1", template_sha256="sha-NEW"), [_answer_row(1)], tmp_path)
+
+    def test_old_manifest_without_a_template_hash_still_compares_on_the_pin(self, tmp_path):
+        """A manifest written before the Braintrust removal has no template
+        hash; the pin is all there is to compare, and it must not fail."""
+        tmp_path.joinpath("dry-run-manifest.json").write_text(json.dumps(_manifest(pin_version="xact-1")))
+        tmp_path.joinpath("dry-run-answers.json").write_text(json.dumps([_answer_row(1)]))
+
+        report = compare_runs(_manifest(pin_version="xact-1", template_sha256="sha-NEW"), [_answer_row(1)], tmp_path)
+
+        assert report["row_deltas"]["a_only"] == []
 
 
 class TestModelConfigRestriction:

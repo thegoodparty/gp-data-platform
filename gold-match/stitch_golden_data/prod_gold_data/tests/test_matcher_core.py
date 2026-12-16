@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import hashlib
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -7,6 +8,7 @@ import pandas as pd
 import pytest
 
 from stitch_golden_data.prod_gold_data.l2_br_matcher import (
+    _PROMPT_TEMPLATE,
     PINNED_PROMPT_VERSION,
     DistrictCandidate,
     L2BrMatcher,
@@ -74,6 +76,8 @@ class TestPromptBuilding:
 
         assert matcher.prompt_provenance["source"] == "repo"
         assert matcher.prompt_provenance["resolved_version"] == PINNED_PROMPT_VERSION
+        # The hash is what ties the recorded provenance to the text that ran.
+        assert matcher.prompt_provenance["template_sha256"] == hashlib.sha256(_PROMPT_TEMPLATE.encode()).hexdigest()
 
 
 class TestFrozenPromptReachesTheModel:
