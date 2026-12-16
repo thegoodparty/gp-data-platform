@@ -1,5 +1,5 @@
-"""The Run-B entry point: the cohort pre-write filter, the fail-loud prompt
-guards, the A-vs-B manifest compare, and the count-verified rollback. No
+"""The Run-B entry point: the cohort pre-write filter, the A-vs-B manifest
+compare, and the count-verified rollback. No
 live AWS/Databricks/Airflow/dbt-Cloud calls -- every collaborator here is a
 double or a monkeypatched module function.
 """
@@ -23,10 +23,8 @@ from stitch_golden_data.prod_gold_data.backlog_run import (
     _maybe_install_exclusion,
     _parse_args,
     _prior_answers_sha256,
-    _require_pinned_prompt,
     _rollback,
     _run,
-    _strict_build_cached_prompt,
     _universe_sha256,
     apply_cohort_filter,
     compare_runs,
@@ -129,35 +127,6 @@ class TestOfficeExclusion:
         assert captured["pending_df"] is df
 
 
-class TestPinnedPromptFailLoud:
-    def test_construction_half_raises_when_provenance_is_missing(self):
-        """Failure this catches: a production run silently proceeding on the
-        in-code fallback because Braintrust was simply unconfigured -- the
-        matcher itself only warns in that case, which is fine for ad hoc dev
-        use and not for a production write.
-        """
-        matcher = MagicMock(prompt_provenance=None)
-        with pytest.raises(RuntimeError, match="refusing to run on the fallback"):
-            _require_pinned_prompt(matcher)
-
-    def test_construction_half_passes_when_provenance_is_present(self):
-        _require_pinned_prompt(MagicMock(prompt_provenance={"loaded": True}))
-
-    def test_per_office_half_raises_instead_of_falling_back(self):
-        """Failure this catches: a mid-run render failure being swallowed
-        into the in-code fallback prompt for just that one office, which
-        would silently run part of a batch on a different prompt than the
-        rest.
-        """
-        with patch("stitch_golden_data.prod_gold_data.backlog_run._orig_build_cached_prompt", return_value=""):
-            with pytest.raises(RuntimeError, match="failing loud"):
-                _strict_build_cached_prompt("p", {}, fallback_prompt="FALLBACK")
-
-    def test_per_office_half_passes_through_a_real_render(self):
-        with patch("stitch_golden_data.prod_gold_data.backlog_run._orig_build_cached_prompt", return_value="rendered"):
-            assert _strict_build_cached_prompt("p", {}) == "rendered"
-
-
 class TestAnswerRowsIntegrityGuard:
     def test_length_mismatch_between_pending_and_results_raises(self):
         """Failure this catches: a silently dropped or extra row corrupting
@@ -242,9 +211,12 @@ class TestUniverseSha256:
         assert key_sha256 == "7d5849d18de5ddd1256f98796957c7d3b73d2ba237e3beded562d4e2294b646d"
 
 
-def _manifest(pin_version="xact-1", **overrides) -> dict:
+def _manifest(pin_version="xact-1", template_sha256=None, **overrides) -> dict:
+    provenance = {"resolved_version": pin_version}
+    if template_sha256 is not None:
+        provenance["template_sha256"] = template_sha256
     base = {
-        "prompt_provenance": {"resolved_version": pin_version},
+        "prompt_provenance": provenance,
         "embedding_config": {"model_id": "titan"},
         "llm_config": {"model_id": "haiku"},
         "inputs": {"pending_sha256": "p1", "prior_answers_sha256": "j1"},
@@ -339,6 +311,28 @@ class TestManifestCompare:
 
         with pytest.raises(RuntimeError, match="prompt pin mismatch"):
             compare_runs(_manifest(pin_version="xact-NEW"), [_answer_row(1)], prior_dir)
+
+    def test_hard_fails_on_a_template_edit_under_the_same_pin(self, tmp_path):
+        """Failure this catches: the prompt text edited in the repo without
+        the constant bumped, so both manifests name the same version while
+        the run was scored against a different template."""
+        tmp_path.joinpath("dry-run-manifest.json").write_text(
+            json.dumps(_manifest(pin_version="xact-1", template_sha256="sha-OLD"))
+        )
+        tmp_path.joinpath("dry-run-answers.json").write_text(json.dumps([_answer_row(1)]))
+
+        with pytest.raises(RuntimeError, match="prompt pin mismatch"):
+            compare_runs(_manifest(pin_version="xact-1", template_sha256="sha-NEW"), [_answer_row(1)], tmp_path)
+
+    def test_old_manifest_without_a_template_hash_still_compares_on_the_pin(self, tmp_path):
+        """A manifest written before the Braintrust removal has no template
+        hash; the pin is all there is to compare, and it must not fail."""
+        tmp_path.joinpath("dry-run-manifest.json").write_text(json.dumps(_manifest(pin_version="xact-1")))
+        tmp_path.joinpath("dry-run-answers.json").write_text(json.dumps([_answer_row(1)]))
+
+        report = compare_runs(_manifest(pin_version="xact-1", template_sha256="sha-NEW"), [_answer_row(1)], tmp_path)
+
+        assert report["row_deltas"]["a_only"] == []
 
 
 class TestModelConfigRestriction:
@@ -629,7 +623,7 @@ class TestRunComposition:
 
     @staticmethod
     def _create_embeddings_side_effect(texts, **kwargs):
-        # Mirrors test_braintrust_integration.py's TestRunEndToEnd: the real
+        # Mirrors test_matcher_core.py's TestRunEndToEnd: the real
         # client's multi-text path calls asyncio.run(...) internally, safe
         # only because build_universe dispatches through a thread pool, not
         # the running event loop. Reproducing that here catches a
@@ -690,18 +684,6 @@ class TestRunComposition:
 
         with (
             patch("stitch_golden_data.prod_gold_data.l2_br_matcher.DatabricksClient") as mock_db_cls,
-            patch("stitch_golden_data.prod_gold_data.l2_br_matcher.init_braintrust"),
-            patch("stitch_golden_data.prod_gold_data.l2_br_matcher.cache_prompt", return_value=MagicMock()),
-            patch(
-                "stitch_golden_data.prod_gold_data.l2_br_matcher.get_prompt_provenance",
-                return_value={"slug": "p", "resolved_version": "xact-1", "loaded": True},
-            ),
-            patch("stitch_golden_data.prod_gold_data.backlog_run._orig_build_cached_prompt", return_value="prompt"),
-            # _run() permanently reassigns l2_br_matcher.build_cached_prompt
-            # (its own fail-loud install, not a mock) -- bracket it so this
-            # patch's own exit restores the ORIGINAL, undoing that leak for
-            # every test that runs after this one in the same session.
-            patch("stitch_golden_data.prod_gold_data.l2_br_matcher.build_cached_prompt"),
             patch("stitch_golden_data.prod_gold_data.backlog_run._build_clients") as mock_build_clients,
             patch("stitch_golden_data.prod_gold_data.backlog_run.MatchResultWriter") as mock_writer_cls,
         ):
@@ -769,7 +751,7 @@ class TestRunComposition:
 def _run_composition(tmp_path, extra_run_args=()):
     """The same doubled `_run()` pipeline as
     TestRunComposition.test_writes_only_the_cohort_filtered_subset_with_reconciled_counts
-    (real L2BrMatcher; Databricks/Braintrust/model clients doubled), trimmed
+    (real L2BrMatcher; Databricks/model clients doubled), trimmed
     to one office and reused by the input-table override tests below so
     each states only what --input-table changes. Returns the queries the
     matcher issued (in call order) and the written manifest.
@@ -811,17 +793,6 @@ def _run_composition(tmp_path, extra_run_args=()):
 
     with (
         patch("stitch_golden_data.prod_gold_data.l2_br_matcher.DatabricksClient") as mock_db_cls,
-        patch("stitch_golden_data.prod_gold_data.l2_br_matcher.init_braintrust"),
-        patch("stitch_golden_data.prod_gold_data.l2_br_matcher.cache_prompt", return_value=MagicMock()),
-        patch(
-            "stitch_golden_data.prod_gold_data.l2_br_matcher.get_prompt_provenance",
-            return_value={"slug": "p", "resolved_version": "xact-1", "loaded": True},
-        ),
-        patch("stitch_golden_data.prod_gold_data.backlog_run._orig_build_cached_prompt", return_value="prompt"),
-        # _run() permanently reassigns l2_br_matcher.build_cached_prompt (its
-        # own fail-loud install, not a mock) -- bracket it so this patch's
-        # exit restores the ORIGINAL for whatever test runs next.
-        patch("stitch_golden_data.prod_gold_data.l2_br_matcher.build_cached_prompt"),
         patch("stitch_golden_data.prod_gold_data.backlog_run._build_clients") as mock_build_clients,
         patch("stitch_golden_data.prod_gold_data.backlog_run.MatchResultWriter") as mock_writer_cls,
     ):

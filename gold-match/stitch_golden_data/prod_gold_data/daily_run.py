@@ -4,8 +4,8 @@ policy, and append under the run key the orchestrator (the DAG) passes in.
 
 Carries none of the supervised ceremony `backlog_run.py` has -- no compare
 artifacts, no cohort-predicate file, no exclusion file, no local run
-records. Bedrock-only, pinned-prompt fail-loud, and the strict per-office
-prompt wrap are inherited unchanged, by import, from `backlog_run`.
+records. Bedrock-only, with the prompt rendered from the in-repo template
+in `l2_br_matcher._PROMPT_TEMPLATE`.
 
     python -m stitch_golden_data.prod_gold_data.daily_run \\
         --run-key 2026-09-02T14:30:00+00:00 [--batch-size N] \\
@@ -21,15 +21,11 @@ from datetime import UTC, datetime, timedelta
 
 import pandas as pd
 
-import stitch_golden_data.prod_gold_data.l2_br_matcher as _matcher_mod
 from bedrock_clients.structured import StructuredOutputError
-from shared.braintrust import flush_logs
 from shared.databricks_client import DatabricksClient
 from stitch_golden_data.prod_gold_data.backlog_run import (
     _build_clients,
     _iso_timestamp,
-    _require_pinned_prompt,
-    _strict_build_cached_prompt,
 )
 from stitch_golden_data.prod_gold_data.l2_br_match_schema import (
     QUARANTINE_TABLE_PATH,
@@ -314,15 +310,9 @@ def _write_run_log(databricks: DatabricksClient, **counts) -> None:
 async def _run(args: argparse.Namespace) -> None:
     git_sha = require_git_sha()
 
-    # Installed before anything can call the matcher: a per-office render
-    # failure must crash this run, never silently swap in the fallback.
-    _matcher_mod.build_cached_prompt = _strict_build_cached_prompt
-
     embedding_client, llm = _build_clients("bedrock")
     matcher = L2BrMatcher(embedding_client=embedding_client, llm=llm)
     try:
-        _require_pinned_prompt(matcher)
-
         pending_df = matcher.load_pending_offices()
         worklist_ids = [int(bid) for bid in pending_df["br_database_id"]]
         prior_answers = _read_prior_answers(matcher.databricks, args.run_key, worklist_ids)
@@ -397,7 +387,6 @@ async def _run(args: argparse.Namespace) -> None:
         # file would die with the pod and could fail after the writes landed.
         print(f"daily run summary: {summary}", flush=True)
     finally:
-        flush_logs()
         try:
             matcher.close()
         except Exception:

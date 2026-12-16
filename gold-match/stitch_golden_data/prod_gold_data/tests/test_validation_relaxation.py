@@ -39,8 +39,6 @@ def mock_dependencies():
         patch("stitch_golden_data.prod_gold_data.l2_br_matcher.DatabricksClient"),
         patch("stitch_golden_data.prod_gold_data.l2_br_matcher.Gemini3Client") as mock_llm_cls,
         patch("stitch_golden_data.prod_gold_data.l2_br_matcher.GeminiEmbeddingClient"),
-        patch("stitch_golden_data.prod_gold_data.l2_br_matcher.init_braintrust"),
-        patch("stitch_golden_data.prod_gold_data.l2_br_matcher.cache_prompt"),
     ):
         mock_llm = MagicMock()
         mock_llm_cls.return_value = mock_llm
@@ -81,16 +79,12 @@ def test_relaxation_tolerates_only_the_unconsumed_fields():
 def test_select_candidate_judges_responses_against_the_relaxed_schema(mock_dependencies):
     """Without this wiring the client validates strictly and a flubbed
     unconsumed field still fails the office after a wasted re-ask."""
-    with patch(
-        "stitch_golden_data.prod_gold_data.l2_br_matcher.build_cached_prompt",
-        return_value="prompt",
-    ):
-        matcher = L2BrMatcher()
-        candidates = [
-            DistrictCandidate(l2_state="WI", l2_district_type="City_Ward", l2_district_name="WAUWATOSA WARD 4"),
-            DistrictCandidate(l2_state="WI", l2_district_type="City", l2_district_name="WAUWATOSA CITY"),
-        ]
-        asyncio.run(matcher._select_candidate("Wauwatosa City Council - District 4", candidates, ""))
+    matcher = L2BrMatcher()
+    candidates = [
+        DistrictCandidate(l2_state="WI", l2_district_type="City_Ward", l2_district_name="WAUWATOSA WARD 4"),
+        DistrictCandidate(l2_state="WI", l2_district_type="City", l2_district_name="WAUWATOSA CITY"),
+    ]
+    asyncio.run(matcher._select_candidate("Wauwatosa City Council - District 4", candidates, ""))
 
     call_kwargs = mock_dependencies["llm"].generate_structured_content.call_args.kwargs
     # The outbound request schema keeps both fields fully specified...

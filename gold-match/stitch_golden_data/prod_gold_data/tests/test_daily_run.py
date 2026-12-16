@@ -228,7 +228,7 @@ class TestRunLogInsert:
             quarantined_this_run=77,
             embedding_config={"e": 1},
             llm_config={"l": 2},
-            prompt_provenance={"p": 3},
+            prompt_provenance={"source": "repo"},
             git_sha="sha-x",
         )
 
@@ -280,12 +280,8 @@ class TestCohortCeiling:
         """
         monkeypatch.setenv("GIT_SHA", "test-sha")
         stub = _CeilingStubMatcher()
-        # Restore the module-global prompt hook _run installs.
-        monkeypatch.setattr(daily_run._matcher_mod, "build_cached_prompt", daily_run._matcher_mod.build_cached_prompt)
         monkeypatch.setattr(daily_run, "_build_clients", lambda config: (None, None))
         monkeypatch.setattr(daily_run, "L2BrMatcher", lambda embedding_client, llm: stub)
-        monkeypatch.setattr(daily_run, "_require_pinned_prompt", lambda matcher: None)
-        monkeypatch.setattr(daily_run, "flush_logs", lambda: None)
         args = daily_run.parse_args(["--run-key", "2026-09-02T14:30:00+00:00"])
 
         with pytest.raises(RuntimeError, match="ceiling"):

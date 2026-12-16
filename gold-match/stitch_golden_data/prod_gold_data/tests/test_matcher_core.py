@@ -1,5 +1,6 @@
 import argparse
 import asyncio
+import hashlib
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -7,6 +8,7 @@ import pandas as pd
 import pytest
 
 from stitch_golden_data.prod_gold_data.l2_br_matcher import (
+    _PROMPT_TEMPLATE,
     PINNED_PROMPT_VERSION,
     DistrictCandidate,
     L2BrMatcher,
@@ -25,8 +27,6 @@ def mock_dependencies():
         patch("stitch_golden_data.prod_gold_data.l2_br_matcher.DatabricksClient") as mock_db,
         patch("stitch_golden_data.prod_gold_data.l2_br_matcher.Gemini3Client") as mock_llm_cls,
         patch("stitch_golden_data.prod_gold_data.l2_br_matcher.GeminiEmbeddingClient") as mock_emb_cls,
-        patch("stitch_golden_data.prod_gold_data.l2_br_matcher.init_braintrust") as mock_init_bt,
-        patch("stitch_golden_data.prod_gold_data.l2_br_matcher.cache_prompt") as mock_cache,
     ):
         mock_llm = MagicMock()
         mock_llm_cls.return_value = mock_llm
@@ -39,28 +39,11 @@ def mock_dependencies():
             "llm": mock_llm,
             "embedding_cls": mock_emb_cls,
             "embedding": mock_emb,
-            "init_braintrust": mock_init_bt,
-            "cache_prompt": mock_cache,
         }
 
 
-class TestBraintrustInit:
-    def test_init_braintrust_called_on_construction(self, mock_dependencies):
-        L2BrMatcher()
-
-        mock_dependencies["init_braintrust"].assert_called_once_with(project="stitch-golden-data")
-
-    def test_cache_prompt_called_on_construction(self, mock_dependencies):
-        L2BrMatcher()
-
-        mock_dependencies["cache_prompt"].assert_called_once_with(
-            "stitch-golden-data-matcher",
-            version=PINNED_PROMPT_VERSION,
-        )
-
-
 class TestPromptBuilding:
-    def test_build_cached_prompt_called_with_correct_variables(self, mock_dependencies):
+    def test_prompt_renders_from_the_repo_template(self, mock_dependencies):
         matcher = L2BrMatcher()
 
         candidates = [
@@ -71,52 +54,30 @@ class TestPromptBuilding:
                 l2_state="DE", l2_district_type="COUNTY_BOARD", l2_district_name="County Board District 2"
             ),
         ]
-
         mock_dependencies["llm"].generate_structured_content.return_value = {
             "selected_candidate_number": 1,
             "selection_confidence": 90,
             "reasoning": "Best geographic match",
         }
 
-        with patch("stitch_golden_data.prod_gold_data.l2_br_matcher.build_cached_prompt") as mock_build:
-            mock_build.return_value = "rendered prompt"
+        asyncio.run(matcher._select_candidate("Wilmington City Council", candidates))
 
-            asyncio.run(matcher._select_candidate("Wilmington City Council", candidates))
+        prompt = mock_dependencies["llm"].generate_structured_content.call_args[1]["prompt"]
+        assert 'Name: "Wilmington City Council"' in prompt
+        assert "- State: DE" in prompt
+        assert "Top 2 District Candidates:" in prompt
+        assert "1. City Council District 1 (CITY_COUNCIL)" in prompt
+        assert "2. County Board District 2 (COUNTY_BOARD)" in prompt
+        assert "Number (1-2) of your choice" in prompt
+        assert "{{" not in prompt
 
-            mock_build.assert_called_once()
-            call_args = mock_build.call_args
-            assert call_args[0][0] == "stitch-golden-data-matcher"
-
-            variables = call_args[0][1]
-            assert variables["br_name"] == "Wilmington City Council"
-            assert variables["state"] == "DE"
-            assert variables["num_districts"] == "2"
-            assert "City Council District 1" in variables["districts_text"]
-            assert "County Board District 2" in variables["districts_text"]
-
-            assert call_args[1]["fallback_prompt"] is not None
-            assert len(call_args[1]["fallback_prompt"]) > 0
-
-
-class TestTraceNamePassthrough:
-    def test_trace_name_passed_to_generate_structured_content(self, mock_dependencies):
+    def test_prompt_provenance_names_the_repo_template(self, mock_dependencies):
         matcher = L2BrMatcher()
 
-        candidates = [
-            DistrictCandidate(l2_state="NY", l2_district_type="SCHOOL_BOARD", l2_district_name="School Board"),
-        ]
-
-        mock_dependencies["llm"].generate_structured_content.return_value = {
-            "selected_candidate_number": 1,
-            "selection_confidence": 92,
-            "reasoning": "Exact match",
-        }
-
-        with patch("stitch_golden_data.prod_gold_data.l2_br_matcher.build_cached_prompt", return_value="prompt"):
-            asyncio.run(matcher._select_candidate("School Board", candidates))
-
-        call_kwargs = mock_dependencies["llm"].generate_structured_content.call_args[1]
-        assert call_kwargs["trace_name"] == "stitch-match-selection"
+        assert matcher.prompt_provenance["source"] == "repo"
+        assert matcher.prompt_provenance["resolved_version"] == PINNED_PROMPT_VERSION
+        # The hash is what ties the recorded provenance to the text that ran.
+        assert matcher.prompt_provenance["template_sha256"] == hashlib.sha256(_PROMPT_TEMPLATE.encode()).hexdigest()
 
 
 class TestFrozenPromptReachesTheModel:
@@ -130,13 +91,8 @@ class TestFrozenPromptReachesTheModel:
 
     def test_prompt_carries_a_distinctive_phrase_and_the_rendered_candidates(self, mock_dependencies):
         """Failure this catches: the frozen prompt drifts and every run is
-        scored against a different prompt than January's, with nothing
-        failing. Deliberately does NOT mock build_cached_prompt: Braintrust
-        is disabled for every test (root conftest.py), so the real function
-        falls through to rendering the fallback prompt below, exactly as it
-        does in production whenever no cached prompt is available -- and
-        only then does the assertion see the actual prompt text, not a
-        stand-in string.
+        scored against a different prompt than production's, with nothing
+        failing.
         """
         matcher = L2BrMatcher()
         candidates = [
@@ -311,8 +267,7 @@ class TestTaskTypeInvariant:
             "is_exact_district_match": True,
         }
 
-        with patch("stitch_golden_data.prod_gold_data.l2_br_matcher.build_cached_prompt", return_value="prompt"):
-            asyncio.run(matcher.match_office(br_database_id=1, br_name="Test Race", state="DE"))
+        asyncio.run(matcher.match_office(br_database_id=1, br_name="Test Race", state="DE"))
 
         calls = mock_dependencies["embedding"].create_embeddings.call_args_list
         assert len(calls) == 2, f"expected one create_embeddings call per query, got {len(calls)}"
@@ -354,10 +309,7 @@ class TestTerminalOutcomeContract:
         mock_dependencies["embedding"].create_embeddings.return_value = np.array([[1.0, 0.0]])
         mock_dependencies["llm"].generate_structured_content.side_effect = RuntimeError("Gemini call failed")
 
-        with (
-            patch("stitch_golden_data.prod_gold_data.l2_br_matcher.build_cached_prompt", return_value="prompt"),
-            pytest.raises(RuntimeError, match="Gemini call failed"),
-        ):
+        with pytest.raises(RuntimeError, match="Gemini call failed"):
             asyncio.run(matcher.match_office(br_database_id=1, br_name="Test Race", state="DE"))
 
     def test_selection_index_zero_yields_abstained_with_null_district_fields(self, mock_dependencies):
@@ -375,8 +327,7 @@ class TestTerminalOutcomeContract:
             "is_exact_district_match": False,
         }
 
-        with patch("stitch_golden_data.prod_gold_data.l2_br_matcher.build_cached_prompt", return_value="prompt"):
-            result = asyncio.run(matcher.match_office(br_database_id=1, br_name="Test Race", state="DE"))
+        result = asyncio.run(matcher.match_office(br_database_id=1, br_name="Test Race", state="DE"))
 
         assert result.l2_state is None
         assert result.l2_district_type is None
@@ -400,8 +351,7 @@ class TestTerminalOutcomeContract:
             "is_exact_district_match": True,
         }
 
-        with patch("stitch_golden_data.prod_gold_data.l2_br_matcher.build_cached_prompt", return_value="prompt"):
-            result = asyncio.run(matcher.match_office(br_database_id=1, br_name="Test Race", state="DE"))
+        result = asyncio.run(matcher.match_office(br_database_id=1, br_name="Test Race", state="DE"))
 
         assert result.l2_state == "ZZ"
         assert result.l2_district_type == "House"
@@ -483,8 +433,7 @@ class TestRunEndToEnd:
         }
 
         matcher = L2BrMatcher()
-        with patch("stitch_golden_data.prod_gold_data.l2_br_matcher.build_cached_prompt", return_value="prompt"):
-            results = asyncio.run(matcher.run())
+        results = asyncio.run(matcher.run())
 
         assert len(results) == 1
         assert results[0].br_database_id == 1
@@ -577,28 +526,13 @@ class TestMainTeardown:
         `Connection.close()` then raises on that same dead session -- so the
         two failures are correlated rather than independent, and an unguarded
         close in the `finally` supersedes the exception in flight.
-
-        Also pins the ORDER: flush_logs has to run first, or a teardown
-        failure takes the Braintrust buffer with it.
         """
-        order: list[str] = []
-
-        def _close() -> None:
-            order.append("close")
-            raise RuntimeError("close also failed")
-
         mock_dependencies["databricks"].return_value.execute_query.side_effect = RuntimeError("session died")
-        mock_dependencies["databricks"].return_value.close.side_effect = _close
+        mock_dependencies["databricks"].return_value.close.side_effect = RuntimeError("close also failed")
         mock_dependencies["embedding"].get_cost_stats.return_value = {"total_cost": 0.0}
         mock_dependencies["llm"].get_usage_stats.return_value = {"total_cost": 0.0}
 
-        with (
-            patch("stitch_golden_data.prod_gold_data.l2_br_matcher._parse_args") as mock_args,
-            patch(
-                "stitch_golden_data.prod_gold_data.l2_br_matcher.flush_logs",
-                side_effect=lambda: order.append("flush_logs"),
-            ),
-        ):
+        with patch("stitch_golden_data.prod_gold_data.l2_br_matcher._parse_args") as mock_args:
             mock_args.return_value = argparse.Namespace(
                 states=None,
                 limit=None,
@@ -609,13 +543,6 @@ class TestMainTeardown:
             )
             with pytest.raises(RuntimeError, match="session died"):
                 asyncio.run(main())
-
-        # Order, not just survival. Asserting only that the run's exception
-        # propagates is tautological with respect to the ordering: the close
-        # is swallowed either way, so swapping the two lines leaves such a
-        # test green. Verified by swapping them and watching it pass, which
-        # is why this assertion exists.
-        assert order == ["flush_logs", "close"]
 
 
 class TestLoadPendingOfficesStatesFilter:

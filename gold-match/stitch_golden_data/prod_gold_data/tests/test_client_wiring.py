@@ -1,6 +1,5 @@
-"""Injection and CLI wiring: the Bedrock stack is the CLI default, the
-Gemini defaults stay byte-preserved and dormant, and the prompt cache pins
-the registry version."""
+"""Injection and CLI wiring: the Bedrock stack is the CLI default and the
+Gemini defaults stay byte-preserved and dormant."""
 
 from unittest.mock import MagicMock, patch
 
@@ -19,10 +18,8 @@ def patched_deps():
         patch("stitch_golden_data.prod_gold_data.l2_br_matcher.DatabricksClient"),
         patch("stitch_golden_data.prod_gold_data.l2_br_matcher.Gemini3Client") as gem_llm,
         patch("stitch_golden_data.prod_gold_data.l2_br_matcher.GeminiEmbeddingClient") as gem_emb,
-        patch("stitch_golden_data.prod_gold_data.l2_br_matcher.init_braintrust"),
-        patch("stitch_golden_data.prod_gold_data.l2_br_matcher.cache_prompt") as cache,
     ):
-        yield {"llm_cls": gem_llm, "emb_cls": gem_emb, "cache_prompt": cache}
+        yield {"llm_cls": gem_llm, "emb_cls": gem_emb}
 
 
 def test_injected_clients_bypass_gemini_construction(patched_deps):
@@ -42,16 +39,6 @@ def test_default_construction_is_byte_preserved(patched_deps):
     assert kwargs["max_keepalive_connections"] == 300
     assert kwargs["max_retries"] == 11
     assert kwargs["default_temperature"] == 0.0
-
-
-def test_pinned_prompt_failing_to_load_fails_closed_when_braintrust_enabled(patched_deps):
-    """A pin that does not load must stop the run when Braintrust is live:
-    silently proceeding on the in-code fallback would swap which prompt the
-    whole run used, defeating the pin's comparability purpose."""
-    patched_deps["cache_prompt"].return_value = None
-    with patch("stitch_golden_data.prod_gold_data.l2_br_matcher.braintrust_is_enabled", return_value=True):
-        with pytest.raises(RuntimeError, match="failing closed"):
-            L2BrMatcher()
 
 
 def test_build_clients_unknown_config_raises():

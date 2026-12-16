@@ -5,9 +5,8 @@ Named after the warehouse objects it reads and writes
 and the omni side share one vocabulary.
 
 The matcher core -- the district and query embedding text, the menu
-construction, the LLM prompt, response schema and Braintrust identifiers --
-is an owner-decided constraint, not reviewable, and is reproduced here, not
-redesigned. What changed: inputs come from Databricks instead of laptop
+construction, the LLM prompt and the response schema -- is an owner-decided
+constraint, not reviewable, and is reproduced here, not redesigned. What changed: inputs come from Databricks instead of laptop
 pickles, embeddings live in memory for the run and are discarded, and a run
 persists only matches and abstentions -- a technical error fails the run
 instead of being recorded as a match.
@@ -20,6 +19,7 @@ l2_br_match_writer.py.
 import argparse
 import asyncio
 import functools
+import hashlib
 import math
 import re
 from concurrent.futures import ThreadPoolExecutor
@@ -30,8 +30,6 @@ import numpy as np
 import pandas as pd
 
 from bedrock_clients import BedrockEmbeddingClient, BedrockStructuredContentClient
-from shared.braintrust import build_cached_prompt, cache_prompt, flush_logs, get_prompt_provenance, init_braintrust
-from shared.braintrust import is_enabled as braintrust_is_enabled
 from shared.databricks_client import DatabricksClient
 from shared.llm_gemini import GeminiEmbeddingClient
 from shared.llm_gemini_3 import Gemini3Client, GeminiModelType, ThinkingLevel
@@ -41,12 +39,41 @@ from stitch_golden_data.prod_gold_data.body_presence import body_has_sub_rows
 PENDING_OFFICES_TABLE = "int__l2_br_match_pending_offices"
 DISTRICT_UNIVERSE_TABLE = "int__l2_district_universe"
 
-# The registry prompt is org-wide editable and its creator left the org, so
-# production loads THIS pinned version, never the live slug tip. The value is
-# the Braintrust API's transaction id -- the UI displays this same version as
-# hash 3a27a867 -- because load_prompt pins by transaction id and 500s on the
-# UI hash (verified live 2026-08-27).
+# The matcher prompt, carried in this file since the Braintrust account was
+# dropped. The text is the pinned Braintrust version production ran on (the
+# UI displays it as hash 3a27a867); PINNED_PROMPT_VERSION keeps that id so a
+# run log row or a --compare-against manifest still names the artifact.
 PINNED_PROMPT_VERSION = "1000196719110653589"
+
+_PROMPT_TEMPLATE = """  You are analyzing a political position to find the best L2 district match from candidate districts.
+
+  BR Position Details:
+  - Name: "{br_name}"
+  - State: {state}
+
+  Top {num_districts} District Candidates:
+  {districts_text}
+
+  Analyze the BR position and select the BEST matching candidate. Consider:
+  - Geographic alignment (city/county matching)
+  - Office type and district type compatibility
+  - Specific identifiers or numbers in names
+  - Functional role alignment (e.g., School Board → School Board districts)
+  - Ignore seats and positions
+  - if the office is greater than the state level, match to the state level
+
+  Return JSON with:
+  • selected_candidate_number: Number (1-{num_districts}) of your choice, or 0 if no good match
+  • selection_confidence: Confidence level (0-100)
+  • reasoning: Detailed explanation of your selection or rejection
+  • close_alternatives: Array of candidate numbers that were very close (only if multiple options were neck-and-neck)
+
+  IMPORTANT: Return 0 if no candidate represents a reasonable match.
+  There is a real probability that the match does not exist so return 0 if there is no clear match.
+
+  Base decisions on semantic meaning, geography, and functional appropriateness.
+
+"""
 
 MENU_SIZE = 13
 STATE_QUERY_INSERT_INDEX = 10  # 11th slot
@@ -705,26 +732,12 @@ class L2BrMatcher:
 
         self._universe_by_state: dict[str, _StateUniverse] = {}
 
-        init_braintrust(project="stitch-golden-data")
-        self._init_prompt_cache()
-
-    def _init_prompt_cache(self) -> None:
-        self._prompt_name = "stitch-golden-data-matcher"
-        prompt_obj = cache_prompt(self._prompt_name, version=PINNED_PROMPT_VERSION)
-        if prompt_obj is not None:
-            self.prompt_provenance = get_prompt_provenance(self._prompt_name)
-            self.logger.info(f"Braintrust prompt pinned: {self.prompt_provenance}")
-        elif braintrust_is_enabled():
-            # Fail closed: with Braintrust live, silently running on the
-            # in-code fallback would swap which prompt the whole run used --
-            # the exact comparability the pin exists to protect.
-            raise RuntimeError(
-                f"Braintrust is enabled but the pinned prompt {self._prompt_name}@{PINNED_PROMPT_VERSION} "
-                "did not load; failing closed rather than running on the fallback"
-            )
-        else:
-            self.prompt_provenance = None
-            self.logger.warning("Braintrust prompt not available, using fallback")
+        self.prompt_provenance = {
+            "slug": "stitch-golden-data-matcher",
+            "source": "repo",
+            "resolved_version": PINNED_PROMPT_VERSION,
+            "template_sha256": hashlib.sha256(_PROMPT_TEMPLATE.encode()).hexdigest(),
+        }
 
     async def _run_in_pool(self, func: Any, *args: Any, **kwargs: Any) -> Any:
         """Dispatch a blocking call through this instance's own thread pool,
@@ -1078,10 +1091,9 @@ class L2BrMatcher:
     async def _select_candidate(
         self, br_name: str, candidates: list[DistrictCandidate], geography_block: str = ""
     ) -> dict[str, Any]:
-        """Ask the LLM to pick a candidate. FROZEN: prompt template,
-        response schema, trace name, and the other three variables. Never
-        catches -- an LLM failure must fail the run, not be delivered as a
-        match.
+        """Ask the LLM to pick a candidate. FROZEN: prompt template, the
+        response schema and the other three variables. Never catches -- an
+        LLM failure must fail the run, not be delivered as a match.
 
         `geography_block` is appended to this function's own
         `districts_text` value, after the frozen candidate list -- no new
@@ -1098,47 +1110,12 @@ class L2BrMatcher:
         state = candidates[0].l2_state if candidates else "Unknown"
         num_districts = str(len(candidates))
 
-        variables = {
-            "br_name": br_name,
-            "state": state,
-            "districts_text": districts_text,
-            "num_districts": num_districts,
-        }
-
-        fallback_prompt = f"""
-You are analyzing a political position to find the best L2 district match from candidate districts.
-
-BR Position Details:
-- Name: "{br_name}"
-- State: {state}
-
-Top {num_districts} District Candidates:
-{districts_text}
-
-Analyze the BR position and select the BEST matching candidate. Consider:
-- Geographic alignment (city/county matching)
-- Office type and district type compatibility
-- Specific identifiers or numbers in names
-- Functional role alignment (e.g., School Board → School Board districts)
-- Ignore seats and positions
-- if the office is greater than the state level, match to the state level
-
-Return JSON with:
-• selected_candidate_number: Number (1-{num_districts}) of your choice, or 0 if no good match
-• selection_confidence: Confidence level (0-100)
-• reasoning: Detailed explanation of your selection or rejection
-• close_alternatives: Array of candidate numbers that were very close (only if multiple options were neck-and-neck)
-• is_exact_district_match: Boolean indicating whether the selected candidate matches the BR position at the same specificity level. Set true if the selected L2 candidate is at the same district specificity as the BR position (e.g., "City Council District 3" matched to a district-level L2 entry). Set false if the BR position specifies a sub-district (Ward, District, Place + number) but the selected L2 candidate is a parent-level type (City, County, Township, Borough, Village, Town_District). Set false if selected_candidate_number is 0.
-
-IMPORTANT: Return 0 if no candidate represents a reasonable match.
-There is a real probability that the match does not exist so return 0 if there is no clear match.
-
-Base decisions on semantic meaning, geography, and functional appropriateness.
-"""
-
-        prompt = build_cached_prompt(self._prompt_name, variables, fallback_prompt=fallback_prompt)
-        if not prompt:
-            prompt = fallback_prompt
+        prompt = _PROMPT_TEMPLATE.format(
+            br_name=br_name,
+            state=state,
+            districts_text=districts_text,
+            num_districts=num_districts,
+        )
 
         response_schema = {
             "type": "object",
@@ -1160,7 +1137,6 @@ Base decisions on semantic meaning, geography, and functional appropriateness.
             prompt=prompt,
             response_schema=response_schema,
             validation_schema=relax_validation_schema(response_schema),
-            trace_name="stitch-match-selection",
         )
 
     # -- Terminal-outcome contract: a match, an abstention, or a raise ---
@@ -1429,14 +1405,10 @@ async def main() -> None:
         )
         matcher.print_summary(results)
     finally:
-        # Ordered and guarded, because close() ends in Connection.close(),
-        # which raises on exactly the dead-session conditions that failed the
-        # run. flush_logs() runs first so a teardown failure cannot lose the
-        # Braintrust buffer, and the close is swallowed so it cannot replace
-        # the operator's real traceback with an unrelated cleanup error --
-        # which reordering alone does NOT prevent, since a raise here still
-        # supersedes the exception in flight.
-        flush_logs()
+        # Guarded, because close() ends in Connection.close(), which raises
+        # on exactly the dead-session conditions that failed the run, and a
+        # raise here would supersede the operator's real traceback with an
+        # unrelated cleanup error.
         try:
             matcher.close()
         except Exception:

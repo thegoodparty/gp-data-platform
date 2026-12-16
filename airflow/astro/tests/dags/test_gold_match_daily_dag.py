@@ -162,7 +162,7 @@ def test_pre_execute_loads_the_pods_env_from_the_shared_helper():
     task cannot drift on what they require."""
     module = _dag_module()
     op = module._match_pod()
-    env = {"DATABRICKS_SERVER_HOSTNAME": "dbc.example", "BRAINTRUST_API_KEY": "bk"}
+    env = {"DATABRICKS_SERVER_HOSTNAME": "dbc.example", "GOLD_MATCH_AWS_ROLE_ARN": "arn:aws:iam::333:role/x"}
     with _pod_runtime(module, env=env):
         op.pre_execute({})
     assert {var.name: var.value for var in op.env_vars} == env

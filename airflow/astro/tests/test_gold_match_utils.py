@@ -59,7 +59,7 @@ def test_pod_env_speaks_the_clients_names():
             "gold_match_aws_role_arn": "arn:aws:iam::333:role/gold-match-bedrock-prod",
             "gold_match_aws_external_id": "ext-123",
         }
-        mock_variable.get.side_effect = variables.__getitem__
+        mock_variable.get.side_effect = lambda key, default=None: variables.get(key, default)
         env = gm.gold_match_pod_env()
     assert env == {
         "DATABRICKS_SERVER_HOSTNAME": "dbc.example",
@@ -78,6 +78,28 @@ def test_pod_env_speaks_the_clients_names():
     assert {c.args[0] for c in mock_variable.get.call_args_list} == set(variables)
 
 
+def test_pod_env_omits_braintrust_when_the_variable_is_gone():
+    """An old image still needs the key, so it is forwarded while the Variable
+    exists; once the image tag moves and the Variable is deleted, its absence
+    must not fail the pod at pre_execute."""
+    fields = {
+        "host": "dbc.example",
+        "http_path": "p",
+        "client_id": "cid",
+        "client_secret": "sec",
+        "scopes": None,
+    }
+    with (
+        patch.object(gm, "conn_kwargs", autospec=True, return_value=fields),
+        patch.object(gm, "Variable", autospec=True) as mock_variable,
+    ):
+        mock_variable.get.side_effect = lambda key, default=None: (
+            default if key == "BRAINTRUST_API_KEY" else "v"
+        )
+        env = gm.gold_match_pod_env()
+    assert "BRAINTRUST_API_KEY" not in env
+
+
 def test_pod_env_forwards_narrowed_scopes():
     """When the deployment's databricks_scopes Variable is set (the SP secret
     was minted narrow), the pod must request the same scopes or its token
@@ -93,7 +115,7 @@ def test_pod_env_forwards_narrowed_scopes():
         patch.object(gm, "conn_kwargs", autospec=True, return_value=fields),
         patch.object(gm, "Variable", autospec=True) as mock_variable,
     ):
-        mock_variable.get.return_value = "bt"
+        mock_variable.get.return_value = "v"
         env = gm.gold_match_pod_env()
     assert env["DATABRICKS_SCOPES"] == "sql,unity-catalog"
 

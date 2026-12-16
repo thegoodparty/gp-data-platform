@@ -42,6 +42,10 @@ QUARANTINE_TABLE = "goodparty_data_catalog.model_predictions.llm_l2_br_match_qua
 # The pod's own rows carry the client's response-shape reason instead.
 QUARANTINE_REASON_ADJUDICATED_WRONG = "adjudicated_wrong"
 
+# Read-only until the image tag moves: the prod DAG deploys on merge while the
+# pod still runs the sha pinned in gold_match_image_tag, and that build loads
+# its prompt from Braintrust and fails closed without the key. Forward it only
+# while the Variable exists, so deleting the key never breaks an old image.
 BRAINTRUST_VARIABLE = "BRAINTRUST_API_KEY"
 # The GoodParty-account role the pod assumes for Bedrock, and the trust
 # policy's ExternalId: the pod's own identity is Astronomer's and cannot
@@ -64,8 +68,8 @@ def gold_match_pod_env() -> dict[str, str]:
     Built on the same connection accessor as the gate tasks. The gold-match
     client reads DATABRICKS_SERVER_HOSTNAME (a bare host), not the
     DATABRICKS_HOST form matcha's pod takes, so the mapping lives here in one
-    place. ENVIRONMENT tags the pod's Braintrust spans and logs; the entry
-    point's tables are production-only by construction, so it is a literal.
+    place. ENVIRONMENT tags the pod's logs; the entry point's tables are
+    production-only by construction, so it is a literal.
     """
     fields = conn_kwargs()
     host = fields["host"].removeprefix("https://").removeprefix("http://").rstrip("/")
@@ -74,9 +78,6 @@ def gold_match_pod_env() -> dict[str, str]:
         "DATABRICKS_HTTP_PATH": fields["http_path"],
         "DATABRICKS_CLIENT_ID": fields["client_id"],
         "DATABRICKS_CLIENT_SECRET": fields["client_secret"],
-        # Fail here (Variable.get raises) rather than inside the paid pod: the
-        # pinned prompt refuses to load without the key anyway.
-        "BRAINTRUST_API_KEY": Variable.get(BRAINTRUST_VARIABLE),
         # Same fail-here posture: without the role the pod would call Bedrock as
         # Astronomer's identity and be refused after the (paid) universe build began.
         "GOLD_MATCH_AWS_ROLE_ARN": Variable.get(AWS_ROLE_ARN_VARIABLE),
@@ -90,6 +91,9 @@ def gold_match_pod_env() -> dict[str, str]:
     # the default on both sides.
     if fields.get("scopes"):
         env["DATABRICKS_SCOPES"] = ",".join(fields["scopes"])
+    braintrust_key = Variable.get(BRAINTRUST_VARIABLE, default=None)
+    if braintrust_key:
+        env[BRAINTRUST_VARIABLE] = braintrust_key
     return env
 
 

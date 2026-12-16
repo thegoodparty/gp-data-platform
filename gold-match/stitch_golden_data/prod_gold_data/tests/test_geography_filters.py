@@ -1,6 +1,6 @@
 """The geography filters: R0/R1/R2, the abstain-before-LLM paths,
 the districts_text geography block, and the eligibility restriction
-inside `_build_menu`. `test_braintrust_integration.py` stays the
+inside `_build_menu`. `test_matcher_core.py` stays the
 frozen-core suite; this module is additive.
 """
 
@@ -29,8 +29,6 @@ def mock_dependencies():
         patch("stitch_golden_data.prod_gold_data.l2_br_matcher.DatabricksClient") as mock_db_cls,
         patch("stitch_golden_data.prod_gold_data.l2_br_matcher.Gemini3Client") as mock_llm_cls,
         patch("stitch_golden_data.prod_gold_data.l2_br_matcher.GeminiEmbeddingClient") as mock_emb_cls,
-        patch("stitch_golden_data.prod_gold_data.l2_br_matcher.init_braintrust"),
-        patch("stitch_golden_data.prod_gold_data.l2_br_matcher.cache_prompt"),
     ):
         mock_llm = MagicMock()
         mock_llm_cls.return_value = mock_llm
@@ -524,8 +522,7 @@ class TestGeographyBlockReachesThePrompt:
         computed but not passed to `_select_candidate`, or passed but not
         used. `_build_geography_block`'s own unit tests call it directly
         and cannot see a break in that wiring; this goes through the real
-        call chain, with Braintrust disabled (conftest) so the real
-        fallback prompt renders.
+        call chain, through the real in-repo prompt template.
         """
         matcher = L2BrMatcher()
         matcher._universe_by_state["FL"] = _StateUniverse(
@@ -808,7 +805,6 @@ class TestMainForwardsTheSchoolGateFlag:
             patch("stitch_golden_data.prod_gold_data.l2_br_matcher._parse_args") as mock_args,
             patch.object(L2BrMatcher, "run", _fake_run),
             patch.object(L2BrMatcher, "print_summary", lambda self, results: None),
-            patch("stitch_golden_data.prod_gold_data.l2_br_matcher.flush_logs", lambda: None),
         ):
             mock_args.return_value = argparse.Namespace(
                 states=None,
