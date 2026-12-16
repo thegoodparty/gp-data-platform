@@ -48,6 +48,7 @@ with
             q.lat,
             q.lon,
             d.state,
+            d.district_type,
             r.tier,
             r.event_date,
             r.topic
@@ -60,41 +61,44 @@ with
     ),
 
     placed_points as (
-        select distinct quote_id, state, lat, lon
+        select distinct quote_id, lat, lon
         from links
         where lat is not null and lon is not null
     ),
 
-    voter_homes as (
+    -- The voters near each point. Matching on map cells (H3 hexagons with
+    -- sides of about 175 m) makes this an exact-match join, so each point is
+    -- compared with a few hundred homes instead of every home in its state. The
+    -- point's own cell and two rings of neighbours reach at least 500 m in every
+    -- direction. The point is an average of nearby homes, so its nearest home
+    -- is always much closer than that.
+    nearby_cells as (
         select
-            id as voter_id,
-            state,
-            cast(residence_addresses_latitude as double) as lat,
-            cast(residence_addresses_longitude as double) as lon
-        from {{ ref("gp_api_voters") }}
-        where
-            residence_addresses_latitude is not null
-            and residence_addresses_longitude is not null
+            p.quote_id,
+            p.lat,
+            p.lon,
+            explode(h3_kring(h3_longlatash3(p.lon, p.lat, 9), 2)) as h3_r9
+        from placed_points as p
     ),
 
-    -- Only search a box of about 300 m around the point, to keep the join
-    -- small. The point is an average of nearby homes, so a home is always
-    -- much closer than that.
     nearest_home as (
-        select p.quote_id, h.voter_id
-        from placed_points as p
-        inner join
-            voter_homes as h
-            on h.state = p.state
-            and h.lat between p.lat - 0.003 and p.lat + 0.003
-            and h.lon between p.lon - 0.004 and p.lon + 0.004
+        select c.quote_id, v.id as voter_id, v.state as voter_state
+        from nearby_cells as c
+        inner join {{ ref("int__people_api__voter_h3") }} as h on h.h3_r9 = c.h3_r9
+        inner join {{ ref("gp_api_voters") }} as v on v.id = h.voter_id
         qualify
             row_number() over (
-                partition by p.quote_id
+                partition by c.quote_id
                 order by
-                    pow(h.lat - p.lat, 2)
-                    + pow((h.lon - p.lon) * cos(radians(p.lat)), 2),
-                    h.voter_id
+                    pow(
+                        try_cast(v.residence_addresses_latitude as double) - c.lat,
+                        2
+                    ) + pow(
+                        (try_cast(v.residence_addresses_longitude as double) - c.lon)
+                        * cos(radians(c.lat)),
+                        2
+                    ),
+                    v.id
             )
             = 1
     ),
@@ -114,9 +118,14 @@ with
                 then 'no_location'
                 when i.quote_id is not null
                 then 'verified_in_district'
+                -- The district-voter table has no rows for states, so a state
+                -- is checked by the nearest home's own state instead.
+                when l.district_type = 'State' and n.voter_state = l.state
+                then 'verified_in_district'
                 else 'outside_district'
             end as location_status
         from links as l
+        left join nearest_home as n on n.quote_id = l.quote_id
         left join
             in_district as i
             on i.quote_id = l.quote_id
@@ -124,7 +133,8 @@ with
     )
 
 -- Two different comments can be shortened to the same words. Showing both in
--- one district would look like a copy, so keep only the best one.
+-- one district would look like a copy, so keep only the best one, preferring
+-- one the map can show.
 select
     quote_id,
     district_id,
@@ -149,6 +159,7 @@ qualify
     row_number() over (
         partition by district_id, text_key
         order by
+            is_map_eligible desc,
             location_status = 'verified_in_district' desc,
             is_source_district desc,
             tier,
