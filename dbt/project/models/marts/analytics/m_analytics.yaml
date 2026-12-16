@@ -5315,9 +5315,9 @@ models:
                 severity: warn
       - name: meeting_booked_at
         description: >
-          When the first Win to Serve meeting was booked: a meeting of type
-          "CaS - Win to Serve" or with a Serve outcome. Null for calls booked by
-          hand without either.
+          When the first Win to Serve meeting was booked: a meeting created in
+          2026 or later of type "CaS - Win to Serve" or with a Serve outcome.
+          Null for calls booked by hand without either.
         databricks_tags:
           open: "true"
       - name: meeting_attended_at

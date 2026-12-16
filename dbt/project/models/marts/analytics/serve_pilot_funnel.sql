@@ -71,7 +71,9 @@ with
     ),
 
     -- The Win to Serve call. Early calls were booked by hand and carry no type, so
-    -- a Serve outcome also marks one.
+    -- a Serve outcome also marks one. Serve outcomes before 2026 belong to the
+    -- first launch's demos, not this call. No booking link is used: the one the
+    -- typed calls came through also books research meetings and recaps.
     serve_meetings as (
         select
             contact_id as hubspot_contact_id,
@@ -81,11 +83,11 @@ with
         from {{ ref("stg_hubspot__meetings") }} as m
         lateral view explode(m.contact_ids) as contact_id
         where
-            m.meeting_type = 'CaS - Win to Serve' or m.meeting_outcome like 'SERVE - %'
-            {%- set link_ids = var("serve_meeting_link_ids", []) %}
-            {%- if link_ids %}
-                or m.meeting_link_id in ('{{ link_ids | join("', '") }}')
-            {%- endif %}
+            m.created_at >= '2026-01-01'
+            and (
+                m.meeting_type = 'CaS - Win to Serve'
+                or m.meeting_outcome like 'SERVE - %'
+            )
     ),
 
     meetings_by_contact as (
