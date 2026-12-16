@@ -164,118 +164,6 @@ sources:
               meta:
                 sensitive: confidential
         description: raw data load from gp_api_db postgres db from table `user`
-      - name: hubspot_api_companies
-        columns:
-          - name: properties
-            config:
-              meta:
-                sensitive: confidential
-          - name: properties_candidate_name
-            config:
-              meta:
-                sensitive: confidential
-          - name: properties_candidate_email
-            config:
-              meta:
-                sensitive: identifier
-          - name: properties_phone
-            config:
-              meta:
-                sensitive: identifier
-          - name: properties_address
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from HubSpot data model
-      - name: hubspot_api_contacts
-        columns:
-          - name: properties
-            config:
-              meta:
-                sensitive: confidential
-          - name: properties_email
-            config:
-              meta:
-                sensitive: identifier
-          - name: properties_phone
-            config:
-              meta:
-                sensitive: identifier
-          - name: properties_firstname
-            config:
-              meta:
-                sensitive: confidential
-          - name: properties_lastname
-            config:
-              meta:
-                sensitive: confidential
-          - name: properties_full_name
-            config:
-              meta:
-                sensitive: confidential
-          - name: properties_address
-            config:
-              meta:
-                sensitive: confidential
-          - name: properties_birth_date
-            config:
-              meta:
-                sensitive: confidential
-        description: >
-          raw data load from HubSpot data model. Never reset this stream or run
-          Airbyte's "refresh and remove records" on it: a contact HubSpot merged
-          away survives only here, and the person graph keeps it as an alias of
-          its survivor (int__hubspot_contact_merges). Removing those rows
-          re-mints every person one of them mints, with no PersonMerge forward.
-      - name: hubspot_api_engagements_calls
-        columns:
-          - name: properties
-            config:
-              meta:
-                sensitive: confidential
-          - name: properties_hs_call_body
-            config:
-              meta:
-                sensitive: confidential
-          - name: properties_hs_body_preview
-            config:
-              meta:
-                sensitive: confidential
-          - name: properties_hs_body_preview_html
-            config:
-              meta:
-                sensitive: confidential
-          - name: properties_hs_call_summary
-            config:
-              meta:
-                sensitive: confidential
-          - name: properties_hs_call_title
-            config:
-              meta:
-                sensitive: confidential
-          - name: properties_hs_call_to_number
-            config:
-              meta:
-                sensitive: identifier
-          - name: properties_hs_call_from_number
-            config:
-              meta:
-                sensitive: identifier
-          - name: properties_hs_call_recording_url
-            config:
-              meta:
-                sensitive: confidential
-          - name: properties_hs_call_video_recording_url
-            config:
-              meta:
-                sensitive: confidential
-        description: >
-          HubSpot Call engagements ingested via the Airbyte HubSpot
-          source's "Engagements Calls" stream. One row per call activity
-          logged in HubSpot. Call properties (e.g. hs_call_disposition,
-          hs_call_duration) are flat columns prefixed `properties_` —
-          the staging model `stg_airbyte_source__hubspot_api_engagements_calls`
-          strips the prefix.
       - name: techspeed_gdrive_candidates
         columns:
           - name: date_of_birth_mmddyyyy
@@ -1233,9 +1121,6 @@ sources:
     # location: CI runs as dbt_cloud, which reads raw, and a dev run overrides the var.
     database: "{{ var('hubspot_landing_schema', 'raw.hubspot').split('.')[0] }}"
     schema: "{{ var('hubspot_landing_schema', 'raw.hubspot').split('.')[1] }}"
-    # One `catalog.schema` var, split here, for the same reason the companion source below
-    # does it: a schema alone would inherit the target's catalog, so the value has to carry
-    # both. Production and CI read the same location, so CI builds what production will.
     description: >
       Tables landed by Databricks Lakeflow Connect. Managed pipelines, not dbt, and
       a full refresh of one clears it first, so anything HubSpot has dropped or
@@ -1490,14 +1375,15 @@ sources:
               meta:
                 sensitive: identifier
 
-  # Landed by the load_ballotready_s3 DAG, one table per stream, append-only: every weekly
-  # export is a full universe, so rows accumulate per vintage and the staging models dedupe.
+      # One source holds both companion loader DAGs' tables beside Lakeflow's, so a
+      # full refresh cannot let one producer overwrite the other: the companion tables
+      # are all prefixed `companion_` and a shared name would let that happen.
       - name: companion_office_holders
         description: >
           One row per Office Holder record per run, the full sweep the loader makes every
           time. Append-only and keyed on the run id, because a record's links are read in
           separate calls from the record itself and the loader cannot land both in one
-          statement. `stg_hubspot_companion__office_holders` reads the newest run that has a
+          statement. `stg_hubspot__office_holders` reads the newest run that has a
           completion marker in companion_office_holders_runs.
         columns:
           - name: run_id
@@ -1636,7 +1522,7 @@ sources:
           One row per HubSpot feedback survey submission per run, the full sweep the
           loader makes every time. Append-only and keyed on the run id, so a run that
           dies partway leaves the previous complete snapshot in force;
-          `stg_hubspot_companion__feedback_submissions` reads the newest run that has a
+          `stg_hubspot__feedback_submissions_unvetoed` reads the newest run that has a
           completion marker in companion_feedback_submissions_runs.
 
           Columns are HubSpot's own property names rather than the staging model's
@@ -1762,6 +1648,8 @@ sources:
           - name: record_count
             description: How many submissions the run landed.
 
+  # Landed by the load_ballotready_s3 DAG, one table per stream, append-only: every weekly
+  # export is a full universe, so rows accumulate per vintage and the staging models dedupe.
   - name: ballotready
     database: "{{ var('ballotready_landing_schema', 'raw.ballotready').split('.')[0] }}"
     schema: "{{ var('ballotready_landing_schema', 'raw.ballotready').split('.')[1] }}"
@@ -1830,10 +1718,6 @@ sources:
           One row per race per weekly export. Carries no personal contact columns: its only
           address and phone fields are the filing office's, which are public office details.
 
-  # One source for both companion loader DAGs' tables, because they land in the same
-  # schema beside Lakeflow's and every table is prefixed `companion_` so it cannot collide
-  # with a Lakeflow one: a full refresh writes by table name, so a shared name would let one
-  # producer overwrite the other's table.
   - name: model_predictions
     schema: model_predictions
     description: Raw data loaded from model predictions

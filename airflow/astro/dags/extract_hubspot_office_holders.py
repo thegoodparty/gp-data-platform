@@ -33,7 +33,8 @@ CONNECTION_VARIABLE = "hubspot_companion_databricks_conn_id"
 # The loader's own location Variable, not the shared `databricks_catalog` one. The landing is
 # in `raw`, whose tables a Lakeflow full refresh also writes, so pointing this at the catalog
 # the other DAGs land dbt-readable copies in would put the rows somewhere the dbt source never
-# looks. It mirrors the `hubspot_companion_landing_schema` dbt var, in `catalog.schema` form.
+# looks. The dbt side reads the same location through its `hubspot_landing_schema` var, in
+# `catalog.schema` form; the Variable keeps this name because the Airflow deploy owns it.
 LANDING_SCHEMA_VARIABLE = "hubspot_companion_landing_schema"
 
 # After the activity DAG, and before the 12:02 and 00:02 builds.

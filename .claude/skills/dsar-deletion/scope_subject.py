@@ -45,15 +45,9 @@ ANCHOR_TABLES = [
     ("gp_api user", "raw.gp_api.`user`", "last_name"),
     ("gp_api_db_user", f"{CATALOG}.airbyte_source.gp_api_db_user", "last_name"),
     ("mart_civics.people", f"{CATALOG}.mart_civics.people", "last_name"),
-    # Both sides until the frozen table drops, and open versions in the copy only: the
-    # anchor counts people, and the copy holds every version.
+    # Open versions only: the anchor counts people, and the copy holds every version.
     (
         "hubspot_contacts",
-        f"{CATALOG}.airbyte_source.hubspot_api_contacts",
-        "properties_lastname",
-    ),
-    (
-        "hubspot_contacts_copy",
         f"(select * from {CATALOG}.archives.snapshot__hubspot_api_contacts_20261210"
         " where dbt_valid_to is null)",
         "properties_lastname",
@@ -205,17 +199,6 @@ def build_probes(
         ),
         (
             "A product",
-            "airbyte_source.hubspot_api_contacts",
-            f"""select id, properties_email, properties_phone, properties_firstname,
-                       properties_lastname, properties_state, properties_address, archived
-                from {CATALOG}.airbyte_source.hubspot_api_contacts
-                where lower(coalesce(properties_email,'')) = {e}
-                   or lower(coalesce(properties_lastname,'')) like {last_like}
-                   or {sql_phone_digits("properties_phone")} like {phone_like}
-                   or {blob("properties")}""",
-        ),
-        (
-            "A product",
             "archives.snapshot__hubspot_api_contacts_20261210",
             f"""select id, properties_email, properties_phone, properties_firstname,
                        properties_lastname, properties_state, properties_address, archived,
@@ -239,15 +222,8 @@ def build_probes(
             f"""select contact_id, company_ids_json, max(loaded_at) as newest_load
                 from raw.hubspot.companion_contact_company_associations
                 where contact_id in (
-                    -- Live table, the copy (every version, so a contact whose matching
-                    -- row was later closed still resolves) and Lakeflow; the union
-                    -- dedupes the ids.
-                    select id
-                    from {CATALOG}.airbyte_source.hubspot_api_contacts
-                    where lower(coalesce(properties_email,'')) = {e}
-                       or lower(coalesce(properties_lastname,'')) like {last_like}
-                       or {sql_phone_digits("properties_phone")} like {phone_like}
-                    union
+                    -- The copy (every version, so a contact whose matching row was later
+                    -- closed still resolves) and Lakeflow; the union dedupes the ids.
                     select id
                     from {CATALOG}.archives.snapshot__hubspot_api_contacts_20261210
                     where lower(coalesce(properties_email,'')) = {e}
@@ -286,13 +262,7 @@ def build_probes(
                         from raw.hubspot.companion_activity_contact_associations
                     )
                     where cid in (
-                        -- Live table, the copy (every version) and Lakeflow, as above.
-                        select id
-                        from {CATALOG}.airbyte_source.hubspot_api_contacts
-                        where lower(coalesce(properties_email,'')) = {e}
-                           or lower(coalesce(properties_lastname,'')) like {last_like}
-                           or {sql_phone_digits("properties_phone")} like {phone_like}
-                        union
+                        -- The copy (every version) and Lakeflow, as above.
                         select id
                         from {CATALOG}.archives.snapshot__hubspot_api_contacts_20261210
                         where lower(coalesce(properties_email,'')) = {e}
@@ -310,13 +280,6 @@ def build_probes(
         ),
         (
             "A product",
-            "airbyte_source.hubspot_api_companies",
-            f"""select id, properties_candidate_name, properties_phone, properties_address, properties_state
-                from {CATALOG}.airbyte_source.hubspot_api_companies
-                where {blob("properties")}""",
-        ),
-        (
-            "A product",
             "archives.snapshot__hubspot_api_companies_20261210",
             f"""select id, properties_candidate_name, properties_phone, properties_address,
                        properties_state, dbt_valid_from, dbt_valid_to
@@ -328,15 +291,6 @@ def build_probes(
             "archives.airbyte_source__hubspot_api_contacts_20260122",
             f"""select id, properties_email, properties_firstname, properties_lastname
                 from {CATALOG}.archives.airbyte_source__hubspot_api_contacts_20260122
-                where lower(coalesce(properties_email,'')) = {e}
-                   or lower(coalesce(properties_lastname,'')) like {last_like}
-                   or {blob("properties")}""",
-        ),
-        (
-            "D copies",
-            "dbt.snapshot__hubspot_api_contacts",
-            f"""select id, properties_email, dbt_valid_from, dbt_valid_to
-                from {CATALOG}.dbt.snapshot__hubspot_api_contacts
                 where lower(coalesce(properties_email,'')) = {e}
                    or lower(coalesce(properties_lastname,'')) like {last_like}
                    or {blob("properties")}""",
@@ -404,14 +358,6 @@ def build_probes(
                     )
                    or lower(to_json(user_properties)) like {email_like}
                 having count(*) > 0""",
-        ),
-        (
-            "record of request",
-            "airbyte_source.hubspot_api_tickets",
-            f"""select id, createdAt, properties_subject
-                from {CATALOG}.airbyte_source.hubspot_api_tickets
-                where lower(coalesce(properties_content,'')) like {email_like}
-                   or lower(coalesce(properties_content,'')) like {last_like}""",
         ),
         (
             "record of request",
@@ -599,17 +545,7 @@ def build_guard(email: str, phone: str) -> str:
     sources = [
         ("raw", "gp_api", "user", "id", "email", "phone", "true"),
         (CATALOG, "airbyte_source", "gp_api_db_user", "id", "email", "phone", "true"),
-        # Both sides until the frozen table drops; the copy is filtered to open versions
-        # because the guard counts people and the copy holds every version.
-        (
-            CATALOG,
-            "airbyte_source",
-            "hubspot_api_contacts",
-            "id",
-            "get_json_object(properties, '$.email')",
-            "get_json_object(properties, '$.phone')",
-            "true",
-        ),
+        # Open versions only: the guard counts people, and the copy holds every version.
         (
             CATALOG,
             "archives",
@@ -760,7 +696,9 @@ def main() -> int:
         print("     date '<received>', date '<received + 45d>', '<note>', current_timestamp(), '<you>'),")
     print(f"    ('<TICKET>', {lit(args.name)}, 'gp_api_user_id', '<id from the gp_api_db_user hit>',")
     print("     date '<received>', date '<received + 45d>', '<note>', current_timestamp(), '<you>'),")
-    print(f"    ('<TICKET>', {lit(args.name)}, 'hs_contact_id', '<id from the hubspot_api_contacts hit>',")
+    print(
+        f"    ('<TICKET>', {lit(args.name)}, 'hs_contact_id', '<id from the snapshot__hubspot_api_contacts_20261210 hit>',"
+    )
     print("     date '<received>', date '<received + 45d>', '<note>', current_timestamp(), '<you>'),")
     print(f"    ('<TICKET>', {lit(args.name)}, 'br_person_id', '<br_person_id from a BallotReady hit>',")
     print("     date '<received>', date '<received + 45d>', '<note>', current_timestamp(), '<you>');")
