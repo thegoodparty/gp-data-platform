@@ -45,6 +45,27 @@ models:
           False when the property is unset.
         data_tests:
           - not_null
+      - name: is_serve_priority_segment
+        description: >
+          HubSpot company "Serve Priority Segment" (`serve_priority_segment`).
+          The CaS team's Serve outreach list filters on it.
+      - name: serve_onboarded_status
+        description: >
+          HubSpot company "Serve Onboarded" (internal name `serve_onboarded_2`):
+          the outcome of the Win to Serve call.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["Onboarded", "Attempting", "Unreachable", "Declined"]
+              config:
+                severity: warn
+      - name: is_serve_founding_member
+        description: >
+          HubSpot company "Serve Founding Member". False when unset.
+        data_tests:
+          - not_null
+      - name: hubspot_owner_id
+        description: HubSpot company owner id.
   - name: stg_hubspot__contacts
     description: >
       Contacts data loaded from the HubSpot API. Most columns are native HubSpot
@@ -1558,6 +1579,32 @@ models:
           HubSpot contact property `number_of_seats_available` (Number of seats
           available). Raw decimal value preserved alongside the integer
           `number_of_seats_available` column.
+  - name: stg_hubspot__meetings
+    description: >
+      One row per Lakeflow HubSpot meeting, with the meeting-only properties the
+      engagements model leaves out: type, outcome and the booking link.
+    columns:
+      - name: id
+        description: HubSpot meeting id. Primary key.
+        data_tests:
+          - unique
+          - not_null
+      - name: meeting_type
+        description: HubSpot "Call and meeting type" (`hs_activity_type`), e.g. "CaS - Win to Serve".
+      - name: meeting_outcome
+        description: HubSpot "Meeting outcome" (`hs_meeting_outcome`), e.g. COMPLETED, NO_SHOW, "SERVE - OPT-IN".
+      - name: meeting_link_id
+        description: Id of the scheduling link the meeting was booked through (`hs_meeting_created_from_link_id`).
+      - name: meeting_source
+        description: Where the meeting was booked (`hs_meeting_source`).
+      - name: meeting_start_at
+        description: When the meeting starts.
+      - name: created_at
+        description: When the meeting was created, i.e. booked.
+      - name: updated_at
+        description: Last modified time.
+      - name: contact_ids
+        description: Contacts the meeting is associated with, from the companion associations loader.
   - name: stg_hubspot__engagements
     description: >
       Every logged HubSpot engagement. One row per engagement: unlike the calls

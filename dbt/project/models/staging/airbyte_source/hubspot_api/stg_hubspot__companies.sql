@@ -45,6 +45,11 @@ with
             total_general_votes_cast,
             viability_2_0,
             pa_onboarded,
+            serve_priority_segment,
+            -- Labelled "Serve Onboarded" in HubSpot.
+            serve_onboarded_2,
+            serve_founding_member,
+            hubspot_owner_id,
             cast(createdate as timestamp) as created_at,
             cast(hs_lastmodifieddate as timestamp) as updated_at
         from {{ source("hubspot", "companies") }}
@@ -119,6 +124,15 @@ select
         then false
         else {{ cast_to_boolean("pa_onboarded") }}
     end as is_cas_supported,
+
+    -- Serve pilot: the CaS team's outreach list and its onboarding outcome
+    {{ cast_to_boolean("serve_priority_segment") }} as is_serve_priority_segment,
+    -- Onboarded, Attempting, Unreachable or Declined.
+    nullif(trim(serve_onboarded_2), '') as serve_onboarded_status,
+    coalesce(
+        {{ cast_to_boolean("serve_founding_member") }}, false
+    ) as is_serve_founding_member,
+    nullif(trim(hubspot_owner_id), '') as hubspot_owner_id,
 
     -- metadata
     created_at,
