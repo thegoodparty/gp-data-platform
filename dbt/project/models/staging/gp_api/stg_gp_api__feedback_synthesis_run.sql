@@ -1,0 +1,23 @@
+select
+    id,
+    created_at::timestamp_ntz as created_at,
+    completed_at::timestamp_ntz as completed_at,
+    organization_slug,
+    `scope`,
+    outreach_id,
+    status,
+    active_key,
+    conversations,
+    memos,
+    confirmed,
+    engine,
+    error,
+    requested_by_user_id,
+    updated_at::timestamp_ntz as updated_at,
+    priority_id,
+    repool_owed,
+    issues_matched_at::timestamp_ntz as issues_matched_at,
+    result_summary,
+    top_answer_label,
+    top_answer_phrase
+from {{ source("gp_api", "feedback_synthesis_run") }}

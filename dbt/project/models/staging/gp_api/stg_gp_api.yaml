@@ -1938,3 +1938,731 @@ models:
         description: Demographic families the audience narrows on, counted once each.
         data_tests:
           - not_null
+  - name: stg_gp_api__campaigntotopissue
+    description: Which top issues each campaign picked. gp-api table `_CampaignToTopIssue`.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [campaign_id, top_issue_id]
+  - name: stg_gp_api__pollindividualmessagetopollissue
+    description: Which poll issues each poll message was matched to. gp-api table `_PollIndividualMessageToPollIssue`.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [poll_individual_message_id, poll_issue_id]
+  - name: stg_gp_api__agent_message
+    description: gp-api table `agent_message`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__agent_run
+    description: gp-api table `agent_run`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__campaign_ideology
+    description: gp-api table `campaign_ideology`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__campaign_legacy_compliance_completion
+    description: gp-api table `campaign_legacy_compliance_completion`, as mirrored by the CDC pipeline.
+    columns:
+      - name: campaign_id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__campaign_plan
+    description: gp-api table `campaign_plan`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__campaign_plan_purchase
+    description: gp-api table `campaign_plan_purchase`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__campaign_plan_version
+    description: gp-api table `campaign_plan_version`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__campaign_strategy
+    description: gp-api table `campaign_strategy`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__campaign_strategy_challenge
+    description: gp-api table `campaign_strategy_challenge`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__campaign_strategy_opponent
+    description: gp-api table `campaign_strategy_opponent`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__campaign_strategy_opportunity
+    description: gp-api table `campaign_strategy_opportunity`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__campaign_task
+    description: gp-api table `campaign_task`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__campaign_tracker_tasks
+    description: gp-api table `campaign_tracker_tasks`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__campaign_update_history
+    description: gp-api table `campaign_update_history`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__census_entity
+    description: gp-api table `census_entity`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__census_tract_name
+    description: gp-api table `census_tract_name`, as mirrored by the CDC pipeline.
+    columns:
+      - name: tract_geoid
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__census_tract_shape
+    description: gp-api table `census_tract_shape`, as mirrored by the CDC pipeline.
+    columns:
+      - name: tract_geoid
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__chat_attachment
+    description: gp-api table `chat_attachment`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__chat_message_feedback
+    description: gp-api table `chat_message_feedback`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__civic_panel_bubbles
+    description: gp-api table `civic_panel_bubbles`, as mirrored by the CDC pipeline.
+    columns:
+      - name: organization_slug
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__civic_panel_membership
+    description: gp-api table `civic_panel_membership`, as mirrored by the CDC pipeline.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [civic_panel_id, user_id]
+  - name: stg_gp_api__constituent_feedback
+    description: gp-api table `constituent_feedback`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__constituent_feedback_issue
+    description: gp-api table `constituent_feedback_issue`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__constituent_feedback_tag
+    description: gp-api table `constituent_feedback_tag`, as mirrored by the CDC pipeline.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [feedback_id, tag_id]
+  - name: stg_gp_api__constituent_feedback_unreviewed_issue
+    description: gp-api table `constituent_feedback_unreviewed_issue`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__contact_current_status
+    description: gp-api table `contact_current_status`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__contact_interaction_robocall
+    description: gp-api table `contact_interaction_robocall`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__contact_note
+    description: gp-api table `contact_note`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__contact_upload
+    description: gp-api table `contact_upload`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__contact_upload_match
+    description: gp-api table `contact_upload_match`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__content
+    description: gp-api table `content`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__dashboard_card
+    description: gp-api table `dashboard_card`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__door_knocking_route
+    description: gp-api table `door_knocking_route`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__door_knocking_route_planner_spend
+    description: gp-api table `door_knocking_route_planner_spend`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__feedback_synthesis_run
+    description: gp-api table `feedback_synthesis_run`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__feedback_theme
+    description: gp-api table `feedback_theme`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__feedback_theme_issue
+    description: gp-api table `feedback_theme_issue`, as mirrored by the CDC pipeline.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [theme_id, issue_id]
+  - name: stg_gp_api__feedback_theme_member
+    description: gp-api table `feedback_theme_member`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__issue_tag
+    description: gp-api table `issue_tag`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__managed_civic_panel
+    description: gp-api table `managed_civic_panel`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__managed_civic_panel_plan
+    description: gp-api table `managed_civic_panel_plan`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__managed_panel_milestone
+    description: gp-api table `managed_panel_milestone`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__managed_panel_wave
+    description: gp-api table `managed_panel_wave`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__meeting_briefing_item_link
+    description: gp-api table `meeting_briefing_item_link`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__meeting_resource_location
+    description: gp-api table `meeting_resource_location`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__meeting_schedule
+    description: gp-api table `meeting_schedule`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__onboarding_card_completion
+    description: gp-api table `onboarding_card_completion`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__onboarding_card_dismissal
+    description: gp-api table `onboarding_card_dismissal`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__ordinance
+    description: gp-api table `ordinance`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__ordinance_code_record
+    description: gp-api table `ordinance_code_record`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__ordinance_code_toc_entry
+    description: gp-api table `ordinance_code_toc_entry`, as mirrored by the CDC pipeline.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [ordinance_code_record_id, ordinal]
+  - name: stg_gp_api__ordinance_quality_iteration
+    description: gp-api table `ordinance_quality_iteration`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__organization_legacy_agent_coverage
+    description: gp-api table `organization_legacy_agent_coverage`, as mirrored by the CDC pipeline.
+    columns:
+      - name: organization_slug
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__organization_membership
+    description: gp-api table `organization_membership`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_assignment
+    description: gp-api table `outreach_assignment`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_email
+    description: gp-api table `outreach_email`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_email_event_file
+    description: gp-api table `outreach_email_event_file`, as mirrored by the CDC pipeline.
+    columns:
+      - name: key
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_email_forward_confirmation
+    description: gp-api table `outreach_email_forward_confirmation`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_email_recipient
+    description: gp-api table `outreach_email_recipient`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_email_reply
+    description: gp-api table `outreach_email_reply`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_email_sender
+    description: gp-api table `outreach_email_sender`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_email_suppression
+    description: gp-api table `outreach_email_suppression`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_opt_out_reconcile
+    description: gp-api table `outreach_opt_out_reconcile`, as mirrored by the CDC pipeline.
+    columns:
+      - name: outreach_id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_orphaned_hold
+    description: gp-api table `outreach_orphaned_hold`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_p2p_sms
+    description: gp-api table `outreach_p2p_sms`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_payment_hold
+    description: gp-api table `outreach_payment_hold`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_poll
+    description: gp-api table `outreach_poll`, as mirrored by the CDC pipeline.
+    columns:
+      - name: outreach_id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_poll_expansion
+    description: gp-api table `outreach_poll_expansion`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_reply_flag
+    description: gp-api table `outreach_reply_flag`, as mirrored by the CDC pipeline.
+    data_tests:
+      - dbt_utils.unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [user_id, reply_id]
+  - name: stg_gp_api__outreach_review
+    description: gp-api table `outreach_review`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_sms_delivery
+    description: gp-api table `outreach_sms_delivery`, as mirrored by the CDC pipeline.
+    columns:
+      - name: outreach_id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_text_handoff
+    description: gp-api table `outreach_text_handoff`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__outreach_text_recipient
+    description: gp-api table `outreach_text_recipient`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__peerly_phone_list
+    description: gp-api table `peerly_phone_list`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__peerly_phone_list_recipient
+    description: gp-api table `peerly_phone_list_recipient`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__person_profile
+    description: gp-api table `person_profile`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__person_profile_claim_request
+    description: gp-api table `person_profile_claim_request`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__person_profile_issue
+    description: gp-api table `person_profile_issue`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__person_profile_removal
+    description: gp-api table `person_profile_removal`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__phone_banking_suppressed_phone
+    description: gp-api table `phone_banking_suppressed_phone`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__priority
+    description: gp-api table `priority`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__priority_answer
+    description: gp-api table `priority_answer`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__priority_focus_choice
+    description: gp-api table `priority_focus_choice`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__priority_focus_option
+    description: gp-api table `priority_focus_option`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__priority_read
+    description: gp-api table `priority_read`, as mirrored by the CDC pipeline.
+    columns:
+      - name: priority_id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__priority_results_census
+    description: gp-api table `priority_results_census`, as mirrored by the CDC pipeline.
+    columns:
+      - name: priority_id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__race_opponent
+    description: gp-api table `race_opponent`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__race_opponent_field_analysis
+    description: gp-api table `race_opponent_field_analysis`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__race_opponent_finding
+    description: gp-api table `race_opponent_finding`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__race_opponent_retired_outcome
+    description: gp-api table `race_opponent_retired_outcome`, as mirrored by the CDC pipeline.
+    columns:
+      - name: campaign_id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__resident_profile
+    description: gp-api table `resident_profile`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__robocall_compliance_result
+    description: gp-api table `robocall_compliance_result`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__robocall_orphaned_campaign
+    description: gp-api table `robocall_orphaned_campaign`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__robocall_orphaned_hold
+    description: gp-api table `robocall_orphaned_hold`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__scheduled_message
+    description: gp-api table `scheduled_message`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__stated_first_meeting
+    description: gp-api table `stated_first_meeting`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__tcr_compliance_legacy_agentic_run
+    description: gp-api table `tcr_compliance_legacy_agentic_run`, as mirrored by the CDC pipeline.
+    columns:
+      - name: filing_id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__user_agenda_upload
+    description: gp-api table `user_agenda_upload`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__user_agenda_upload_legacy_briefing_run
+    description: gp-api table `user_agenda_upload_legacy_briefing_run`, as mirrored by the CDC pipeline.
+    columns:
+      - name: upload_id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__voter_file_filter_activity_condition
+    description: gp-api table `voter_file_filter_activity_condition`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__voter_file_filter_geo_member
+    description: gp-api table `voter_file_filter_geo_member`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__voter_file_filter_sample_member
+    description: gp-api table `voter_file_filter_sample_member`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique
+  - name: stg_gp_api__voter_outreach_activity
+    description: gp-api table `voter_outreach_activity`, as mirrored by the CDC pipeline.
+    columns:
+      - name: id
+        data_tests:
+          - not_null
+          - unique

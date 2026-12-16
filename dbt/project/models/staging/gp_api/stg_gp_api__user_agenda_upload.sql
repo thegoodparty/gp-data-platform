@@ -1,0 +1,20 @@
+select
+    id,
+    elected_office_id,
+    meeting_date,
+    source,
+    source_url,
+    upload_bucket,
+    upload_key,
+    content_type,
+    byte_size,
+    uploaded_by_user_id,
+    experiment_run_id,
+    created_at::timestamp_ntz as created_at,
+    updated_at::timestamp_ntz as updated_at,
+    refusal_reason,
+    agent_run_id,
+    submission_id,
+    published_at::timestamp_ntz as published_at,
+    published_meeting_date
+from {{ source("gp_api", "user_agenda_upload") }}

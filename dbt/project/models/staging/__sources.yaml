@@ -6951,6 +6951,24 @@ sources:
       freshness: null
 
     tables:
+      - name: agent_message
+        columns:
+          - name: parts
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `agent_message`
+      - name: agent_run
+        columns:
+          - name: input
+            config:
+              meta:
+                sensitive: confidential
+          - name: artifact
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `agent_run`
       - name: annotation
         description: gp-api table `annotation`
       - name: annotation_bug_report
@@ -7021,14 +7039,111 @@ sources:
             error_after: { count: 3, period: day }
       - name: campaign_experiment_assignment
         description: gp-api table `campaign_experiment_assignment`
+      - name: campaign_ideology
+        description: gp-api table `campaign_ideology`
+      - name: campaign_legacy_compliance_completion
+        description: gp-api table `campaign_legacy_compliance_completion`
+      - name: campaign_plan
+        columns:
+          - name: plan
+            config:
+              meta:
+                sensitive: confidential
+          - name: raw_json
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `campaign_plan`
+      - name: campaign_plan_purchase
+        description: gp-api table `campaign_plan_purchase`
+      - name: campaign_plan_version
+        columns:
+          - name: data
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `campaign_plan_version`
       - name: campaign_position
         description: gp-api table `campaign_position`
       - name: campaign_story
         description: gp-api table `campaign_story`
+      - name: campaign_strategy
+        description: gp-api table `campaign_strategy`
+      - name: campaign_strategy_challenge
+        description: gp-api table `campaign_strategy_challenge`
+      - name: campaign_strategy_opponent
+        description: gp-api table `campaign_strategy_opponent`
+      - name: campaign_strategy_opportunity
+        description: gp-api table `campaign_strategy_opportunity`
+      - name: campaign_task
+        description: gp-api table `campaign_task`
+      - name: campaign_tracker_tasks
+        description: gp-api table `campaign_tracker_tasks`
+      - name: campaign_update_history
+        description: gp-api table `campaign_update_history`
+      - name: _campaigntotopissue
+        description: gp-api table `_campaigntotopissue`
+      - name: census_entity
+        description: gp-api table `census_entity`
+      - name: census_tract_name
+        description: gp-api table `census_tract_name`
+      - name: census_tract_shape
+        description: gp-api table `census_tract_shape`
+      - name: chat_attachment
+        columns:
+          - name: file_name
+            config:
+              meta:
+                sensitive: confidential
+          - name: extracted_text
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `chat_attachment`
       - name: chat_conversation
         description: gp-api table `chat_conversation`
+      - name: chat_message_feedback
+        columns:
+          - name: comment
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `chat_message_feedback`
+      - name: civic_panel_bubbles
+        description: gp-api table `civic_panel_bubbles`
+      - name: civic_panel_membership
+        description: gp-api table `civic_panel_membership`
       - name: community_issue
         description: gp-api table `community_issue`
+      - name: constituent_feedback
+        columns:
+          - name: transcript
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `constituent_feedback`
+      - name: constituent_feedback_issue
+        columns:
+          - name: desired_outcome
+            config:
+              meta:
+                sensitive: confidential
+          - name: proposed_desired_outcome
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `constituent_feedback_issue`
+      - name: constituent_feedback_tag
+        description: gp-api table `constituent_feedback_tag`
+      - name: constituent_feedback_unreviewed_issue
+        columns:
+          - name: desired_outcome
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `constituent_feedback_unreviewed_issue`
+      - name: contact_current_status
+        description: gp-api table `contact_current_status`
       - name: contact_interaction_door_knock
         columns:
           - name: note
@@ -7043,6 +7158,13 @@ sources:
               meta:
                 sensitive: confidential
         description: gp-api table `contact_interaction_phone_banking`
+      - name: contact_interaction_robocall
+        columns:
+          - name: note
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `contact_interaction_robocall`
       - name: contact_interaction_text
         columns:
           - name: note
@@ -7050,10 +7172,64 @@ sources:
               meta:
                 sensitive: confidential
         description: gp-api table `contact_interaction_text`
+      - name: contact_note
+        columns:
+          - name: body
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `contact_note`
       - name: contact_status_event
         description: gp-api table `contact_status_event`
+      - name: contact_upload
+        columns:
+          - name: file_name
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `contact_upload`
+      - name: contact_upload_match
+        columns:
+          - name: first_name
+            config:
+              meta:
+                sensitive: confidential
+          - name: last_name
+            config:
+              meta:
+                sensitive: confidential
+          - name: address_line
+            config:
+              meta:
+                sensitive: confidential
+          - name: email
+            config:
+              meta:
+                sensitive: identifier
+          - name: cell_phone
+            config:
+              meta:
+                sensitive: identifier
+          - name: landline
+            config:
+              meta:
+                sensitive: identifier
+        description: gp-api table `contact_upload_match`
+      - name: content
+        description: gp-api table `content`
+      - name: dashboard_card
+        description: gp-api table `dashboard_card`
       - name: domain
         description: gp-api table `domain`
+      - name: door_knocking_route
+        columns:
+          - name: path_geometry
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `door_knocking_route`
+      - name: door_knocking_route_planner_spend
+        description: gp-api table `door_knocking_route_planner_spend`
       - name: door_knocking_stop
         columns:
           - name: lat
@@ -7086,18 +7262,186 @@ sources:
         description: gp-api table `elected_office`
       - name: experiment_run
         description: gp-api table `experiment_run`
+      - name: feedback_synthesis_run
+        description: gp-api table `feedback_synthesis_run`
+      - name: feedback_theme
+        description: gp-api table `feedback_theme`
+      - name: feedback_theme_issue
+        description: gp-api table `feedback_theme_issue`
+      - name: feedback_theme_member
+        description: gp-api table `feedback_theme_member`
+      - name: issue_tag
+        description: gp-api table `issue_tag`
+      - name: managed_civic_panel
+        description: gp-api table `managed_civic_panel`
+      - name: managed_civic_panel_plan
+        description: gp-api table `managed_civic_panel_plan`
+      - name: managed_panel_milestone
+        description: gp-api table `managed_panel_milestone`
+      - name: managed_panel_wave
+        description: gp-api table `managed_panel_wave`
       - name: meeting_briefing
         description: gp-api table `meeting_briefing`
+      - name: meeting_briefing_item_link
+        description: gp-api table `meeting_briefing_item_link`
+      - name: meeting_resource_location
+        description: gp-api table `meeting_resource_location`
+      - name: meeting_schedule
+        description: gp-api table `meeting_schedule`
+      - name: onboarding_card_completion
+        description: gp-api table `onboarding_card_completion`
+      - name: onboarding_card_dismissal
+        description: gp-api table `onboarding_card_dismissal`
+      - name: ordinance
+        description: gp-api table `ordinance`
+      - name: ordinance_code_record
+        description: gp-api table `ordinance_code_record`
+      - name: ordinance_code_toc_entry
+        description: gp-api table `ordinance_code_toc_entry`
+      - name: ordinance_quality_iteration
+        description: gp-api table `ordinance_quality_iteration`
       - name: organization
         description: gp-api table `organization`
+      - name: organization_legacy_agent_coverage
+        description: gp-api table `organization_legacy_agent_coverage`
+      - name: organization_membership
+        description: gp-api table `organization_membership`
       - name: outreach
         description: gp-api table `outreach`
+      - name: outreach_assignment
+        description: gp-api table `outreach_assignment`
+      - name: outreach_email
+        description: gp-api table `outreach_email`
+      - name: outreach_email_event_file
+        description: gp-api table `outreach_email_event_file`
+      - name: outreach_email_forward_confirmation
+        description: gp-api table `outreach_email_forward_confirmation`
+      - name: outreach_email_recipient
+        columns:
+          - name: email
+            config:
+              meta:
+                sensitive: identifier
+          - name: first_name
+            config:
+              meta:
+                sensitive: confidential
+          - name: last_name
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `outreach_email_recipient`
+      - name: outreach_email_reply
+        columns:
+          - name: from_email
+            config:
+              meta:
+                sensitive: identifier
+          - name: subject
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `outreach_email_reply`
+      - name: outreach_email_sender
+        columns:
+          - name: forward_to_email
+            config:
+              meta:
+                sensitive: identifier
+          - name: pending_forward_to_email
+            config:
+              meta:
+                sensitive: identifier
+        description: gp-api table `outreach_email_sender`
+      - name: outreach_email_suppression
+        columns:
+          - name: email
+            config:
+              meta:
+                sensitive: identifier
+        description: gp-api table `outreach_email_suppression`
+      - name: outreach_opt_out_reconcile
+        description: gp-api table `outreach_opt_out_reconcile`
+      - name: outreach_orphaned_hold
+        description: gp-api table `outreach_orphaned_hold`
+      - name: outreach_p2p_sms
+        description: gp-api table `outreach_p2p_sms`
+      - name: outreach_payment_hold
+        description: gp-api table `outreach_payment_hold`
+      - name: outreach_poll
+        description: gp-api table `outreach_poll`
+      - name: outreach_poll_expansion
+        description: gp-api table `outreach_poll_expansion`
+      - name: outreach_reply_flag
+        description: gp-api table `outreach_reply_flag`
+      - name: outreach_review
+        description: gp-api table `outreach_review`
       - name: outreach_robocall
         description: gp-api table `outreach_robocall`
+      - name: outreach_sms_delivery
+        description: gp-api table `outreach_sms_delivery`
       - name: outreach_social
         description: gp-api table `outreach_social`
       - name: outreach_social_asset
         description: gp-api table `outreach_social_asset`
+      - name: outreach_text_handoff
+        columns:
+          - name: sending_phone_number
+            config:
+              meta:
+                sensitive: identifier
+        description: gp-api table `outreach_text_handoff`
+      - name: outreach_text_recipient
+        columns:
+          - name: phone
+            config:
+              meta:
+                sensitive: identifier
+        description: gp-api table `outreach_text_recipient`
+      - name: peerly_phone_list
+        description: gp-api table `peerly_phone_list`
+      - name: peerly_phone_list_recipient
+        columns:
+          - name: phone
+            config:
+              meta:
+                sensitive: identifier
+        description: gp-api table `peerly_phone_list_recipient`
+      - name: person_profile
+        columns:
+          - name: public_email
+            config:
+              meta:
+                sensitive: identifier
+          - name: public_phone
+            config:
+              meta:
+                sensitive: identifier
+          - name: office_phone
+            config:
+              meta:
+                sensitive: identifier
+        description: gp-api table `person_profile`
+      - name: person_profile_claim_request
+        columns:
+          - name: requester_name
+            config:
+              meta:
+                sensitive: confidential
+          - name: requester_email
+            config:
+              meta:
+                sensitive: identifier
+        description: gp-api table `person_profile_claim_request`
+      - name: person_profile_issue
+        description: gp-api table `person_profile_issue`
+      - name: person_profile_removal
+        columns:
+          - name: note
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `person_profile_removal`
       - name: phone_banking_list
         description: gp-api table `phone_banking_list`
       - name: phone_banking_list_entry
@@ -7118,6 +7462,13 @@ sources:
               meta:
                 sensitive: confidential
         description: gp-api table `phone_banking_list_entry_person`
+      - name: phone_banking_suppressed_phone
+        columns:
+          - name: phone
+            config:
+              meta:
+                sensitive: identifier
+        description: gp-api table `phone_banking_suppressed_phone`
       - name: poll
         description: gp-api table `poll`
       - name: poll_individual_message
@@ -7133,18 +7484,70 @@ sources:
         description: gp-api table `poll_individual_message`
       - name: poll_issues
         description: gp-api table `poll_issues`
+      - name: _pollindividualmessagetopollissue
+        description: gp-api table `_pollindividualmessagetopollissue`
       - name: position
         description: gp-api table `position`
+      - name: priority
+        description: gp-api table `priority`
+      - name: priority_answer
+        description: gp-api table `priority_answer`
+      - name: priority_focus_choice
+        description: gp-api table `priority_focus_choice`
+      - name: priority_focus_option
+        description: gp-api table `priority_focus_option`
+      - name: priority_read
+        description: gp-api table `priority_read`
+      - name: priority_results_census
+        description: gp-api table `priority_results_census`
+      - name: race_opponent
+        description: gp-api table `race_opponent`
       - name: race_opponent_contrast
         description: gp-api table `race_opponent_contrast`
+      - name: race_opponent_field_analysis
+        description: gp-api table `race_opponent_field_analysis`
+      - name: race_opponent_finding
+        description: gp-api table `race_opponent_finding`
       - name: race_opponent_research
         description: gp-api table `race_opponent_research`
+      - name: race_opponent_retired_outcome
+        description: gp-api table `race_opponent_retired_outcome`
       - name: race_opponent_standout_action
         description: gp-api table `race_opponent_standout_action`
       - name: race_opponent_summary
         description: gp-api table `race_opponent_summary`
+      - name: resident_profile
+        columns:
+          - name: address_line1
+            config:
+              meta:
+                sensitive: confidential
+          - name: address_line2
+            config:
+              meta:
+                sensitive: confidential
+          - name: google_place_id
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `resident_profile`
+      - name: robocall_compliance_result
+        description: gp-api table `robocall_compliance_result`
       - name: robocall_experiment_precinct
         description: gp-api table `robocall_experiment_precinct`
+      - name: robocall_orphaned_campaign
+        description: gp-api table `robocall_orphaned_campaign`
+      - name: robocall_orphaned_hold
+        description: gp-api table `robocall_orphaned_hold`
+      - name: scheduled_message
+        columns:
+          - name: message_config
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `scheduled_message`
+      - name: stated_first_meeting
+        description: gp-api table `stated_first_meeting`
       - name: tcr_compliance
         columns:
           - name: email
@@ -7183,6 +7586,8 @@ sources:
               meta:
                 sensitive: confidential
         description: gp-api table `tcr_compliance`
+      - name: tcr_compliance_legacy_agentic_run
+        description: gp-api table `tcr_compliance_legacy_agentic_run`
       - name: top_issue
         description: raw data load from gp_api_db postgres db from table `top_issues`
       - name: user
@@ -7213,8 +7618,25 @@ sources:
           freshness:
             warn_after: { count: 1, period: day }
             error_after: { count: 3, period: day }
+      - name: user_agenda_upload
+        description: gp-api table `user_agenda_upload`
+      - name: user_agenda_upload_legacy_briefing_run
+        description: gp-api table `user_agenda_upload_legacy_briefing_run`
       - name: voter_file_filter
         description: gp-api table `voter_file_filter`
+      - name: voter_file_filter_activity_condition
+        description: gp-api table `voter_file_filter_activity_condition`
+      - name: voter_file_filter_geo_member
+        description: gp-api table `voter_file_filter_geo_member`
+      - name: voter_file_filter_sample_member
+        description: gp-api table `voter_file_filter_sample_member`
+      - name: voter_outreach_activity
+        columns:
+          - name: metadata
+            config:
+              meta:
+                sensitive: confidential
+        description: gp-api table `voter_outreach_activity`
       - name: website
         description: gp-api table `website`
       - name: website_contact

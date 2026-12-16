@@ -1,0 +1,20 @@
+select
+    id,
+    ordinance_id,
+    loop_run_id,
+    iteration,
+    input_hash,
+    qc_attempts,
+    draft_title,
+    draft_body,
+    report,
+    model,
+    tokens,
+    revised_title,
+    revised_body,
+    revised_input_hash,
+    revision_notes,
+    created_at::timestamp_ntz as created_at,
+    updated_at::timestamp_ntz as updated_at,
+    draft_sources
+from {{ source("gp_api", "ordinance_quality_iteration") }}
