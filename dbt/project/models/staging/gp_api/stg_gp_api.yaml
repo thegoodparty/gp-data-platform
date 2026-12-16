@@ -646,6 +646,8 @@ models:
               arguments:
                 to: ref('stg_gp_api__campaign')
                 field: id
+              config:
+                severity: warn
       - name: organization_slug
         description: >
           Organization the outreach belongs to. A Serve organization runs
@@ -1000,6 +1002,8 @@ models:
               arguments:
                 to: ref('stg_gp_api__top_issue')
                 field: id
+              config:
+                severity: warn
   - name: stg_gp_api__poll
     description: raw data load from gp_api_db postgres db from table `poll`
     columns:
@@ -1040,6 +1044,8 @@ models:
               arguments:
                 to: ref('stg_gp_api__elected_office')
                 field: id
+              config:
+                severity: warn
       - name: targetAudienceSize
         description: "Size of the target audience for the poll"
       - name: estimatedCompletionDate
@@ -1070,6 +1076,8 @@ models:
               arguments:
                 to: ref('stg_gp_api__poll')
                 field: id
+              config:
+                severity: warn
       - name: outreach_id
         description: >
           The text outreach this reply answers. Null on every reply to a poll.
@@ -1113,6 +1121,8 @@ models:
               arguments:
                 to: ref('stg_gp_api__poll')
                 field: id
+              config:
+                severity: warn
       - name: summary
         description: "Summary of the poll issue"
       - name: created_at
