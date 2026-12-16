@@ -5387,9 +5387,18 @@ models:
           open: "true"
         data_tests:
           - not_null
+      - name: is_internal
+        description: >
+          The holder is a staff or test account (user_journey.is_internal). Kept as
+          rows but left out of the funnel.
+        databricks_tags:
+          open: "true"
+        data_tests:
+          - not_null
       - name: is_in_funnel
         description: >
-          Pilot eligible or joined before the pilot. The dashboard's population.
+          Pilot eligible or joined before the pilot, and not a staff or test
+          account. The dashboard's population.
         databricks_tags:
           open: "true"
         data_tests:
