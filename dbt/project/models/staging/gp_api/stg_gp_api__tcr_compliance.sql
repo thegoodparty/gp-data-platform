@@ -9,7 +9,7 @@ select
     updated_at::timestamp_ntz as updated_at,
     campaign_id,
     tdlc_number,
-    postaladdress,
+    `postalAddress` as postaladdress,
     committee_name,
     website_domain,
     peerly_identity_id,
