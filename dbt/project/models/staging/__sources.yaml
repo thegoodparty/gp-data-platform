@@ -6967,6 +6967,12 @@ sources:
             config:
               meta:
                 sensitive: identifier
+          # Holds the reviewer's email instead of a Clerk subject id on rows
+          # where reviewer_email is null.
+          - name: reviewer_clerk_sub
+            config:
+              meta:
+                sensitive: identifier
         description: gp-api table `annotation_review`
       - name: artifact_feedback
         description: gp-api table `artifact_feedback`
@@ -6975,6 +6981,12 @@ sources:
         # masked like the Amplitude cohort owners.
         columns:
           - name: reviewer_email
+            config:
+              meta:
+                sensitive: identifier
+          # Holds the reviewer's email instead of a Clerk subject id on rows
+          # where reviewer_email is null.
+          - name: reviewer_clerk_sub
             config:
               meta:
                 sensitive: identifier
