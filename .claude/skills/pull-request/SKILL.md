@@ -1,6 +1,8 @@
 ---
 name: pull-request
-description: Open or update a pull request and drive it through the delegate-reviewer bot until it approves — trigger the review, judge each requested change on its merits, push back with evidence on findings that are wrong or overly picky, and report approval plus CI state. Use whenever opening a PR in this repo, pushing an update to one, or asked to get a PR reviewed, approved, or ready to merge.
+description: Open or update a pull request and drive it through the delegate-reviewer bot until it approves — trigger the review, judge each requested change on its merits, push back with evidence on findings that are wrong or overly picky, and report approval plus CI state. Use whenever opening a PR in this repo, pushing an update to one, or asked to get a PR reviewed, approved, or ready to merge. Runs in a forked subagent that cannot see this chat and pushes fixes to the branch, so pass the PR number (or the branch and a PR body file), the checkout holding the branch, and why the change is shaped as it is, and leave the branch alone until it reports.
+context: fork
+argument-hint: "<PR number | branch + body file> <checkout path> [rationale or spec path]"
 ---
 
 # Pull request
@@ -8,6 +10,27 @@ description: Open or update a pull request and drive it through the delegate-rev
 Open the PR, then loop with the delegate reviewer until it approves. The loop is the job; a PR is not done because the code is written.
 
 Conventions for branch names, PR titles, and keeping ticket ids out of committed code live in `dbt/project/CLAUDE.md`. Read it rather than guessing.
+
+## Running as a fork
+
+In Claude Code this skill runs in a forked subagent (`context: fork`), so the review rounds stay out of the caller's chat. The fork sees none of that chat, and judging a finding on its merits needs to know why the change looks the way it does. So the arguments (appended to the end of this prompt as `ARGUMENTS:`) must carry:
+
+- **The PR number**, or for a new PR the branch and the path to a drafted PR body. The caller drafts the body because it holds the verification numbers.
+- **The checkout** that has the branch checked out, as an absolute path. In a fork, `cd` doesn't carry from one Bash call to the next, so start every Bash call with `cd <checkout> &&`. For a new PR, push the branch (`git push -u origin <branch>`) before `gh pr create --head <branch>`, because `--head` skips the push and a fork can't answer gh's push prompt.
+- **The rationale**: why the change is shaped as it is, owner rulings, and findings already declined. A path to a spec or ticket folder that holds them works too.
+
+A relative path in the arguments is relative to the folder the fork starts in, so make each one absolute before the first `cd`. If the checkout is missing, or the PR number and the branch both are, stop and return one line saying what to pass. If the rationale is missing, carry on, but return every judgment call instead of deciding it.
+
+Fix real defects and decline claims you can disprove with evidence, as step 4 says. Stop the loop and return to the caller, without changing code, when a finding:
+
+- would contradict the rationale or an owner ruling;
+- needs someone else's decision;
+- can't be settled with a query, a doc or the code; or
+- comes back after you declined it twice.
+
+Never merge, approve, or request reviewers.
+
+Return at most about 300 words: the review state, each check from `gh pr checks`, the head commit, what changed in each round, each decline with its reason, and any open items for the caller.
 
 ## 1. Before you open or update
 
