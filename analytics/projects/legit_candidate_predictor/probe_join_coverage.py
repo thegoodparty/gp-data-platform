@@ -1,5 +1,9 @@
 """DATA-2239 Area 2 step 0b: measure the join rate of every candidate feature source.
 
+Historical: gp-api dropped user.has_password (omni #4611), so stg_gp_api__user no longer
+has the column and this script's has_password query fails if rerun. Kept as a record of
+the DATA-2239 analysis.
+
 A source is only worth building if it actually reaches the predictor population. Each probe
 re-derives the working-set population in SQL (same filter as build_working_set.py) and reports
 coverage, not row dumps. Aggregate output only: no individual voter or user records leave the

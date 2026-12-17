@@ -44,7 +44,7 @@ Every row is a probe result, with the probe name in the last column.
 
 | Source | Join key | Coverage of 20,478 | Verdict | Probe |
 |---|---|---|---|---|
-| gp_api user table | `user.id = user_id` | 100% (phone 99.6%, avatar 5.9%, has_password 42.7%, meta_data 100%) | build it, cheap | `user_table`, `user_meta` |
+| gp_api user table | `user.id = user_id` | 100% (phone 99.6%, avatar 5.9%, has_password 42.7% (column since dropped, omni #4611), meta_data 100%) | build it, cheap | `user_table`, `user_meta` |
 | BR position attributes | `position.database_id = br_position_id` | 88.0% (18,018; = the decidable population) | build it, best untapped race context | `race_priors` |
 | HubSpot **companies** (candidacy grain) | `hubspot_id = companies.id` | **96.6%** (19,791 users) | build it, this is what `hubspot_id` actually is | ad hoc, section 3 |
 | HubSpot **contacts** (person grain) | `candidacy.hubspot_contact_id` | **99.9%** (20,458 users) | build it, but only the fields nothing else already has | `hubspot_keys`, `hubspot_fields_email` |
