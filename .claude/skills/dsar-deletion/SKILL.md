@@ -19,6 +19,14 @@ These came out of legal review on the first request. Do not re-open them per req
   record a subject-to-`LALVOTERID` link anywhere.
 - Vendor civic records (BallotReady, DDHQ, TechSpeed) are public records outside our
   control. We filter them at staging rather than chasing deletes through the vendor.
+- gp-api owns deleting gp-api data. The app is responsible for finding and deleting
+  the requester's rows in every table, including tables with no foreign key to `user`
+  and uploaded contact lists that are not keyed to a person. The CDC mirror propagates
+  the Postgres delete to Databricks, and a full refresh of the models downstream of the
+  mirror removes the row, so gp-api tables are not swept through the register. Only
+  `user` and `campaign` filter; the other `stg_gp_api__*` views do not, and a new one
+  does not need to. If gp-api does not delete a row, it stays in Databricks. That is an
+  accepted risk, and the fix belongs in the app.
 - Stripe rows stay for financial recordkeeping. Anonymize the name, email and billing
   address; keep the transaction.
 - No third-party notification is required.

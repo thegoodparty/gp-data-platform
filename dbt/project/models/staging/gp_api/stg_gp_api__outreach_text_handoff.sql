@@ -1,0 +1,23 @@
+select
+    id,
+    created_at::timestamp_ntz as created_at,
+    updated_at::timestamp_ntz as updated_at,
+    outreach_id,
+    handler,
+    status,
+    mode,
+    send_at::timestamp_ntz as send_at,
+    time_zone,
+    replies_submitted_at::timestamp_ntz as replies_submitted_at,
+    needs_human_at::timestamp_ntz as needs_human_at,
+    needs_human_reason,
+    api_campaign_id,
+    api_step,
+    load_skips,
+    loaded_count,
+    preview_sent_at::timestamp_ntz as preview_sent_at,
+    recipient_count,
+    recipient_csv_key,
+    sending_phone_number,
+    sent_at::timestamp_ntz as sent_at
+from {{ source("gp_api", "outreach_text_handoff") }}

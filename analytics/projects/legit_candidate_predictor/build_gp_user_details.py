@@ -1,5 +1,9 @@
 """DATA-2239 Area 2 build 3: gp_api user leftovers + creation-time campaign `details` keys.
 
+Historical: gp-api dropped user.has_password (omni #4611), so stg_gp_api__user no longer
+has the column and this script's has_password query fails if rerun. Kept as a record of
+the DATA-2239 analysis.
+
 Catalog item 3 (SOURCE_CATALOG 4.6). Everything here is product-side and 100%-reach on the user
 table; the details keys are per-key coverage (58-92%). Pass-B rests on the "written once at
 campaign creation" claim, which `audit_details_mutability.py` validates on the post-2026-04-13

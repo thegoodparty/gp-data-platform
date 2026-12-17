@@ -11,7 +11,6 @@ select
     meta_data:customerid::string as stripe_customer_id,
     created_at::timestamp_ntz as created_at,
     first_name,
-    updated_at::timestamp_ntz as updated_at,
-    has_password
+    updated_at::timestamp_ntz as updated_at
 from {{ source("gp_api", "user") }}
 where {{ dsar_first_party_not_suppressed("id", "gp_api_user_id", "email", "phone") }}

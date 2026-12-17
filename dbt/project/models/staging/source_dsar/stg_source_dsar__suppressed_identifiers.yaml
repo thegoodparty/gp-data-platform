@@ -3,6 +3,9 @@ models:
     description: >
       Identifiers of people who asked for their data to be deleted. Presence means
       suppress: staging models filter every row here through `dsar_not_suppressed`.
+      gp-api staging is the exception. The gp-api app owns deleting the requester's
+      rows in every table, including tables with no `user` key, and the CDC mirror
+      propagates those deletes, so only `user` and `campaign` filter there.
       Only the identifier columns are exposed so the requester's name stays in the
       source table.
     columns:

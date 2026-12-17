@@ -41,6 +41,11 @@ Part of the **win-analytics-knowledge** skill. Slicing the Win population.
 
 ## Account provenance (join to `dbt.stg_gp_api__user`)
 
+**No longer available.** gp-api dropped `user.has_password` (omni #4611), and
+`stg_gp_api__user` no longer has the column. The rest of this section records what the flag
+meant and what the DATA-2239 and DATA-2247 work found. For channel today, use the HubSpot
+sales-touch check described below, which works for accounts of any age.
+
 `has_password` is the **signup-channel** dimension **for accounts created before 2026-04-01**, and
 the strongest Win engagement predictor measured on that population (CV AUC 0.70 power, 0.79 touch;
 ranked first in every subset where it varies). It is not on `users_win_candidacy` - join from the

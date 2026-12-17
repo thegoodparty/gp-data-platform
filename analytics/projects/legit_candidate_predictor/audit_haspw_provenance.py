@@ -1,5 +1,9 @@
 """DATA-2239: usr_has_password provenance audit (CRM-created-account hypothesis).
 
+Historical: gp-api dropped user.has_password (omni #4611), so stg_gp_api__user no longer
+has the column and this script's has_password query fails if rerun. Kept as a record of
+the DATA-2239 analysis.
+
 Sniff test found has_password at 42.7% in the working set against 67-80% era rates: the
 office-declared corroborated population is disproportionately password-less. Hypothesis: a
 password-less account is often CRM/sales-created (the no-browser 2025 wave), and those users

@@ -1,0 +1,21 @@
+select
+    id,
+    elected_office_id,
+    title,
+    description,
+    source,
+    source_campaign_position_id,
+    archived_at::timestamp_ntz as archived_at,
+    created_at::timestamp_ntz as created_at,
+    updated_at::timestamp_ntz as updated_at,
+    source_community_issue_id,
+    current_step,
+    next_action,
+    status,
+    first_win,
+    first_win_source,
+    focused_at::timestamp_ntz as focused_at,
+    recap_line,
+    resident_interest,
+    resident_interest_source
+from {{ source("gp_api", "priority") }}
