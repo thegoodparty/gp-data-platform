@@ -5328,6 +5328,14 @@ models:
         description: Outcome of the most recent Win to Serve meeting.
         databricks_tags:
           open: "true"
+      - name: latest_pilot_meeting_outcome
+        description: >
+          Outcome of the official's most recent past HubSpot meeting of any type
+          since the pilot outreach began (the day after the 2026 general election).
+          CaS logs most Serve calls as ordinary meetings, so this catches no-shows
+          that carry no Serve outcome.
+        databricks_tags:
+          open: "true"
       - name: has_meeting_booked
         description: Stage 2. Ever booked a Win to Serve meeting, or Serve Onboarded is Onboarded.
         databricks_tags:
@@ -5342,8 +5350,9 @@ models:
           - not_null
       - name: is_meeting_stalled
         description: >
-          Booked but not attended, and the last meeting was a no-show or
-          cancellation, or Serve Onboarded is Declined or Unreachable. A stalled
+          Not attended, and the last Serve meeting was a no-show or cancellation,
+          or (for an eligible official) the last meeting since the pilot outreach
+          began was, or Serve Onboarded is Declined or Unreachable. A stalled
           official sits at stage 1, not stage 2.
         databricks_tags:
           open: "true"

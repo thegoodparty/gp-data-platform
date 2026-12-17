@@ -108,6 +108,24 @@ with
         group by 1
     ),
 
+    -- Most Win to Serve calls are logged as an ordinary meeting type with an
+    -- ordinary no-show outcome, so a Serve outcome alone misses them. After the
+    -- general election, when the pilot outreach began, an eligible official's
+    -- meetings are the Serve call, so their latest one counts as the call's outcome.
+    pilot_meetings_by_contact as (
+        select
+            contact_id as hubspot_contact_id,
+            max_by(
+                m.meeting_outcome, m.meeting_start_at
+            ) as latest_pilot_meeting_outcome
+        from {{ ref("stg_hubspot__meetings") }} as m
+        lateral view explode(m.contact_ids) as contact_id
+        where
+            m.meeting_start_at >= '2026-11-04'
+            and m.meeting_start_at < current_timestamp()
+        group by 1
+    ),
+
     panels as (
         select id as panel_id, organization_slug, status, approved_at, ready_at
         from {{ source("gp_api_pg", "managed_civic_panel") }}
@@ -223,6 +241,7 @@ with
             m.meeting_booked_at,
             m.meeting_attended_at,
             m.latest_meeting_outcome,
+            pm.latest_pilot_meeting_outcome,
             coalesce(
                 m.meeting_booked_at is not null
                 or c.serve_onboarded_status = 'Onboarded',
@@ -238,6 +257,15 @@ with
             not has_meeting_attended
             and coalesce(
                 m.latest_meeting_outcome in ('NO_SHOW', 'SERVE - NO SHOW', 'CANCELED')
+                or (
+                    is_pilot_eligible
+                    and pm.latest_pilot_meeting_outcome in (
+                        'NO_SHOW',
+                        'SERVE - NO SHOW',
+                        'CAS - ONBOARDING NO SHOW',
+                        'CANCELED'
+                    )
+                )
                 or c.serve_onboarded_status in ('Declined', 'Unreachable'),
                 false
             ) as is_meeting_stalled,
@@ -287,6 +315,9 @@ with
         left join contact_companies as c on c.hubspot_contact_id = j.hubspot_contact_id
         left join
             meetings_by_contact as m on m.hubspot_contact_id = j.hubspot_contact_id
+        left join
+            pilot_meetings_by_contact as pm
+            on pm.hubspot_contact_id = j.hubspot_contact_id
         left join panels as p on p.organization_slug = o.organization_slug
         left join panel_full as f on f.panel_id = p.panel_id
         left join panel_waves as w on w.panel_id = p.panel_id
