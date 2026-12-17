@@ -7,7 +7,7 @@
                 dbt run-operation inspect_data --args '{"model": "my_model_name"}'
 
             For sources:
-                dbt run-operation inspect_data --args '{"source_name": "airbyte_source", "table_name": "gp_api_db_campaign"}'
+                dbt run-operation inspect_data --args '{"source_name": "gp_api", "table_name": "campaign"}'
 
         Parameters:
             model: Name of the dbt model (without ref())

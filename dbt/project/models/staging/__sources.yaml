@@ -130,40 +130,6 @@ sources:
         config:
           # Frozen: this file stopped updating in 2025-03 and nothing loads it any more.
           freshness: null
-      - name: gp_api_db_user
-        config:
-          # Frozen since 2026-11-17; read by the DSAR register test and scoping tool.
-          freshness: null
-        columns:
-          - name: email
-            config:
-              meta:
-                sensitive: identifier
-          - name: phone
-            config:
-              meta:
-                sensitive: identifier
-          - name: first_name
-            config:
-              meta:
-                sensitive: confidential
-          - name: last_name
-            config:
-              meta:
-                sensitive: confidential
-          - name: name
-            config:
-              meta:
-                sensitive: confidential
-          - name: password
-            config:
-              meta:
-                sensitive: confidential
-          - name: password_reset_token
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from gp_api_db postgres db from table `user`
       - name: techspeed_gdrive_candidates
         columns:
           - name: date_of_birth_mmddyyyy

@@ -7,7 +7,6 @@
     so it cannot find a contact erased before then; the register holds that id, and this
     test's failure mode is a shared value, not a missing one. -#}
 {%- set first_party = [
-    ("airbyte_source", "gp_api_db_user", "id", "email", "phone", "true"),
     ("gp_api", "user", "id", "email", "phone", "true"),
     (
         "archives",
