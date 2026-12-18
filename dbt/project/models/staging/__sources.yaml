@@ -7344,6 +7344,10 @@ sources:
         description: gp-api table `outreach_email_reply`
       - name: outreach_email_sender
         columns:
+          - name: pending_forward_token_hash
+            config:
+              meta:
+                sensitive: confidential
           - name: forward_to_email
             config:
               meta:
@@ -7399,6 +7403,11 @@ sources:
                 sensitive: identifier
         description: gp-api table `outreach_text_recipient`
       - name: peerly_phone_list
+        columns:
+          - name: token
+            config:
+              meta:
+                sensitive: confidential
         description: gp-api table `peerly_phone_list`
       - name: peerly_phone_list_recipient
         columns:
