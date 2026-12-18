@@ -190,10 +190,25 @@ def read_databricks_table(
     return column_names, _batch_iterator()
 
 
+class DatabricksStatementError(RuntimeError):
+    """A statement failure whose raw server text was suppressed."""
+
+
 def execute_with_retry(
-    cursor, query, parameters: dict | None = None, max_retries: int = 6, retry_delay: int = 30
+    cursor,
+    query,
+    parameters: dict | None = None,
+    max_retries: int = 6,
+    retry_delay: int = 30,
+    *,
+    redact_error_details: bool = False,
 ) -> None:
-    """Execute `query`, retrying transient 5xx errors (e.g. warehouse cold start)."""
+    """Execute `query`, retrying transient 5xx errors (e.g. warehouse cold start).
+
+    With `redact_error_details`, the exception text is inspected in memory only to
+    classify the fault; logs and the raised error carry the exception type and retry
+    metadata without the server message, which can echo submitted row values.
+    """
     for attempt in range(max_retries):
         try:
             cursor.execute(query, parameters)
@@ -202,14 +217,28 @@ def execute_with_retry(
             msg = str(e)
             transient = "status code 5" in msg or "Service Unavailable" in msg
             if not transient or attempt == max_retries - 1:
+                if redact_error_details:
+                    raise DatabricksStatementError(
+                        f"Databricks statement failed ({type(e).__name__}) after "
+                        f"{attempt + 1}/{max_retries} attempt(s); details suppressed"
+                    ) from None
                 raise
-            logger.warning(
-                "Databricks execute attempt %d/%d hit transient error: %s. Retrying in %ds...",
-                attempt + 1,
-                max_retries,
-                msg,
-                retry_delay,
-            )
+            if redact_error_details:
+                logger.warning(
+                    "Databricks execute attempt %d/%d hit transient %s; retrying in %ds",
+                    attempt + 1,
+                    max_retries,
+                    type(e).__name__,
+                    retry_delay,
+                )
+            else:
+                logger.warning(
+                    "Databricks execute attempt %d/%d hit transient error: %s. Retrying in %ds...",
+                    attempt + 1,
+                    max_retries,
+                    msg,
+                    retry_delay,
+                )
             time.sleep(retry_delay)
 
 
