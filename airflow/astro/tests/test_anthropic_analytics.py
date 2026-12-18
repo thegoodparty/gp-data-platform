@@ -1032,7 +1032,7 @@ def test_a_storage_failure_writes_no_completion_marker():
         fail_when=lambda params: "extracted_at_0" in params and "attempt_id_0" in params
     )
 
-    with pytest.raises(RuntimeError, match="storage"):
+    with pytest.raises(RuntimeError, match="details suppressed"):
         load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", _windows(start, end))
 
     assert _marker_calls(connection) == []
@@ -1097,3 +1097,85 @@ def test_landing_schema_must_be_catalog_dot_schema():
             _windows(date(2026, 10, 1), date(2026, 10, 2)),
             dry_run=True,
         )
+
+
+def test_write_retry_logs_and_raises_without_raw_error_details(monkeypatch, caplog):
+    """A transient write failure retries, and neither the warning log nor a final
+    surfaced error carries synthetic payload text embedded in the driver exception."""
+    import logging as _logging
+
+    from include.custom_functions import databricks_utils as _dbx
+
+    monkeypatch.setattr(_dbx.time, "sleep", lambda seconds: None)
+    secret = "synthetic-sensitive-token-123"
+
+    class FailingCursor(FakeBoundaryCursor):
+        def __init__(self, connection):
+            super().__init__(connection)
+            self.attempts = 0
+
+        def execute(self, query, parameters=None):
+            self.attempts += 1
+            if self.attempts < 2:
+                raise RuntimeError(f"transient status code 503 for {secret}")
+            return super().execute(query, parameters)
+
+    class RetryConnection(FakeConnection):
+        def cursor(self):
+            return FailingCursor(self)
+
+    day = date(2026, 10, 1)
+    end = day + timedelta(days=1)
+    session = FakeSession(FixtureApi(day, end).handle)
+    connection = RetryConnection()
+    caplog.set_level(_logging.WARNING)
+
+    load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", _windows(day, end))
+
+    assert connection.calls, "the write must eventually run"
+    assert secret not in caplog.text
+    assert _marker_calls(connection), "a successful retry still completes the attempt"
+
+    class AlwaysFailingCursor(FakeBoundaryCursor):
+        def execute(self, query, parameters=None):
+            raise RuntimeError(f"status code 503 for {secret}")
+
+    class AlwaysFailingConnection(FakeConnection):
+        def cursor(self):
+            return AlwaysFailingCursor(self)
+
+    caplog.clear()
+    connection = AlwaysFailingConnection()
+    with pytest.raises(RuntimeError) as raised:
+        load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", _windows(day, end))
+
+    assert secret not in str(raised.value)
+    assert secret not in caplog.text
+    assert _marker_calls(connection) == []
+
+
+def test_nontransient_write_failure_raises_without_raw_error_details(caplog):
+    import logging as _logging
+
+    secret = "synthetic-sensitive-token-456"
+
+    class FailingCursor(FakeBoundaryCursor):
+        def execute(self, query, parameters=None):
+            raise RuntimeError(f"bad request for {secret}")
+
+    class FailingConnection(FakeConnection):
+        def cursor(self):
+            return FailingCursor(self)
+
+    day = date(2026, 10, 1)
+    end = day + timedelta(days=1)
+    session = FakeSession(FixtureApi(day, end).handle)
+    connection = FailingConnection()
+    caplog.set_level(_logging.WARNING)
+
+    with pytest.raises(RuntimeError) as raised:
+        load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", _windows(day, end))
+
+    assert secret not in str(raised.value)
+    assert secret not in caplog.text
+    assert _marker_calls(connection) == []

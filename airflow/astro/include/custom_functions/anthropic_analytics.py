@@ -791,7 +791,7 @@ def _insert_rows(
                     f" WHERE NOT EXISTS (SELECT 1 FROM {relation} AS existing "
                     f"WHERE existing.`attempt_id` = src.`attempt_id` AND {key_match})"
                 )
-            execute_with_retry(cursor, sql, parameters=parameters)
+            execute_with_retry(cursor, sql, parameters=parameters, redact_error_details=True)
     logger.info("%s: landed %d rows", table, len(rows))
 
 
@@ -802,6 +802,7 @@ def _require_schema(cursor, catalog: str, schema: str) -> None:
         "select 1 from system.information_schema.schemata "
         "where catalog_name = :catalog and schema_name = :schema",
         {"catalog": catalog, "schema": schema},
+        redact_error_details=True,
     )
     if cursor.fetchone() is None:
         raise AnthropicError(f"landing schema {catalog}.{schema} is missing or inaccessible to the loader")
@@ -818,6 +819,7 @@ def ensure_landing_tables(connection, catalog: str, schema: str) -> None:
                 cursor,
                 f"CREATE TABLE IF NOT EXISTS {landing_relation(catalog, schema, table)} "
                 f"({column_sql}) CLUSTER BY AUTO",
+                redact_error_details=True,
             )
 
 
@@ -846,6 +848,7 @@ def write_completion_marker(
                 "bounds_0": json.dumps(bounds, sort_keys=True),
                 "coverage_0": json.dumps(coverage, sort_keys=True),
             },
+            redact_error_details=True,
         )
     logger.info("anthropic_analytics_runs: marker written for attempt %s", attempt_id)
 
