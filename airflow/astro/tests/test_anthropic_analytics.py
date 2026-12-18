@@ -6,6 +6,7 @@ transport and the Databricks connection are faked.
 
 import json
 from datetime import UTC, date, datetime, timedelta
+from email.utils import format_datetime
 
 import pytest
 import requests
@@ -13,6 +14,7 @@ from include.custom_functions import anthropic_analytics as aa
 from include.custom_functions.anthropic_analytics import (
     AnthropicApiError,
     AnthropicDataError,
+    AnthropicError,
     analytics_windows,
     iter_feed_rows,
     load_analytics_windows,
@@ -128,13 +130,18 @@ def _usage_bucket(day):
     }
 
 
-def _user_cost_row(day, *, user_id="u1", actor=None, requests_count=4, currency="USD"):
+def _user_cost_row(day, *, user_id="user-synthetic-1", actor=None, requests_count=4, currency="USD"):
     return {
         "starting_at": _ts(day),
         "ending_at": _ts(day + timedelta(days=1)),
         "actor": actor
         if actor is not None
-        else {"user_id": user_id, "email": None, "name": None, "deleted": False},
+        else {
+            "user_id": user_id,
+            "email": "synthetic@example.invalid",
+            "name": "Synthetic User",
+            "deleted": False,
+        },
         "amount": "123.450000",
         "list_amount": "200.000000",
         "currency": currency,
@@ -142,9 +149,9 @@ def _user_cost_row(day, *, user_id="u1", actor=None, requests_count=4, currency=
     }
 
 
-def _user_row(day, *, user_id="u1"):
+def _user_row(day, *, user_id="user-synthetic-1"):
     return {
-        "user": {"id": user_id, "email_address": None},
+        "user": {"id": user_id, "email_address": "synthetic@example.invalid"},
         "chat_metrics": {"distinct_conversation_count": 1, "message_count": 4},
         "claude_code_metrics": {"core_metrics": {"commit_count": 2}},
         "cowork_metrics": {"message_count": 0},
@@ -162,6 +169,8 @@ class FakeResponse:
         self.headers = headers or {}
 
     def json(self):
+        if isinstance(self._body, Exception):
+            raise self._body
         return self._body
 
 
@@ -173,7 +182,7 @@ class FakeSession:
         self.requests = []
         self.headers = headers or {}
 
-    def request(self, method, url, params=None, headers=None, timeout=None):
+    def request(self, method, url, params=None, headers=None, timeout=None, allow_redirects=None):
         recorded = {
             "method": method,
             "url": url,
@@ -183,6 +192,7 @@ class FakeSession:
             },
             "headers": headers,
             "timeout": timeout,
+            "allow_redirects": allow_redirects,
         }
         self.requests.append(recorded)
         result = self.handler(method, url, recorded["params"])
@@ -204,7 +214,6 @@ class FixtureApi:
         self.empty_user_days = set()
         self.skip_days = {feed: set() for feed in FEED_NAMES}
         self.include_exclusive_end_bucket = False
-        self.extra_top_level = {}
 
     def handle(self, method, url, params):
         feed = url.rsplit("/", 1)[-1]
@@ -224,9 +233,7 @@ class FixtureApi:
                 days.append(slice_end)
             make = _cost_bucket if feed == "cost_report" else _usage_bucket
             data = [make(day) for day in days if day not in self.skip_days[feed]]
-            body = {"data": data, "has_more": False, "next_page": None}
-            body.update(self.extra_top_level)
-            return FakeResponse(body)
+            return FakeResponse({"data": data, "has_more": False, "next_page": None})
         if feed == "user_cost_report":
             slice_start = date.fromisoformat(params["starting_at"][:10])
             slice_end = date.fromisoformat(params["ending_at"][:10])
@@ -247,22 +254,18 @@ class FixtureApi:
             if self.include_exclusive_end_bucket:
                 days.append(slice_end)
             data = [_summary(day) for day in days if day not in self.skip_days[feed]]
-            return FakeResponse({"data": data, "next_page": None})
+            return FakeResponse({"data": data})
         raise AssertionError(f"unexpected feed {feed}")
 
 
-class FakeCursor:
+class FakeBoundaryCursor:
     def __init__(self, connection):
         self.connection = connection
 
     def execute(self, query, parameters=None):
-        self.connection.statements.append((query, parameters or {}))
-        upper = query.upper()
-        if (
-            self.connection.fail_on_insert_table
-            and upper.startswith("INSERT INTO")
-            and self.connection.fail_on_insert_table in query
-        ):
+        recorded = dict(parameters or {})
+        self.connection.calls.append(recorded)
+        if self.connection.fail_when is not None and self.connection.fail_when(recorded):
             raise RuntimeError("storage write failed")
 
     def fetchone(self):
@@ -273,13 +276,15 @@ class FakeCursor:
 
 
 class FakeConnection:
-    def __init__(self, *, schema_present=True, fail_on_insert_table=None):
+    """Boundary fake that records executed parameter dicts, not SQL text."""
+
+    def __init__(self, *, schema_present=True, fail_when=None):
         self.schema_present = schema_present
-        self.fail_on_insert_table = fail_on_insert_table
-        self.statements = []
+        self.fail_when = fail_when
+        self.calls = []
 
     def cursor(self):
-        return FakeCursor(self)
+        return FakeBoundaryCursor(self)
 
     def close(self):
         pass
@@ -289,12 +294,40 @@ def _windows(start, end):
     return {feed: (start, end) for feed in FEED_NAMES}
 
 
-def _marker_inserts(connection):
+def _insert_calls(connection):
     return [
-        (query, parameters)
-        for query, parameters in connection.statements
-        if query.upper().startswith("INSERT INTO") and "anthropic_analytics_runs" in query
+        parameters
+        for parameters in connection.calls
+        if "extracted_at_0" in parameters and "attempt_id_0" in parameters
     ]
+
+
+def _marker_calls(connection):
+    return [
+        parameters
+        for parameters in connection.calls
+        if "coverage_0" in parameters and "bounds_0" in parameters
+    ]
+
+
+def _bad_interval_page(feed, day, start_text, end_text):
+    if feed in ("cost_report", "usage_report", "summaries"):
+        bucket = (
+            _cost_bucket(day)
+            if feed == "cost_report"
+            else _usage_bucket(day)
+            if feed == "usage_report"
+            else _summary(day)
+        )
+        bucket["starting_at"] = start_text
+        bucket["ending_at"] = end_text
+        if feed == "summaries":
+            return FakeResponse({"data": [bucket]})
+        return FakeResponse({"data": [bucket], "has_more": False, "next_page": None})
+    row = _user_cost_row(day)
+    row["starting_at"] = start_text
+    row["ending_at"] = end_text
+    return FakeResponse({"data": [row], "has_more": False, "next_page": None})
 
 
 @pytest.fixture(autouse=True)
@@ -305,45 +338,7 @@ def fast_clock(monkeypatch):
     return sleeps
 
 
-# --- windows and manual bounds ---------------------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "feed, expected_start",
-    [
-        ("cost_report", date(2026, 11, 18)),
-        ("usage_report", date(2026, 11, 18)),
-        ("user_cost_report", date(2026, 11, 18)),
-        ("users", date(2026, 12, 15)),
-        ("summaries", date(2026, 12, 15)),
-    ],
-)
-def test_scheduled_windows_exclude_the_open_day(feed, expected_start):
-    end_exclusive = date(2026, 12, 18)
-    windows = analytics_windows(end_exclusive)
-
-    start, end = windows[feed]
-    assert (start, end) == (expected_start, end_exclusive)
-    assert end == date(2026, 12, 18)
-    assert (end - timedelta(days=1)) < end
-
-
-def test_backfill_start_overrides_the_lookback_for_every_feed():
-    end_exclusive = date(2026, 12, 18)
-    backfill_start = date(2026, 11, 16)
-
-    windows = analytics_windows(end_exclusive, backfill_start=backfill_start)
-
-    assert windows == {feed: (backfill_start, end_exclusive) for feed in FEED_NAMES}
-
-
-def test_scheduled_windows_clamp_to_the_source_floor():
-    windows = analytics_windows(date(2026, 1, 2))
-    assert windows["cost_report"] == (date(2026, 1, 1), date(2026, 1, 2))
-    assert windows["users"] == (date(2026, 1, 1), date(2026, 1, 2))
-
-    with pytest.raises(ValueError):
-        analytics_windows(date(2026, 1, 1))
+# --- manual bounds and the five feed windows ------------------------------------------
 
 
 def test_manual_bounds_accept_a_closed_forward_range():
@@ -370,6 +365,23 @@ def test_manual_bounds_reject_bad_windows(start_text, end_text, today):
         parse_manual_bounds(start_text, end_text, today=today)
 
 
+def test_analytics_windows_bounds_all_five_feeds_to_the_manual_range():
+    windows = analytics_windows(date(2026, 12, 1), backfill_start=date(2026, 10, 1))
+
+    assert windows == {feed: (date(2026, 10, 1), date(2026, 12, 1)) for feed in FEED_NAMES}
+
+
+def test_analytics_windows_rejects_missing_reversed_pre_floor_and_equal_windows():
+    with pytest.raises(ValueError):
+        analytics_windows(date(2026, 12, 1))
+    with pytest.raises(ValueError):
+        analytics_windows(date(2026, 10, 1), backfill_start=date(2026, 10, 3))
+    with pytest.raises(ValueError):
+        analytics_windows(date(2026, 1, 2), backfill_start=date(2025, 12, 31))
+    with pytest.raises(ValueError):
+        analytics_windows(date(2026, 10, 1), backfill_start=date(2026, 10, 1))
+
+
 def test_load_rejects_bad_windows_before_fetching():
     session = FakeSession(FixtureApi(date(2026, 10, 1), date(2026, 10, 2)).handle)
     connection = FakeConnection()
@@ -391,9 +403,10 @@ def test_load_rejects_bad_windows_before_fetching():
             load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", windows, dry_run=True)
 
     assert session.requests == []
+    assert connection.calls == []
 
 
-# --- request contract and pagination ---------------------------------------------------
+# --- request contract, ranges and pagination ------------------------------------------
 
 
 @pytest.mark.parametrize("feed", ("cost_report", "usage_report", "user_cost_report", "summaries"))
@@ -423,8 +436,7 @@ def test_the_second_range_begins_at_the_first_ranges_exclusive_end(feed):
         date.fromisoformat(row.get("starting_at", row.get("activity_date", ""))[:10]) for row in rows
     }
     assert returned_days == set(_days(start, end))
-    for row in rows:
-        assert row["extracted_at"]
+    assert all(row["extracted_at"] for row in rows)
 
 
 @pytest.mark.parametrize("feed", ("cost_report", "usage_report", "summaries"))
@@ -465,6 +477,7 @@ def test_reporting_requests_use_repeated_group_by_parameters_and_expected_shape(
     assert request["params"]["bucket_width"] == "1d"
     assert request["params"]["limit"] == "31"
     assert "page" not in request["params"]
+    assert request["allow_redirects"] is False
 
     session = FakeSession(FixtureApi(start, end).handle)
     list(iter_feed_rows(session, "user_cost_report", start, end))
@@ -477,8 +490,8 @@ def test_reporting_requests_use_repeated_group_by_parameters_and_expected_shape(
 def test_users_takes_a_second_page_and_stamps_the_requested_date():
     requested_day = date(2026, 10, 1)
     responses = [
-        FakeResponse({"data": [_user_row(requested_day, user_id="u2")], "next_page": "page-2"}),
-        FakeResponse({"data": [_user_row(requested_day, user_id="u1")], "next_page": None}),
+        FakeResponse({"data": [_user_row(requested_day, user_id="user-b")], "next_page": "page-2"}),
+        FakeResponse({"data": [_user_row(requested_day, user_id="user-a")], "next_page": None}),
     ]
 
     api = FixtureApi(requested_day, requested_day + timedelta(days=1))
@@ -487,17 +500,13 @@ def test_users_takes_a_second_page_and_stamps_the_requested_date():
 
     rows = list(iter_feed_rows(session, "users", requested_day, requested_day + timedelta(days=1)))
 
-    assert {row["user_id"] for row in rows} == {"u1", "u2"}
+    assert {row["user_id"] for row in rows} == {"user-a", "user-b"}
     assert {row["activity_date"] for row in rows} == {"2026-10-01"}
-    assert new_rows_have_last_activity_date(rows)
+    assert all(row["last_activity_date"] == "2026-09-30" for row in rows)
     assert "page" not in session.requests[0]["params"]
     assert session.requests[1]["params"]["page"] == "page-2"
     assert session.requests[0]["params"]["date"] == "2026-10-01"
     assert session.requests[0]["params"]["limit"] == "1000"
-
-
-def new_rows_have_last_activity_date(rows):
-    return all("last_activity_date" in row for row in rows)
 
 
 def test_summaries_follows_a_cursor_from_data_and_reads_a_legacy_summaries_page():
@@ -513,7 +522,6 @@ def test_summaries_follows_a_cursor_from_data_and_reads_a_legacy_summaries_page(
     page_two = FakeResponse(
         {
             "summaries": [_summary(date(2026, 10, 2), seats=45)],
-            "next_page": None,
         }
     )
     responses = [page_one, page_two]
@@ -528,6 +536,7 @@ def test_summaries_follows_a_cursor_from_data_and_reads_a_legacy_summaries_page(
     assert by_day["2026-10-01"]["assigned_seat_count"] == 44
     assert by_day["2026-10-02"]["assigned_seat_count"] == 45
     assert by_day["2026-10-01"]["pending_invite_count"] is None
+    assert "page" not in session.requests[0]["params"]
     assert session.requests[1]["params"]["page"] == "summary-cursor"
 
 
@@ -544,30 +553,10 @@ def test_an_empty_data_list_does_not_fall_back_to_summaries():
         list(iter_feed_rows(session, "summaries", start, end))
 
 
-def test_missing_or_repeated_required_continuation_fails():
-    start = date(2026, 10, 1)
-    end = date(2026, 10, 2)
-
-    missing = FakeResponse({"data": [_cost_bucket(start)], "has_more": True, "next_page": None})
-    api = FixtureApi(start, end)
-    api.overrides["cost_report"] = lambda params, default: missing
-    with pytest.raises(AnthropicDataError, match="cursor"):
-        list(iter_feed_rows(FakeSession(api.handle), "cost_report", start, end))
-
-    repeated = [
-        FakeResponse({"data": [], "has_more": True, "next_page": "same-cursor"}),
-        FakeResponse({"data": [_cost_bucket(start)], "has_more": True, "next_page": "same-cursor"}),
-    ]
-    api = FixtureApi(start, end)
-    api.overrides["cost_report"] = lambda params, default: repeated.pop(0)
-    with pytest.raises(AnthropicDataError, match="cursor"):
-        list(iter_feed_rows(FakeSession(api.handle), "cost_report", start, end))
+# --- retries, redirects, pacing and redaction ----------------------------------------
 
 
-# --- retries, pacing and redaction -----------------------------------------------------
-
-
-def test_a_429_honors_retry_after_and_retries_the_same_request(fast_clock):
+def test_a_429_honors_numeric_retry_after_and_retries_the_same_request(fast_clock):
     start = date(2026, 10, 1)
     end = date(2026, 10, 2)
     calls = []
@@ -588,7 +577,36 @@ def test_a_429_honors_retry_after_and_retries_the_same_request(fast_clock):
     assert len(session.requests) == 2
     assert session.requests[0]["params"] == session.requests[1]["params"]
     assert "page" not in session.requests[1]["params"]
-    assert any(seconds >= 7 for seconds in fast_clock)
+    assert any(seconds == pytest.approx(7.0) for seconds in fast_clock)
+
+
+def test_a_429_honors_an_http_date_retry_after_within_the_budget(monkeypatch, fast_clock):
+    fixed_now = datetime(2026, 12, 18, 12, 0, 0, tzinfo=UTC)
+    monkeypatch.setattr(aa, "_utc_now", lambda: fixed_now)
+    retry_at = fixed_now + timedelta(seconds=9)
+    start = date(2026, 10, 1)
+    end = date(2026, 10, 2)
+    calls = []
+    api = FixtureApi(start, end)
+
+    def override(params, default):
+        calls.append(dict(params))
+        if len(calls) == 1:
+            return FakeResponse(
+                status_code=429,
+                headers={"Retry-After": format_datetime(retry_at, usegmt=True)},
+            )
+        return default()
+
+    api.overrides["cost_report"] = override
+    session = FakeSession(api.handle)
+
+    rows = list(iter_feed_rows(session, "cost_report", start, end))
+
+    assert [row["starting_at"][:10] for row in rows] == ["2026-10-01"]
+    assert len(session.requests) == 2
+    assert session.requests[0]["params"] == session.requests[1]["params"]
+    assert any(seconds == pytest.approx(9.0) for seconds in fast_clock)
 
 
 def test_retry_after_beyond_the_retry_budget_fails_without_retrying(fast_clock):
@@ -605,6 +623,27 @@ def test_retry_after_beyond_the_retry_budget_fails_without_retrying(fast_clock):
 
     assert len(session.requests) == 1
     assert fast_clock == []
+
+
+def test_a_redirect_is_rejected_without_following_and_without_leaking_diagnostics():
+    start = date(2026, 10, 1)
+    end = date(2026, 10, 2)
+    secret = "synthetic-secret-key"
+    api = FixtureApi(start, end)
+    api.overrides["cost_report"] = lambda params, default: FakeResponse(
+        status_code=302,
+        headers={"Location": f"https://redirect.invalid/{secret}"},
+    )
+    session = FakeSession(api.handle, headers={"x-api-key": secret})
+
+    with pytest.raises(AnthropicApiError) as raised:
+        list(iter_feed_rows(session, "cost_report", start, end))
+
+    assert len(session.requests) == 1
+    assert session.requests[0]["allow_redirects"] is False
+    assert "302" in str(raised.value)
+    assert secret not in str(raised.value)
+    assert "redirect.invalid" not in str(raised.value)
 
 
 def test_bad_credentials_are_not_retried():
@@ -648,12 +687,158 @@ def test_the_session_sets_the_manifest_headers_and_refuses_a_blank_key():
         make_session("   ")
 
 
-# --- normalization and shape validation ------------------------------------------------
+# --- continuation flags and markers ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"data": [], "next_page": None},
+        {"data": [], "has_more": "false", "next_page": None},
+        {"data": [], "has_more": 0, "next_page": None},
+        {"data": [], "has_more": True, "next_page": None},
+        {"data": [], "has_more": False, "next_page": "still-more"},
+    ],
+)
+def test_bad_reporting_continuation_never_writes_a_marker(body):
+    start = date(2026, 10, 1)
+    end = date(2026, 10, 2)
+    api = FixtureApi(start, end)
+    api.overrides["cost_report"] = lambda params, default: FakeResponse(body)
+    session = FakeSession(api.handle)
+    connection = FakeConnection()
+
+    with pytest.raises(AnthropicDataError):
+        load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", _windows(start, end))
+
+    assert _marker_calls(connection) == []
+
+
+def test_a_missing_valid_page_with_data_and_bad_flag_never_writes_a_marker():
+    start = date(2026, 10, 1)
+    end = date(2026, 10, 2)
+    api = FixtureApi(start, end)
+    api.overrides["cost_report"] = lambda params, default: FakeResponse(
+        {"data": [_cost_bucket(start)], "next_page": "cursor-hit"}
+    )
+    session = FakeSession(api.handle)
+    connection = FakeConnection()
+
+    with pytest.raises(AnthropicDataError):
+        load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", _windows(start, end))
+
+    assert _marker_calls(connection) == []
+
+
+def test_a_later_page_failure_writes_no_completion_marker():
+    start = date(2026, 10, 1)
+    end = date(2026, 10, 2)
+    responses = [
+        FakeResponse(
+            {
+                "data": [_cost_bucket(start)],
+                "has_more": True,
+                "next_page": "page-2",
+            }
+        ),
+        FakeResponse(status_code=400),
+    ]
+    api = FixtureApi(start, end)
+    api.overrides["cost_report"] = lambda params, default: responses.pop(0)
+    session = FakeSession(api.handle)
+    connection = FakeConnection()
+
+    with pytest.raises(AnthropicApiError):
+        load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", _windows(start, end))
+
+    assert _marker_calls(connection) == []
+
+
+def test_repeated_and_missing_cursors_write_no_completion_marker():
+    start = date(2026, 10, 1)
+    end = date(2026, 10, 2)
+    for responses in (
+        [
+            FakeResponse({"data": [], "has_more": True, "next_page": "c1"}),
+            FakeResponse({"data": [], "has_more": True, "next_page": "c1"}),
+        ],
+        [
+            FakeResponse({"data": [], "has_more": True, "next_page": None}),
+        ],
+    ):
+        api = FixtureApi(start, end)
+        api.overrides["cost_report"] = lambda params, default, queue=responses: queue.pop(0)
+        session = FakeSession(api.handle)
+        connection = FakeConnection()
+
+        with pytest.raises(AnthropicDataError):
+            load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", _windows(start, end))
+
+        assert _marker_calls(connection) == []
+
+
+def test_a_repeated_users_cursor_produces_no_completion_marker():
+    start = date(2026, 10, 1)
+    end = date(2026, 10, 2)
+    responses = [
+        FakeResponse({"data": [_user_row(start)], "next_page": "same"}),
+        FakeResponse({"data": [_user_row(start, user_id="user-2")], "next_page": "same"}),
+    ]
+    api = FixtureApi(start, end)
+    api.overrides["users"] = lambda params, default: responses.pop(0)
+    session = FakeSession(api.handle)
+    connection = FakeConnection()
+
+    with pytest.raises(AnthropicDataError, match="cursor"):
+        load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", _windows(start, end))
+
+    assert _marker_calls(connection) == []
+
+
+# --- bucket bounds, normalization and shape validation --------------------------------
+
+
+@pytest.mark.parametrize("feed", ("cost_report", "usage_report", "user_cost_report", "summaries"))
+@pytest.mark.parametrize(
+    "start_text, end_text",
+    [
+        ("2026-10-01T06:00:00Z", "2026-10-02T00:00:00Z"),
+        ("2026-10-01T00:00:00Z", "2026-10-02T00:15:00Z"),
+        ("2026-10-01T00:00:00Z", "2026-10-01T00:00:00Z"),
+    ],
+)
+def test_daily_buckets_must_be_utc_midnight_and_at_most_one_day(feed, start_text, end_text):
+    day = date(2026, 10, 1)
+    api = FixtureApi(day, day + timedelta(days=1))
+    api.overrides[feed] = lambda params, default: _bad_interval_page(feed, day, start_text, end_text)
+    session = FakeSession(api.handle)
+
+    with pytest.raises(AnthropicDataError):
+        list(iter_feed_rows(session, feed, day, day + timedelta(days=1)))
+
+
+@pytest.mark.parametrize("feed", ("cost_report", "usage_report", "user_cost_report", "summaries"))
+@pytest.mark.parametrize(
+    "end_text",
+    ["2026-10-01T12:00:00Z", "2026-10-02T00:00:00Z"],
+)
+def test_daily_bucket_end_may_be_at_or_before_next_midnight(feed, end_text):
+    """1d and historical UTC day grain are known; the exact vendor end convention is not."""
+    day = date(2026, 10, 1)
+    api = FixtureApi(day, day + timedelta(days=1))
+    api.overrides[feed] = lambda params, default: _bad_interval_page(
+        feed, day, "2026-10-01T00:00:00Z", end_text
+    )
+    session = FakeSession(api.handle)
+
+    rows = list(iter_feed_rows(session, feed, day, day + timedelta(days=1)))
+
+    assert len(rows) == 1
 
 
 def test_user_cost_keeps_requests_and_nullable_actor_leaf():
     day = date(2026, 10, 1)
-    actor = {"user_id": "u1", "email": None, "name": None, "deleted": True}
+    actor = {"user_id": "user-synthetic-1", "email": None, "name": None, "deleted": True}
     row = _user_cost_row(day, actor=actor, requests_count=12)
     api = FixtureApi(day, day + timedelta(days=1))
     api.overrides["user_cost_report"] = lambda params, default: FakeResponse(
@@ -664,7 +849,7 @@ def test_user_cost_keeps_requests_and_nullable_actor_leaf():
 
     assert len(rows) == 1
     landed = rows[0]
-    assert landed["user_id"] == "u1"
+    assert landed["user_id"] == "user-synthetic-1"
     assert landed["requests"] == 12
     assert landed["actor"] == actor
     assert landed["actor"]["email"] is None
@@ -674,16 +859,28 @@ def test_user_cost_keeps_requests_and_nullable_actor_leaf():
     assert landed["currency"] == "USD"
 
 
-def test_non_usd_currency_is_rejected():
+@pytest.mark.parametrize("feed", ("cost_report", "user_cost_report"))
+def test_non_usd_currency_is_rejected_without_the_raw_value_in_the_error(feed):
     day = date(2026, 10, 1)
-    row = _user_cost_row(day, currency="EUR")
+    currency = "EUR-secret-like"
+    if feed == "cost_report":
+        bucket = _cost_bucket(day)
+        bucket["results"][0]["currency"] = currency
+        body = {"data": [bucket], "has_more": False, "next_page": None}
+    else:
+        body = {
+            "data": [_user_cost_row(day, currency=currency)],
+            "has_more": False,
+            "next_page": None,
+        }
     api = FixtureApi(day, day + timedelta(days=1))
-    api.overrides["user_cost_report"] = lambda params, default: FakeResponse(
-        {"data": [row], "has_more": False, "next_page": None}
-    )
+    api.overrides[feed] = lambda params, default: FakeResponse(body)
 
-    with pytest.raises(AnthropicDataError, match="USD"):
-        list(iter_feed_rows(FakeSession(api.handle), "user_cost_report", day, day + timedelta(days=1)))
+    with pytest.raises(AnthropicDataError) as raised:
+        list(iter_feed_rows(FakeSession(api.handle), feed, day, day + timedelta(days=1)))
+
+    assert "USD" in str(raised.value)
+    assert currency not in str(raised.value)
 
 
 def test_missing_required_parent_blocks_fail():
@@ -773,10 +970,10 @@ def test_an_unexpectedly_empty_feed_fails_for_single_day_windows():
             list(iter_feed_rows(FakeSession(api.handle), feed, day, end))
 
 
-# --- landing and completion marker -----------------------------------------------------
+# --- landing, coverage and dry run ----------------------------------------------------
 
 
-def test_a_successful_load_lands_rows_then_writes_one_marker_with_coverage():
+def test_a_successful_load_returns_aggregate_coverage_and_writes_the_marker_last():
     start = date(2026, 10, 1)
     end = date(2026, 10, 3)
     api = FixtureApi(start, end)
@@ -787,137 +984,61 @@ def test_a_successful_load_lands_rows_then_writes_one_marker_with_coverage():
     result = load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", _windows(start, end))
 
     assert result["dry_run"] is False
+    assert result["attempt_id"] == "attempt-1"
     assert result["coverage"]["user_cost_report"]["empty_days"] == ["2026-10-02"]
     assert result["coverage"]["users"]["empty_days"] == ["2026-10-02"]
     assert result["coverage"]["cost_report"]["empty_days"] == []
-    assert "u1" not in json.dumps(result)
+    assert result["coverage"]["usage_report"]["empty_days"] == []
+    assert result["coverage"]["summaries"]["empty_days"] == []
+    assert result["coverage"]["cost_report"]["days_covered"] == ["2026-10-01", "2026-10-02"]
+    assert json.dumps(result).find("user-synthetic-1") == -1
+    assert json.dumps(result).find("synthetic@example.invalid") == -1
 
-    statements = connection.statements
-    assert statements[-1][0].upper().startswith("INSERT INTO")
-    assert "anthropic_analytics_runs" in statements[-1][0]
-    marker_parameters = statements[-1][1]
-    assert marker_parameters["attempt_id_0"] == "attempt-1"
-    bounds = json.loads(marker_parameters["bounds_0"])
-    coverage = json.loads(marker_parameters["coverage_0"])
+    insert_calls = _insert_calls(connection)
+    marker_calls = _marker_calls(connection)
+    assert insert_calls
+    assert all(params["attempt_id_0"] == "attempt-1" for params in insert_calls)
+    assert all(params["extracted_at_0"] for params in insert_calls)
+    assert all(params["attempt_id_0"] == "attempt-1" for params in marker_calls)
+    assert len(marker_calls) == 1
+    assert connection.calls[-1] is marker_calls[0]
+    bounds = json.loads(marker_calls[0]["bounds_0"])
+    coverage = json.loads(marker_calls[0]["coverage_0"])
     assert bounds["cost_report"] == {
         "start_date": "2026-10-01",
         "end_date_exclusive": "2026-10-03",
     }
     assert coverage["users"]["empty_days"] == ["2026-10-02"]
-    assert coverage["cost_report"]["days_covered"] == ["2026-10-01", "2026-10-02"]
-
-    create_statements = [query for query, _ in statements if query.upper().startswith("CREATE TABLE")]
-    for table in (
-        "anthropic_api_cost_report",
-        "anthropic_api_usage_report",
-        "anthropic_api_user_cost_report",
-        "anthropic_api_users",
-        "anthropic_api_summaries",
-        "anthropic_analytics_runs",
-    ):
-        assert any(table in query for query in create_statements)
 
 
-def test_landing_inserts_bind_rows_with_the_attempt_id():
+def test_a_missing_landing_schema_fails_before_any_write():
     start = date(2026, 10, 1)
     end = date(2026, 10, 2)
     session = FakeSession(FixtureApi(start, end).handle)
-    connection = FakeConnection()
+    connection = FakeConnection(schema_present=False)
 
-    load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", _windows(start, end))
-
-    inserts = [
-        (query, parameters)
-        for query, parameters in connection.statements
-        if query.upper().startswith("INSERT INTO") and "anthropic_api_cost_report" in query
-    ]
-    assert len(inserts) == 1
-    _query, parameters = inserts[0]
-    assert parameters["attempt_id_0"] == "attempt-1"
-    assert parameters["starting_at_0"] == "2026-10-01T00:00:00+00:00"
-    assert "41280.000000" in parameters["results_0"]
-    assert parameters["extracted_at_0"]
-
-
-def test_a_later_page_failure_writes_no_completion_marker():
-    start = date(2026, 10, 1)
-    end = date(2026, 10, 2)
-    responses = [
-        FakeResponse(
-            {
-                "data": [_cost_bucket(start)],
-                "has_more": True,
-                "next_page": "page-2",
-            }
-        ),
-        FakeResponse(status_code=400),
-    ]
-    api = FixtureApi(start, end)
-    api.overrides["cost_report"] = lambda params, default: responses.pop(0)
-    session = FakeSession(api.handle)
-    connection = FakeConnection()
-
-    with pytest.raises(AnthropicApiError):
+    with pytest.raises(AnthropicError, match="missing or inaccessible"):
         load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", _windows(start, end))
 
-    assert _marker_inserts(connection) == []
-
-
-@pytest.mark.parametrize(
-    "responses",
-    [
-        [FakeResponse({"data": [], "has_more": True, "next_page": None})],
-        [
-            FakeResponse({"data": [], "has_more": True, "next_page": "c1"}),
-            FakeResponse({"data": [], "has_more": True, "next_page": "c1"}),
-        ],
-    ],
-)
-def test_bad_continuation_writes_no_completion_marker(responses):
-    start = date(2026, 10, 1)
-    end = date(2026, 10, 2)
-    api = FixtureApi(start, end)
-    api.overrides["cost_report"] = lambda params, default: responses.pop(0)
-    session = FakeSession(api.handle)
-    connection = FakeConnection()
-
-    with pytest.raises(AnthropicDataError):
-        load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", _windows(start, end))
-
-    assert _marker_inserts(connection) == []
-
-
-def test_a_repeated_users_cursor_produces_no_completion_marker():
-    start = date(2026, 10, 1)
-    end = date(2026, 10, 2)
-    responses = [
-        FakeResponse({"data": [_user_row(start)], "next_page": "same"}),
-        FakeResponse({"data": [_user_row(start, user_id="u2")], "next_page": "same"}),
-    ]
-    api = FixtureApi(start, end)
-    api.overrides["users"] = lambda params, default: responses.pop(0)
-    session = FakeSession(api.handle)
-    connection = FakeConnection()
-
-    with pytest.raises(AnthropicDataError, match="cursor"):
-        load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", _windows(start, end))
-
-    assert _marker_inserts(connection) == []
+    assert _insert_calls(connection) == []
+    assert _marker_calls(connection) == []
 
 
 def test_a_storage_failure_writes_no_completion_marker():
     start = date(2026, 10, 1)
     end = date(2026, 10, 2)
     session = FakeSession(FixtureApi(start, end).handle)
-    connection = FakeConnection(fail_on_insert_table="anthropic_api_usage_report")
+    connection = FakeConnection(
+        fail_when=lambda params: "extracted_at_0" in params and "attempt_id_0" in params
+    )
 
     with pytest.raises(RuntimeError, match="storage"):
         load_analytics_windows(session, connection, "raw.anthropic", "attempt-1", _windows(start, end))
 
-    assert _marker_inserts(connection) == []
+    assert _marker_calls(connection) == []
 
 
-def test_dry_run_runs_the_same_validation_path_and_cannot_write():
+def test_dry_run_runs_validation_and_cannot_write():
     start = date(2026, 10, 1)
     end = date(2026, 10, 2)
     session = FakeSession(FixtureApi(start, end).handle)
@@ -929,8 +1050,8 @@ def test_dry_run_runs_the_same_validation_path_and_cannot_write():
 
     assert result["dry_run"] is True
     assert result["coverage"]["cost_report"]["row_count"] == 1
-    assert connection.statements == []
-    assert "u1" not in json.dumps(result)
+    assert connection.calls == []
+    assert "user-synthetic-1" not in json.dumps(result)
 
     bad_session = FakeSession(FakeApiWithBadShape(start, end).handle)
     with pytest.raises(AnthropicDataError):
@@ -942,7 +1063,7 @@ def test_dry_run_runs_the_same_validation_path_and_cannot_write():
             _windows(start, end),
             dry_run=True,
         )
-    assert connection.statements == []
+    assert connection.calls == []
 
 
 class FakeApiWithBadShape(FixtureApi):

@@ -41,31 +41,10 @@ def attempt_id_for(context) -> str:
     return f"{dag_run_id}.{try_number}"
 
 
-def _utc_date(value) -> date:
-    if isinstance(value, datetime):
-        if value.tzinfo is None:
-            value = value.replace(tzinfo=UTC)
-        return value.astimezone(UTC).date()
-    if isinstance(value, date):
-        return value
-    if isinstance(value, str):
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC).date()
-    raise ValueError(f"cannot read a UTC date from {value!r}")
-
-
 def resolve_windows(context) -> dict[str, tuple[date, date]]:
-    """Manual bounds are explicit closed UTC dates; a scheduled run uses data_interval_end."""
+    """Manual bounds are explicit closed UTC dates for all five feeds."""
     params = context.get("params") or {}
-    run_type = getattr(context.get("dag_run"), "run_type", "manual")
     today = datetime.now(UTC).date()
-
-    if run_type == "scheduled":
-        interval_end = context.get("data_interval_end")
-        if interval_end is None:
-            raise ValueError("a scheduled run needs data_interval_end")
-        end_exclusive = _utc_date(interval_end)
-        return analytics_windows(end_exclusive)
-
     start_text = params.get("start_date") or ""
     end_text = params.get("end_date") or ""
     start, end = parse_manual_bounds(start_text, end_text, today=today)
@@ -122,20 +101,22 @@ def extract_anthropic_analytics():
 
         # A dry run opens no connection, so it needs no Databricks credential.
         connection = None if dry_run else connect_from_conn_id(CONNECTION_VARIABLE)
-
-        session = make_session(Variable.get(API_KEY_VARIABLE))
         try:
-            result = load_analytics_windows(
-                session,
-                connection,
-                landing,
-                attempt_id,
-                windows_by_feed,
-                dry_run=dry_run,
-            )
-            return result
+            # Build the session inside the connection scope so a missing or blank key still
+            # closes an opened warehouse connection.
+            session = make_session(Variable.get(API_KEY_VARIABLE))
+            try:
+                return load_analytics_windows(
+                    session,
+                    connection,
+                    landing,
+                    attempt_id,
+                    windows_by_feed,
+                    dry_run=dry_run,
+                )
+            finally:
+                session.close()
         finally:
-            session.close()
             if connection is not None:
                 connection.close()
 

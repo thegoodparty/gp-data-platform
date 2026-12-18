@@ -14,6 +14,8 @@ import time
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import closing
 from datetime import UTC, date, datetime, timedelta
+from datetime import time as dt_time
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 import requests
@@ -42,18 +44,8 @@ FEEDS: tuple[str, ...] = (
     "users",
     "summaries",
 )
-RANGE_FEEDS = frozenset({"cost_report", "usage_report", "user_cost_report", "summaries"})
-REPORTING_FEEDS = frozenset({"cost_report", "usage_report", "user_cost_report"})
 DAILY_BUCKET_FEEDS = frozenset({"cost_report", "usage_report", "summaries"})
 EMPTY_DAY_FEEDS = frozenset({"user_cost_report", "users"})
-LOOKBACK_DAYS = {
-    "cost_report": 30,
-    "usage_report": 30,
-    "user_cost_report": 30,
-    "users": 3,
-    "summaries": 3,
-}
-
 GROUP_BY = {
     "cost_report": ("product", "model", "cost_type", "token_type"),
     "usage_report": ("product", "model"),
@@ -117,7 +109,7 @@ NATURAL_KEY_COLUMNS = {
     "summaries": ("starting_at",),
 }
 
-# Column order is the insert order. `loaded_at` is server-set for operations only.
+# Column order is the insert order.
 TABLE_COLUMNS: dict[str, tuple[tuple[str, str], ...]] = {
     "anthropic_api_cost_report": (
         ("attempt_id", "STRING"),
@@ -125,7 +117,6 @@ TABLE_COLUMNS: dict[str, tuple[tuple[str, str], ...]] = {
         ("ending_at", "STRING"),
         ("results", "STRING"),
         ("extracted_at", "TIMESTAMP"),
-        ("loaded_at", "TIMESTAMP"),
     ),
     "anthropic_api_usage_report": (
         ("attempt_id", "STRING"),
@@ -133,7 +124,6 @@ TABLE_COLUMNS: dict[str, tuple[tuple[str, str], ...]] = {
         ("ending_at", "STRING"),
         ("results", "STRING"),
         ("extracted_at", "TIMESTAMP"),
-        ("loaded_at", "TIMESTAMP"),
     ),
     "anthropic_api_user_cost_report": (
         ("attempt_id", "STRING"),
@@ -146,7 +136,6 @@ TABLE_COLUMNS: dict[str, tuple[tuple[str, str], ...]] = {
         ("currency", "STRING"),
         ("requests", "BIGINT"),
         ("extracted_at", "TIMESTAMP"),
-        ("loaded_at", "TIMESTAMP"),
     ),
     "anthropic_api_users": (
         ("attempt_id", "STRING"),
@@ -162,7 +151,6 @@ TABLE_COLUMNS: dict[str, tuple[tuple[str, str], ...]] = {
         ("web_search_count", "BIGINT"),
         ("last_activity_date", "DATE"),
         ("extracted_at", "TIMESTAMP"),
-        ("loaded_at", "TIMESTAMP"),
     ),
     "anthropic_api_summaries": (
         ("attempt_id", "STRING"),
@@ -171,7 +159,6 @@ TABLE_COLUMNS: dict[str, tuple[tuple[str, str], ...]] = {
         *((name, "BIGINT") for name in SUMMARY_COUNT_FIELDS),
         *((name, "DOUBLE") for name in SUMMARY_RATE_FIELDS),
         ("extracted_at", "TIMESTAMP"),
-        ("loaded_at", "TIMESTAMP"),
     ),
     RUNS_TABLE: (
         ("attempt_id", "STRING"),
@@ -181,7 +168,6 @@ TABLE_COLUMNS: dict[str, tuple[tuple[str, str], ...]] = {
     ),
 }
 
-_SERVER_SET_COLUMNS = {"loaded_at": "current_timestamp()", "completed_at": "current_timestamp()"}
 _TIMESTAMP_COLUMNS = frozenset({"extracted_at"})
 _DATE_COLUMNS = frozenset({"activity_date", "last_activity_date"})
 _VARIANT_COLUMNS = frozenset(
@@ -265,23 +251,21 @@ def _date_slices(start: date, end_exclusive: date) -> list[tuple[date, date]]:
 def analytics_windows(
     end_date_exclusive: date, *, backfill_start: date | None = None
 ) -> dict[str, tuple[date, date]]:
-    """The five feed bounds for a scheduled run, or one explicit backfill window."""
+    """The five feed bounds for one explicit manual window.
+
+    Scheduled lookbacks belong to the later scheduling release; a caller must pass the start.
+    """
     end = _as_date(end_date_exclusive, "end_date_exclusive")
     if end <= SOURCE_FLOOR:
         raise ValueError(f"end_date_exclusive must be after {SOURCE_FLOOR}, got {end}")
-    if backfill_start is not None:
-        start = _as_date(backfill_start, "backfill_start")
-        if start < SOURCE_FLOOR:
-            raise ValueError(f"backfill_start must be on or after {SOURCE_FLOOR}, got {start}")
-        if start >= end:
-            raise ValueError(f"backfill_start {start} must be before end {end}")
-        return {feed: (start, end) for feed in FEEDS}
-
-    windows: dict[str, tuple[date, date]] = {}
-    for feed in FEEDS:
-        start = max(SOURCE_FLOOR, end - timedelta(days=LOOKBACK_DAYS[feed]))
-        windows[feed] = (start, end)
-    return windows
+    if backfill_start is None:
+        raise ValueError("manual runs require an explicit backfill_start")
+    start = _as_date(backfill_start, "backfill_start")
+    if start < SOURCE_FLOOR:
+        raise ValueError(f"backfill_start must be on or after {SOURCE_FLOOR}, got {start}")
+    if start >= end:
+        raise ValueError(f"backfill_start {start} must be before end {end}")
+    return {feed: (start, end) for feed in FEEDS}
 
 
 def parse_manual_bounds(start_text: str, end_text: str, *, today: date) -> tuple[date, date]:
@@ -327,19 +311,31 @@ def _pace(session) -> None:
     session._anthropic_last_request_at = _monotonic()
 
 
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
+
+
 def _retry_wait(headers: Mapping[str, str], attempt: int) -> float:
     retry_after = (headers or {}).get("Retry-After") or (headers or {}).get("retry-after")
     if retry_after:
         try:
-            return float(retry_after)
+            return max(0.0, float(retry_after))
         except (TypeError, ValueError):
             pass
+        try:
+            retry_at = parsedate_to_datetime(retry_after)
+        except (TypeError, ValueError, IndexError):
+            retry_at = None
+        if retry_at is not None:
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=UTC)
+            return max(0.0, (retry_at - _utc_now()).total_seconds())
     return min(2.0**attempt, MAX_BACKOFF_SECONDS)
 
 
 def _api_key(session) -> str | None:
     headers = getattr(session, "headers", None) or {}
-    return headers.get("x-api-key") or headers.get("X-Api-Key")
+    return headers.get("x-api-key")
 
 
 def _request_json(session, feed: str, params: Mapping[str, Any]) -> dict[str, Any]:
@@ -357,6 +353,7 @@ def _request_json(session, feed: str, params: Mapping[str, Any]) -> dict[str, An
                 params=params,
                 headers=headers,
                 timeout=REQUEST_TIMEOUT_SECONDS,
+                allow_redirects=False,
             )
         except requests.exceptions.RequestException as exc:
             if attempt == MAX_ATTEMPTS - 1:
@@ -387,6 +384,8 @@ def _request_json(session, feed: str, params: Mapping[str, Any]) -> dict[str, An
             _sleep(max(0.0, wait))
             continue
 
+        if 300 <= status < 400:
+            raise AnthropicApiError(f"GET {feed} answered redirect status {status}; refusing to follow")
         if status >= 400:
             raise AnthropicApiError(f"GET {feed} answered {status}")
 
@@ -455,16 +454,21 @@ def _iter_reporting_pages(session, feed: str, query: dict[str, Any]) -> Iterator
         body = _request_json(session, feed, params)
         extracted_at = _now_utc_iso()
         _require_list(body.get("data"), field="data", feed=feed)
-        yield body, extracted_at
-        has_more = bool(body.get("has_more"))
-        if not has_more:
-            return
+        has_more = body.get("has_more")
+        if type(has_more) is not bool:
+            raise AnthropicDataError(f"{feed}: has_more is missing or not a boolean")
         cursor = body.get("next_page")
+        if not has_more:
+            if cursor is not None:
+                raise AnthropicDataError(f"{feed}: terminal page carried a continuation cursor")
+            yield body, extracted_at
+            return
         if not isinstance(cursor, str) or not cursor:
             raise AnthropicDataError(f"{feed}: has_more is true without a continuation cursor")
         if cursor in seen_cursors:
             raise AnthropicDataError(f"{feed}: continuation cursor repeated")
         seen_cursors.add(cursor)
+        yield body, extracted_at
         params["page"] = cursor
     raise AnthropicDataError(f"{feed}: still paging after {MAX_PAGES} pages")
 
@@ -488,10 +492,33 @@ def _iter_next_page(session, feed: str, query: dict[str, Any]) -> Iterator[tuple
     raise AnthropicDataError(f"{feed}: still paging after {MAX_PAGES} pages")
 
 
+def _validate_daily_bucket(
+    feed: str,
+    starting_at: datetime,
+    ending_at: datetime,
+    *,
+    requested_days: set[date],
+    slice_start: date,
+    slice_end: date,
+) -> date:
+    """Require UTC-midnight starts on a requested day and an end within one day."""
+    day = starting_at.date()
+    if day not in requested_days:
+        raise AnthropicDataError(
+            f"{feed}: returned starting_at {day} outside requested slice " f"[{slice_start}, {slice_end})"
+        )
+    midnight = datetime.combine(day, dt_time.min, tzinfo=UTC)
+    if starting_at != midnight:
+        raise AnthropicDataError(f"{feed}: starting_at is not UTC midnight for requested day {day}")
+    next_midnight = midnight + timedelta(days=1)
+    if ending_at <= starting_at or ending_at > next_midnight:
+        raise AnthropicDataError(f"{feed}: ending_at is outside the one-day interval for {day}")
+    return day
+
+
 def _iter_bucket_feed(session, feed: str, start: date, end_exclusive: date) -> Iterator[dict[str, Any]]:
     """Cost, usage and summaries: validate every bucket lies in its exact slice and cover every day."""
     seen_keys: dict[str, dict[str, Any]] = {}
-    seen_days: set[date] = set()
     for slice_start, slice_end in _date_slices(start, end_exclusive):
         if feed == "summaries":
             query: dict[str, Any] = {
@@ -525,14 +552,16 @@ def _iter_bucket_feed(session, feed: str, start: date, end_exclusive: date) -> I
             for bucket in buckets:
                 bucket = _require_mapping(bucket, field="bucket", feed=feed)
                 starting_at = _parse_utc_timestamp(bucket.get("starting_at"), field="starting_at", feed=feed)
-                day = starting_at.date()
-                if day not in requested_days:
-                    raise AnthropicDataError(
-                        f"{feed}: returned starting_at {day} outside requested slice "
-                        f"[{slice_start}, {slice_end})"
-                    )
+                ending_at = _parse_utc_timestamp(bucket.get("ending_at"), field="ending_at", feed=feed)
+                day = _validate_daily_bucket(
+                    feed,
+                    starting_at,
+                    ending_at,
+                    requested_days=requested_days,
+                    slice_start=slice_start,
+                    slice_end=slice_end,
+                )
                 if feed == "summaries":
-                    ending_at = _parse_utc_timestamp(bucket.get("ending_at"), field="ending_at", feed=feed)
                     row = {
                         "starting_at": _iso_utc(starting_at),
                         "ending_at": _iso_utc(ending_at),
@@ -540,15 +569,12 @@ def _iter_bucket_feed(session, feed: str, start: date, end_exclusive: date) -> I
                         "extracted_at": extracted_at,
                     }
                 else:
-                    ending_at = _parse_utc_timestamp(bucket.get("ending_at"), field="ending_at", feed=feed)
                     results = _require_list(bucket.get("results"), field="results", feed=feed)
                     for result in results:
                         result = _require_mapping(result, field="result", feed=feed)
                         currency = result.get("currency")
                         if currency is not None and currency != "USD":
-                            raise AnthropicDataError(
-                                f"{feed}: non-USD currency {currency!r} is not supported"
-                            )
+                            raise AnthropicDataError(f"{feed}: non-USD currency is not supported")
                     row = {
                         "starting_at": _iso_utc(starting_at),
                         "ending_at": _iso_utc(ending_at),
@@ -557,19 +583,11 @@ def _iter_bucket_feed(session, feed: str, start: date, end_exclusive: date) -> I
                     }
                 _store_unique(seen_keys, (feed, row["starting_at"]), row, feed=feed)
                 found_days.add(day)
-                seen_days.add(day)
         missing = requested_days - found_days
         if missing:
             raise AnthropicDataError(
                 f"{feed}: missing daily bucket for {min(missing)} in [{slice_start}, {slice_end})"
             )
-
-    if feed != "summaries" and not seen_keys:
-        raise AnthropicDataError(f"{feed}: feed returned no rows (empty feed)")
-    if feed == "summaries":
-        empty_days = sorted(day for day in _days(start, end_exclusive) if day not in seen_days)
-        if len(empty_days) == len(_days(start, end_exclusive)):
-            raise AnthropicDataError(f"{feed}: feed returned no rows (empty feed)")
 
     # Yield in deterministic day order.
     for row in sorted(seen_keys.values(), key=lambda r: r["starting_at"]):
@@ -609,13 +627,15 @@ def _iter_user_cost(session, start: date, end_exclusive: date) -> Iterator[dict[
             for item in data:
                 item = _require_mapping(item, field="row", feed=feed)
                 starting_at = _parse_utc_timestamp(item.get("starting_at"), field="starting_at", feed=feed)
-                day = starting_at.date()
-                if day not in slice_days:
-                    raise AnthropicDataError(
-                        f"{feed}: returned starting_at {day} outside requested slice "
-                        f"[{slice_start}, {slice_end})"
-                    )
                 ending_at = _parse_utc_timestamp(item.get("ending_at"), field="ending_at", feed=feed)
+                _validate_daily_bucket(
+                    feed,
+                    starting_at,
+                    ending_at,
+                    requested_days=slice_days,
+                    slice_start=slice_start,
+                    slice_end=slice_end,
+                )
                 actor = _require_mapping(item.get("actor"), field="actor", feed=feed)
                 user_id = actor.get("user_id")
                 if not isinstance(user_id, str) or not user_id:
@@ -625,9 +645,7 @@ def _iter_user_cost(session, start: date, end_exclusive: date) -> Iterator[dict[
                 if not isinstance(item.get("amount"), str) or not isinstance(item.get("list_amount"), str):
                     raise AnthropicDataError(f"{feed}: amount fields must be strings")
                 if item.get("currency") != "USD":
-                    raise AnthropicDataError(
-                        f"{feed}: non-USD currency {item.get('currency')!r} is not supported"
-                    )
+                    raise AnthropicDataError(f"{feed}: non-USD currency is not supported")
                 if "requests" not in item:
                     raise AnthropicDataError(f"{feed}: missing requests")
                 requests_count = item.get("requests")
@@ -709,9 +727,7 @@ def iter_feed_rows(
 def _select_row(columns: Sequence[tuple[str, str]], index: int) -> str:
     values = []
     for column, _ in columns:
-        if column in _SERVER_SET_COLUMNS:
-            expr = _SERVER_SET_COLUMNS[column]
-        elif column in _TIMESTAMP_COLUMNS or column in _DATE_COLUMNS:
+        if column in _TIMESTAMP_COLUMNS or column in _DATE_COLUMNS:
             cast_type = "TIMESTAMP" if column in _TIMESTAMP_COLUMNS else "DATE"
             expr = f"cast(:{column}_{index} AS {cast_type})"
         elif column in _VARIANT_COLUMNS:
@@ -752,7 +768,7 @@ def _insert_rows(
     if not rows:
         return
     columns = TABLE_COLUMNS[table]
-    insert_columns = [name for name, _ in columns if name not in _SERVER_SET_COLUMNS]
+    insert_columns = [name for name, _ in columns]
     relation = landing_relation(catalog, schema, table)
     column_sql = ", ".join(f"`{name}`" for name in insert_columns)
 
@@ -779,7 +795,8 @@ def _insert_rows(
     logger.info("%s: landed %d rows", table, len(rows))
 
 
-def _ensure_schema(cursor, catalog: str, schema: str) -> None:
+def _require_schema(cursor, catalog: str, schema: str) -> None:
+    """The operator provisions the landing schema; fail rather than create it."""
     execute_with_retry(
         cursor,
         "select 1 from system.information_schema.schemata "
@@ -787,14 +804,14 @@ def _ensure_schema(cursor, catalog: str, schema: str) -> None:
         {"catalog": catalog, "schema": schema},
     )
     if cursor.fetchone() is None:
-        execute_with_retry(cursor, f"CREATE SCHEMA `{catalog}`.`{schema}`")
+        raise AnthropicError(f"landing schema {catalog}.{schema} is missing or inaccessible to the loader")
 
 
 def ensure_landing_tables(connection, catalog: str, schema: str) -> None:
     _validate_identifier("catalog", catalog)
     _validate_identifier("schema", schema)
     with closing(connection.cursor()) as cursor:
-        _ensure_schema(cursor, catalog, schema)
+        _require_schema(cursor, catalog, schema)
         for table, columns in TABLE_COLUMNS.items():
             column_sql = ", ".join(f"`{name}` {column_type}" for name, column_type in columns)
             execute_with_retry(

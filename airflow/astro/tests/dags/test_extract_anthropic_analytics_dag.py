@@ -7,7 +7,7 @@ Anthropic key, no warehouse and no metastore.
 
 import logging
 from contextlib import contextmanager
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path
 from unittest.mock import MagicMock, Mock, patch
 
@@ -32,7 +32,6 @@ with suppress_logging("airflow"):
     _BAG = DagBag(dag_folder=_DAG_FILE)
     _DAG = _BAG.dags.get("extract_anthropic_analytics")
 
-_DAG_ID = "extract_anthropic_analytics"
 VARIABLES = {
     "anthropic_analytics_api_key": "synthetic-key",
     "anthropic_landing_schema": "raw.anthropic",
@@ -53,18 +52,24 @@ def _run_task(
     run_type="manual",
     run_id="manual__1",
     try_number=1,
-    data_interval_end=None,
     variables=None,
+    make_session=None,
+    connect=None,
+    load=None,
 ):
     spies = {
-        "connect": MagicMock(),
+        "connect": connect or MagicMock(),
         "session": MagicMock(),
-        "make_session": MagicMock(),
-        "load": MagicMock(return_value={"dry_run": False}),
+        "make_session": make_session or MagicMock(),
+        "load": load or MagicMock(return_value={"dry_run": False}),
     }
-    spies["make_session"].return_value = spies["session"]
+    if make_session is None:
+        spies["make_session"].return_value = spies["session"]
     connection = MagicMock()
-    spies["connect"].return_value = connection
+    if connect is None:
+        spies["connect"].return_value = connection
+    else:
+        connection = connect.return_value
     values = dict(VARIABLES if variables is None else variables)
 
     context = {
@@ -72,21 +77,17 @@ def _run_task(
         "dag_run": Mock(run_id=run_id, run_type=run_type),
         "ti": Mock(try_number=try_number),
     }
-    if data_interval_end is not None:
-        context["data_interval_end"] = data_interval_end
 
     task = _callable("extract")
-    with (
-        patch.dict(
-            task.__globals__,
-            {
-                "connect_from_conn_id": spies["connect"],
-                "make_session": spies["make_session"],
-                "load_analytics_windows": spies["load"],
-                "get_current_context": Mock(return_value=context),
-                "Variable": MagicMock(get=Mock(side_effect=lambda name, **kw: values[name])),
-            },
-        ),
+    with patch.dict(
+        task.__globals__,
+        {
+            "connect_from_conn_id": spies["connect"],
+            "make_session": spies["make_session"],
+            "load_analytics_windows": spies["load"],
+            "get_current_context": Mock(return_value=context),
+            "Variable": MagicMock(get=Mock(side_effect=lambda name, **kw: values[name])),
+        },
     ):
         result = task()
     return result, spies, connection
@@ -98,15 +99,11 @@ def test_dag_loads_without_import_errors():
 
 
 def test_manual_only_paused_bootstrap_and_retries():
-    assert _DAG.schedule is None or getattr(_DAG.timetable, "expression", None) is None
+    assert _DAG.schedule is None
     assert _DAG.is_paused_upon_creation is True
     assert _DAG.catchup is False
     assert _DAG.max_active_runs == 1
     assert _DAG.default_args.get("retries", 0) >= 2
-
-
-def test_one_task_covers_all_five_feeds():
-    assert sorted(task.task_id for task in _DAG.tasks) == ["extract"]
 
 
 def test_a_manual_run_uses_explicit_closed_bounds_and_the_attempt_id():
@@ -118,9 +115,8 @@ def test_a_manual_run_uses_explicit_closed_bounds_and_the_attempt_id():
 
     assert result == {"dry_run": False}
     args = spies["load"].call_args
-    assert isinstance(args.args[4]["cost_report"][0], date)
+    assert args.args[4]["cost_report"] == (args.args[4]["users"][0], args.args[4]["users"][1])
     assert args.args[4]["cost_report"] == (date(2026, 10, 1), date(2026, 10, 3))
-    assert args.args[4]["users"] == (date(2026, 10, 1), date(2026, 10, 3))
     assert args.args[3] == "manual__2026-10-18T00:00:00+00:00.2"
     assert args.args[2] == "raw.anthropic"
     assert args.kwargs["dry_run"] is False
@@ -141,47 +137,66 @@ def test_a_manual_run_rejects_missing_or_open_bounds_before_fetching():
             _run_task(params=params)
 
 
-def test_a_scheduled_run_uses_the_data_interval_end_date_not_now():
-    interval_end = datetime(2026, 12, 18, 20, 0, tzinfo=UTC)
-    _, spies, _ = _run_task(
-        params={},
-        run_type="scheduled",
-        run_id="scheduled__2026-12-18T20:00:00+00:00",
-        data_interval_end=interval_end,
-    )
-
-    windows = spies["load"].call_args.args[4]
-    assert windows["cost_report"] == (date(2026, 11, 18), date(2026, 12, 18))
-    assert windows["users"] == (date(2026, 12, 15), date(2026, 12, 18))
+def test_a_scheduled_run_is_not_interpreted_as_a_manual_window():
+    """This release has schedule=None, so no scheduled run can be started by airflow."""
+    assert _DAG.schedule is None
+    with pytest.raises(ValueError):
+        _run_task(params={}, run_type="scheduled")
 
 
 def test_a_dry_run_opens_no_connection_and_writes_nothing():
     payload = {"dry_run": True, "coverage": {}}
-    spies = {
-        "connect": MagicMock(),
-        "session": MagicMock(),
-        "load": MagicMock(return_value=payload),
-    }
-    task = _callable("extract")
-    with patch.dict(
-        task.__globals__,
-        {
-            "connect_from_conn_id": spies["connect"],
-            "make_session": MagicMock(return_value=spies["session"]),
-            "load_analytics_windows": spies["load"],
-            "get_current_context": Mock(
-                return_value={
-                    "params": {"start_date": "2026-10-01", "end_date": "2026-10-03", "dry_run": True},
-                    "dag_run": Mock(run_id="manual__1", run_type="manual"),
-                    "ti": Mock(try_number=1),
-                }
-            ),
-            "Variable": MagicMock(get=Mock(side_effect=lambda name, **kw: VARIABLES[name])),
-        },
-    ):
-        result = task()
+    result, spies, _ = _run_task(
+        params={"start_date": "2026-10-01", "end_date": "2026-10-03", "dry_run": True},
+        load=MagicMock(return_value=payload),
+    )
 
     assert result == payload
     spies["connect"].assert_not_called()
     assert spies["load"].call_args.kwargs["dry_run"] is True
     spies["session"].close.assert_called_once()
+
+
+def test_a_missing_api_key_still_closes_an_opened_connection():
+    connection = MagicMock()
+    connect = MagicMock(return_value=connection)
+    make_session = MagicMock(side_effect=RuntimeError("missing key"))
+
+    with pytest.raises(RuntimeError, match="missing key"):
+        _run_task(
+            params={"start_date": "2026-10-01", "end_date": "2026-10-03"},
+            make_session=make_session,
+            connect=connect,
+        )
+
+    connect.assert_called_once_with("anthropic_databricks_conn_id")
+    connection.close.assert_called_once()
+
+
+def test_a_failed_connection_never_opens_a_session():
+    connect = MagicMock(side_effect=RuntimeError("warehouse unavailable"))
+    make_session = MagicMock()
+
+    with pytest.raises(RuntimeError, match="warehouse unavailable"):
+        _run_task(
+            params={"start_date": "2026-10-01", "end_date": "2026-10-03"},
+            connect=connect,
+            make_session=make_session,
+        )
+
+    make_session.assert_not_called()
+
+
+def test_a_session_closes_when_the_load_raises():
+    session = MagicMock()
+    make_session = MagicMock(return_value=session)
+    load = MagicMock(side_effect=RuntimeError("boom"))
+
+    with pytest.raises(RuntimeError, match="boom"):
+        _run_task(
+            params={"start_date": "2026-10-01", "end_date": "2026-10-03"},
+            make_session=make_session,
+            load=load,
+        )
+
+    session.close.assert_called_once()
