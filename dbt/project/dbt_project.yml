@@ -185,6 +185,12 @@ models:
         l2_s3:
           # There are about 400 static view models in this folder, so we need to add a tag to exclude them from recurring dbt jobs.
           +tags: ["staging", "dbt_source", "l2_s3", "monthly"]
+          # The raw L2 tables carry no classified tag, so nothing propagates to
+          # these views and the row filter would give analyst no rows. They hold
+          # LALVOTERID and per-election turnout only, with no person attributes.
+          vote_history:
+            +databricks_tags:
+              classified: "true"
       segment_storage_source:
         +tags: ["segment", "monthly"]
       l2_commercial:
