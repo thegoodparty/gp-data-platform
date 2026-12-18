@@ -5,9 +5,9 @@
     Days before `anthropic_astro_start_date` read the archive copy only and days on
     or after it read Astro rows only, so no key can fall back across the boundary.
     Astro rows join to attempts in the run log, so rows from an interrupted attempt
-    never surface, and each natural key keeps its newest read. Both sides cast every
-    data column to the archive's own type before the union: the Astro loader lands
-    timestamps as ISO strings and nested blocks as VARIANT.
+    never surface, and each natural key keeps its newest read. Both sides cast to
+    the archive's types; the loader lands VARIANT blocks, serialized with to_json
+    to match the archive's JSON strings.
 -#}
 {% macro anthropic_api_records(feed, day_column, key_columns, data_columns) %}
     {% set astro_table = source("anthropic", "anthropic_api_" ~ feed) %}
@@ -17,6 +17,16 @@
         "airbyte_source__anthropic_api_" ~ feed ~ "_archived_20261218",
     ) %}
     {% set cut_date = var("anthropic_astro_start_date", "2026-11-16") %}
+    {% set variant_columns = [
+        "actor",
+        "user",
+        "chat_metrics",
+        "claude_code_metrics",
+        "cowork_metrics",
+        "design_metrics",
+        "office_metrics",
+        "science_metrics",
+    ] %}
     {% set types = {
         "cost_report": {
             "starting_at": "timestamp",
@@ -132,7 +142,9 @@
             '{"sync_id":null,"changes":[]}' as _airbyte_meta,
             cast(0 as bigint) as _airbyte_generation_id,
             {% for column in data_columns %}
-                cast({{ column }} as {{ types[column] }}) as {{ column }}
+                {% if column in variant_columns %} to_json({{ column }})
+                {% else %} cast({{ column }} as {{ types[column] }})
+                {% endif %} as {{ column }}
                 {% if not loop.last %},{% endif %}
             {% endfor %}
         from astro_ranked

@@ -1668,7 +1668,7 @@ sources:
         description: >
           One row per seat user per day of Claude activity from
           `/v1/organizations/analytics/users`; the loader stamps the requested day
-          onto each row as `activity_date`. Metric blocks are JSON strings.
+          onto each row as `activity_date`. Metric blocks are VARIANT.
         config:
           freshness:
             warn_after: { count: 2, period: day }
