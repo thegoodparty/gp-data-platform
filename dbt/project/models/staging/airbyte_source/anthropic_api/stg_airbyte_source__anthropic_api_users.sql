@@ -1,6 +1,25 @@
 with
 
-    source as (select * from {{ source("airbyte_source", "anthropic_api_users") }}),
+    {{
+        anthropic_api_records(
+            "users",
+            "activity_date",
+            ["activity_date", "user_id"],
+            [
+                "activity_date",
+                "user_id",
+                "user",
+                "chat_metrics",
+                "claude_code_metrics",
+                "cowork_metrics",
+                "design_metrics",
+                "office_metrics",
+                "science_metrics",
+                "web_search_count",
+                "last_activity_date",
+            ],
+        )
+    }}
 
     -- the metric blocks land as nested JSON; flatten the counters the spend
     -- dashboard reads. Per-product blocks are always present (zeros, not null,

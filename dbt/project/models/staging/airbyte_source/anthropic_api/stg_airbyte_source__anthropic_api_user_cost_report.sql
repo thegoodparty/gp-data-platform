@@ -1,8 +1,22 @@
 with
 
-    source as (
-        select * from {{ source("airbyte_source", "anthropic_api_user_cost_report") }}
-    ),
+    {{
+        anthropic_api_records(
+            "user_cost_report",
+            "starting_at",
+            ["starting_at", "user_id"],
+            [
+                "starting_at",
+                "ending_at",
+                "user_id",
+                "actor",
+                "amount",
+                "list_amount",
+                "currency",
+                "requests",
+            ],
+        )
+    }}
 
     renamed as (
 
