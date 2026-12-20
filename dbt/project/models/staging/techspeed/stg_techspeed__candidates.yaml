@@ -1,0 +1,454 @@
+unit_tests:
+  - name: techspeed_candidates_e_notation_phone_exact_integer_normalizes
+    model: stg_techspeed__candidates
+    given:
+      - input: ref('clean_states')
+        rows:
+          - {state_raw: "NC", state_cleaned_postal_code: "NC"}
+          - {state_raw: "NORTH CAROLINA", state_cleaned_postal_code: "NC"}
+      - input: source('airbyte_source', 'ballotready_s3_candidacies_v3')
+        format: sql
+        rows: |
+          select
+            cast(null as bigint) as candidate_id,
+            cast(null as bigint) as candidacy_id,
+            cast(null as bigint) as race_id,
+            cast(null as string) as first_name,
+            cast(null as string) as last_name
+          where false
+      - input: source('ballotready', 'candidacies_v3')
+        format: sql
+        rows: |
+          select
+            cast(null as bigint) as candidate_id,
+            cast(null as bigint) as candidacy_id,
+            cast(null as bigint) as race_id,
+            cast(null as string) as first_name,
+            cast(null as string) as last_name
+          where false
+      - input: source('airflow_source', 'ballotready_candidacy_raw')
+        format: sql
+        rows: |
+          select
+            cast(null as string) as requested_id,
+            cast(null as string) as payload
+          where false
+      - input: source('airflow_source', 'ballotready_person_raw')
+        format: sql
+        rows: |
+          select
+            cast(null as string) as requested_id,
+            cast(null as string) as payload
+          where false
+      - input: ref('stg_source_dsar__suppressed_identifiers')
+        rows:
+          - {request_id: "none", identifier_type: "email", identifier_value: "nobody@example.test", received_at: "2026-01-01"}
+      - input: source('techspeed', 'candidates')
+        format: sql
+        rows: |
+          select
+            'candidate_id_source' as candidate_id_source,
+            'Avery' as first_name,
+            'Example' as last_name,
+            'FALSE' as is_incumbent,
+            'Independent' as party,
+            'avery@example.test' as email,
+            'https://example.test/contact' as email_source,
+            '5.551234567E9' as phone,
+            'Cell' as phone_type_select_1,
+            cast(null as string) as phone_clean,
+            'https://example.test/call-555-123-4567' as phone_source,
+            '1' as candidate_id_tier,
+            cast(null as string) as website_url,
+            cast(null as string) as linkedin_url,
+            cast(null as string) as instagram_handle,
+            cast(null as string) as twitter_handle,
+            cast(null as string) as facebook_url,
+            cast(null as string) as source_url,
+            'FALSE' as is_veteran,
+            '01121970' as date_of_birth_mmddyyyy,
+            '1 Main St' as street_address,
+            'Raleigh' as city,
+            'NC' as state,
+            '01234' as postal_code,
+            'Wake' as county_municipality,
+            cast(null as string) as district_name,
+            'Raleigh' as normalized_location,
+            '500000' as population,
+            'Mayor' as office_name,
+            'Mayor' as office_normalized,
+            'Executive' as office_type,
+            'Local' as office_level,
+            '2026-11-03' as filing_deadline,
+            '12345.0' as ballotready_race_id,
+            cast(null as string) as primary_election_date,
+            '2026-11-03' as general_election_date,
+            'FALSE' as is_primary,
+            'TRUE' as is_uncontested,
+            '1' as number_candidates,
+            cast(null as string) as election_result,
+            '1' as seats_available,
+            'TRUE' as open_seat,
+            'NONPARTISAN' as partisan,
+            '2026-11-02' as date_processed,
+            'ACTIVE' as ts_status,
+            cast(null as string) as ts_comment,
+            'FALSE' as ts_found_candidate_net_new,
+            'FALSE' as ts_found_race_net_new,
+            cast(null as string) as _rescued_data,
+            named_struct(
+              'id', 'sheet-file-1',
+              'version', '12',
+              'mime_type', 'application/vnd.google-apps.spreadsheet',
+              'parent_id', 'parent-1'
+            ) as _gdrive_metadata,
+            named_struct(
+              'file_name', 'candidates_20261117_clean_utf8_nobom',
+              'file_path', 'https://drive.google.com/file/d/sheet-file-1',
+              'file_modification_time', '2026-11-17T09:25:21.017Z'
+            ) as _file_metadata
+    expect:
+      rows:
+        - phone: "5551234567"
+          date_of_birth_mmddyyyy: "01121970"
+          postal_code: "01234"
+          phone_source: "https://example.test/call-555-123-4567"
+
+  - name: techspeed_candidates_e_notation_phone_non_integer_is_invalid
+    model: stg_techspeed__candidates_invalid
+    given:
+      - input: ref('clean_states')
+        rows:
+          - {state_raw: "NC", state_cleaned_postal_code: "NC"}
+          - {state_raw: "NORTH CAROLINA", state_cleaned_postal_code: "NC"}
+      - input: source('airbyte_source', 'ballotready_s3_candidacies_v3')
+        format: sql
+        rows: |
+          select
+            cast(null as bigint) as candidate_id,
+            cast(null as bigint) as candidacy_id,
+            cast(null as bigint) as race_id,
+            cast(null as string) as first_name,
+            cast(null as string) as last_name
+          where false
+      - input: source('ballotready', 'candidacies_v3')
+        format: sql
+        rows: |
+          select
+            cast(null as bigint) as candidate_id,
+            cast(null as bigint) as candidacy_id,
+            cast(null as bigint) as race_id,
+            cast(null as string) as first_name,
+            cast(null as string) as last_name
+          where false
+      - input: source('airflow_source', 'ballotready_candidacy_raw')
+        format: sql
+        rows: |
+          select
+            cast(null as string) as requested_id,
+            cast(null as string) as payload
+          where false
+      - input: source('airflow_source', 'ballotready_person_raw')
+        format: sql
+        rows: |
+          select
+            cast(null as string) as requested_id,
+            cast(null as string) as payload
+          where false
+      - input: ref('stg_source_dsar__suppressed_identifiers')
+        rows:
+          - {request_id: "none", identifier_type: "email", identifier_value: "nobody@example.test", received_at: "2026-01-01"}
+      - input: source('techspeed', 'candidates')
+        format: sql
+        rows: |
+          select
+            'candidate_id_source' as candidate_id_source,
+            'Avery' as first_name,
+            'Example' as last_name,
+            'FALSE' as is_incumbent,
+            'Independent' as party,
+            'avery@example.test' as email,
+            'https://example.test/contact' as email_source,
+            '5.5512345678E9' as phone,
+            'Cell' as phone_type_select_1,
+            cast(null as string) as phone_clean,
+            'cell' as phone_source,
+            '1' as candidate_id_tier,
+            cast(null as string) as website_url,
+            cast(null as string) as linkedin_url,
+            cast(null as string) as instagram_handle,
+            cast(null as string) as twitter_handle,
+            cast(null as string) as facebook_url,
+            cast(null as string) as source_url,
+            'FALSE' as is_veteran,
+            cast(null as string) as date_of_birth_mmddyyyy,
+            '1 Main St' as street_address,
+            'Raleigh' as city,
+            'NC' as state,
+            '27601' as postal_code,
+            'Wake' as county_municipality,
+            cast(null as string) as district_name,
+            'Raleigh' as normalized_location,
+            '500000' as population,
+            'Mayor' as office_name,
+            'Mayor' as office_normalized,
+            'Executive' as office_type,
+            'Local' as office_level,
+            '2026-11-03' as filing_deadline,
+            '12345.0' as ballotready_race_id,
+            cast(null as string) as primary_election_date,
+            '2026-11-03' as general_election_date,
+            'FALSE' as is_primary,
+            'TRUE' as is_uncontested,
+            '1' as number_candidates,
+            cast(null as string) as election_result,
+            '1' as seats_available,
+            'TRUE' as open_seat,
+            'NONPARTISAN' as partisan,
+            '2026-11-02' as date_processed,
+            'ACTIVE' as ts_status,
+            cast(null as string) as ts_comment,
+            'FALSE' as ts_found_candidate_net_new,
+            'FALSE' as ts_found_race_net_new,
+            cast(null as string) as _rescued_data,
+            named_struct(
+              'id', 'sheet-file-1',
+              'version', '12',
+              'mime_type', 'application/vnd.google-apps.spreadsheet',
+              'parent_id', 'parent-1'
+            ) as _gdrive_metadata,
+            named_struct(
+              'file_name', 'candidates_20261124_clean_utf8_nobom',
+              'file_path', 'https://drive.google.com/file/d/sheet-file-1',
+              'file_modification_time', '2026-11-24T10:18:29.461Z'
+            ) as _file_metadata
+    expect:
+      rows:
+        - phone: "5.5512345678E9"
+          invalid_reason: invalid_phone
+
+  - name: techspeed_candidates_non_url_phone_label_is_invalid
+    model: stg_techspeed__candidates_invalid
+    given:
+      - input: ref('clean_states')
+        rows:
+          - {state_raw: "NC", state_cleaned_postal_code: "NC"}
+          - {state_raw: "NORTH CAROLINA", state_cleaned_postal_code: "NC"}
+      - input: source('airbyte_source', 'ballotready_s3_candidacies_v3')
+        format: sql
+        rows: |
+          select
+            cast(null as bigint) as candidate_id,
+            cast(null as bigint) as candidacy_id,
+            cast(null as bigint) as race_id,
+            cast(null as string) as first_name,
+            cast(null as string) as last_name
+          where false
+      - input: source('ballotready', 'candidacies_v3')
+        format: sql
+        rows: |
+          select
+            cast(null as bigint) as candidate_id,
+            cast(null as bigint) as candidacy_id,
+            cast(null as bigint) as race_id,
+            cast(null as string) as first_name,
+            cast(null as string) as last_name
+          where false
+      - input: source('airflow_source', 'ballotready_candidacy_raw')
+        format: sql
+        rows: |
+          select
+            cast(null as string) as requested_id,
+            cast(null as string) as payload
+          where false
+      - input: source('airflow_source', 'ballotready_person_raw')
+        format: sql
+        rows: |
+          select
+            cast(null as string) as requested_id,
+            cast(null as string) as payload
+          where false
+      - input: ref('stg_source_dsar__suppressed_identifiers')
+        rows:
+          - {request_id: "none", identifier_type: "email", identifier_value: "nobody@example.test", received_at: "2026-01-01"}
+      - input: source('techspeed', 'candidates')
+        format: sql
+        rows: |
+          select
+            'candidate_id_source' as candidate_id_source,
+            'Avery' as first_name,
+            'Example' as last_name,
+            'FALSE' as is_incumbent,
+            'Independent' as party,
+            'avery@example.test' as email,
+            'https://example.test/contact' as email_source,
+            '5551234567' as phone,
+            'Cell' as phone_type_select_1,
+            cast(null as string) as phone_clean,
+            'Call 555-123-4567 today' as phone_source,
+            '1' as candidate_id_tier,
+            cast(null as string) as website_url,
+            cast(null as string) as linkedin_url,
+            cast(null as string) as instagram_handle,
+            cast(null as string) as twitter_handle,
+            cast(null as string) as facebook_url,
+            cast(null as string) as source_url,
+            'FALSE' as is_veteran,
+            cast(null as string) as date_of_birth_mmddyyyy,
+            '1 Main St' as street_address,
+            'Raleigh' as city,
+            'NC' as state,
+            '27601' as postal_code,
+            'Wake' as county_municipality,
+            cast(null as string) as district_name,
+            'Raleigh' as normalized_location,
+            '500000' as population,
+            'Mayor' as office_name,
+            'Mayor' as office_normalized,
+            'Executive' as office_type,
+            'Local' as office_level,
+            '2026-11-03' as filing_deadline,
+            '12345.0' as ballotready_race_id,
+            cast(null as string) as primary_election_date,
+            '2026-11-03' as general_election_date,
+            'FALSE' as is_primary,
+            'TRUE' as is_uncontested,
+            '1' as number_candidates,
+            cast(null as string) as election_result,
+            '1' as seats_available,
+            'TRUE' as open_seat,
+            'NONPARTISAN' as partisan,
+            '2026-11-02' as date_processed,
+            'ACTIVE' as ts_status,
+            cast(null as string) as ts_comment,
+            'FALSE' as ts_found_candidate_net_new,
+            'FALSE' as ts_found_race_net_new,
+            cast(null as string) as _rescued_data,
+            named_struct(
+              'id', 'sheet-file-1',
+              'version', '12',
+              'mime_type', 'application/vnd.google-apps.spreadsheet',
+              'parent_id', 'parent-1'
+            ) as _gdrive_metadata,
+            named_struct(
+              'file_name', 'candidates_20261117_clean_utf8_nobom',
+              'file_path', 'https://drive.google.com/file/d/sheet-file-1',
+              'file_modification_time', '2026-11-17T09:25:21.017Z'
+            ) as _file_metadata
+    expect:
+      rows:
+        - phone_source: "Call 555-123-4567 today"
+          invalid_reason: phone_shaped_label
+
+  - name: techspeed_candidates_unrecognized_state_is_invalid
+    model: stg_techspeed__candidates_invalid
+    given:
+      - input: ref('clean_states')
+        rows:
+          - {state_raw: "NC", state_cleaned_postal_code: "NC"}
+          - {state_raw: "NORTH CAROLINA", state_cleaned_postal_code: "NC"}
+      - input: source('airbyte_source', 'ballotready_s3_candidacies_v3')
+        format: sql
+        rows: |
+          select
+            cast(null as bigint) as candidate_id,
+            cast(null as bigint) as candidacy_id,
+            cast(null as bigint) as race_id,
+            cast(null as string) as first_name,
+            cast(null as string) as last_name
+          where false
+      - input: source('ballotready', 'candidacies_v3')
+        format: sql
+        rows: |
+          select
+            cast(null as bigint) as candidate_id,
+            cast(null as bigint) as candidacy_id,
+            cast(null as bigint) as race_id,
+            cast(null as string) as first_name,
+            cast(null as string) as last_name
+          where false
+      - input: source('airflow_source', 'ballotready_candidacy_raw')
+        format: sql
+        rows: |
+          select
+            cast(null as string) as requested_id,
+            cast(null as string) as payload
+          where false
+      - input: source('airflow_source', 'ballotready_person_raw')
+        format: sql
+        rows: |
+          select
+            cast(null as string) as requested_id,
+            cast(null as string) as payload
+          where false
+      - input: ref('stg_source_dsar__suppressed_identifiers')
+        rows:
+          - {request_id: "none", identifier_type: "email", identifier_value: "nobody@example.test", received_at: "2026-01-01"}
+      - input: source('techspeed', 'candidates')
+        format: sql
+        rows: |
+          select
+            'candidate_id_source' as candidate_id_source,
+            'Avery' as first_name,
+            'Example' as last_name,
+            'FALSE' as is_incumbent,
+            'Independent' as party,
+            'avery@example.test' as email,
+            'https://example.test/contact' as email_source,
+            '5551234567' as phone,
+            'Cell' as phone_type_select_1,
+            cast(null as string) as phone_clean,
+            'cell' as phone_source,
+            '1' as candidate_id_tier,
+            cast(null as string) as website_url,
+            cast(null as string) as linkedin_url,
+            cast(null as string) as instagram_handle,
+            cast(null as string) as twitter_handle,
+            cast(null as string) as facebook_url,
+            cast(null as string) as source_url,
+            'FALSE' as is_veteran,
+            cast(null as string) as date_of_birth_mmddyyyy,
+            '1 Main St' as street_address,
+            'Raleigh' as city,
+            'ZZ' as state,
+            '27601' as postal_code,
+            'Wake' as county_municipality,
+            cast(null as string) as district_name,
+            'Raleigh' as normalized_location,
+            '500000' as population,
+            'Mayor' as office_name,
+            'Mayor' as office_normalized,
+            'Executive' as office_type,
+            'Local' as office_level,
+            '2026-11-03' as filing_deadline,
+            '12345.0' as ballotready_race_id,
+            cast(null as string) as primary_election_date,
+            '2026-11-03' as general_election_date,
+            'FALSE' as is_primary,
+            'TRUE' as is_uncontested,
+            '1' as number_candidates,
+            cast(null as string) as election_result,
+            '1' as seats_available,
+            'TRUE' as open_seat,
+            'NONPARTISAN' as partisan,
+            '2026-11-02' as date_processed,
+            'ACTIVE' as ts_status,
+            cast(null as string) as ts_comment,
+            'FALSE' as ts_found_candidate_net_new,
+            'FALSE' as ts_found_race_net_new,
+            cast(null as string) as _rescued_data,
+            named_struct(
+              'id', 'sheet-file-1',
+              'version', '12',
+              'mime_type', 'application/vnd.google-apps.spreadsheet',
+              'parent_id', 'parent-1'
+            ) as _gdrive_metadata,
+            named_struct(
+              'file_name', 'candidates_20260922_clean_utf8_nobom',
+              'file_path', 'https://drive.google.com/file/d/sheet-file-1',
+              'file_modification_time', '2026-09-25T17:07:04.532Z'
+            ) as _file_metadata
+    expect:
+      rows:
+        - state: "ZZ"
+          invalid_reason: unrecognized_state

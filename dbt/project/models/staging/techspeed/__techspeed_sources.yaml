@@ -1,0 +1,23 @@
+version: 2
+
+sources:
+  - name: techspeed
+    database: "{{ var('techspeed_landing_schema', 'raw.techspeed').split('.')[0] }}"
+    schema: "{{ var('techspeed_landing_schema', 'raw.techspeed').split('.')[1] }}"
+    description: >
+      TechSpeed native Google Sheet deliveries landed by the managed Lakeflow
+      Google Drive Excel connector. Future interface: raw.techspeed.candidates,
+      with the 48 payload columns, `_gdrive_metadata.id/version/mime_type/
+      parent_id`, `_file_metadata.file_name/file_path/file_modification_time`,
+      and `_rescued_data`. The source is parked behind
+      `techspeed_native_landing_enabled`; no production reader is repointed.
+    config:
+      freshness: null
+    tables:
+      - name: candidates
+        identifier: "{{ var('techspeed_candidates_identifier', 'candidates') }}"
+        description: >
+          One row per downloaded native Sheet row. The managed connector can land
+          mixed inferred payload types, so the staging model casts the 48 payload
+          fields explicitly, preserves ZIP and DOB as text, and normalizes phone
+          only through exact, validated conversions.
