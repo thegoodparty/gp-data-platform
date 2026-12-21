@@ -318,6 +318,26 @@ class TestLoadTable:
         assert "EXCEPT (_rescued_data)" in sql
         assert parameters["delimiter"] == "\t"
 
+    def test_vote_history_tables_are_tagged_classified(self):
+        """The analyst row filter reads the raw table under a staging view, so it needs the tag."""
+        connection = FakeConnection()
+        load = {"folder": "MO", "source_file_name": MEMBERS[0], "table_name": "l2_s3_mo_vote_history"}
+        load_table(connection, "cat", "schema", "bucket", "staging/prod", load)
+
+        sql = connection.cursor_obj.executed[1][0]
+        assert sql == "ALTER TABLE `cat`.`schema`.`l2_s3_mo_vote_history` SET TAGS ('classified' = 'true')"
+
+    def test_other_tables_are_not_tagged(self):
+        connection = FakeConnection()
+        load = {
+            "folder": "MO",
+            "source_file_name": MEMBERS[1],
+            "table_name": "l2_s3_mo_vote_history_data_dictionary",
+        }
+        load_table(connection, "cat", "schema", "bucket", "staging/prod", load)
+
+        assert len(connection.cursor_obj.executed) == 1
+
     def test_csv_members_get_a_comma(self):
         assert self._load(MEMBERS[1])[1][1]["delimiter"] == ","
 

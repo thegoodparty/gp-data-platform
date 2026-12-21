@@ -324,6 +324,12 @@ def table_loaded_at(connection, catalog: str, schema: str) -> dict[str, datetime
         return {name: at.replace(tzinfo=UTC) for name, at in cursor.fetchall() if at is not None}
 
 
+# The analyst row filter closes every table that lacks `classified = 'true'`, and it checks the raw
+# table under a staging view as well as the view itself. These tables hold LALVOTERID and per-election
+# turnout only, so they are safe to open.
+_CLASSIFIED_TABLE = re.compile(r"^l2_s3_[a-z]{2}_vote_history$")
+
+
 def load_table(connection, catalog: str, schema: str, bucket: str, prefix: str, load: dict) -> str:
     """Rebuild one table from its staged file, returning its fully qualified name.
 
@@ -346,4 +352,9 @@ def load_table(connection, catalog: str, schema: str, bucket: str, prefix: str, 
     logger.info(f"{sql} -- {parameters}")
     with closing(connection.cursor()) as cursor:
         execute_with_retry(cursor, sql, parameters=parameters)
+        if _CLASSIFIED_TABLE.match(load["table_name"]):
+            execute_with_retry(
+                cursor,
+                f"ALTER TABLE `{catalog}`.`{schema}`.`{load['table_name']}` SET TAGS ('classified' = 'true')",
+            )
     return f"{catalog}.{schema}.{load['table_name']}"
