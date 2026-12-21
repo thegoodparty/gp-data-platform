@@ -8,11 +8,11 @@
 -- upstream look fresh, which this catches by reading the served relation by
 -- name instead of ref("gp_api_voters").
 --
--- The one-day bound lets a new L2 load merge during the multi-hour
--- gp_api_voters build without failing a coherent rebuild; a stale cycle is
--- weeks behind. Tagged monthly so CI and the nightly skip it, like
--- gp_api_voters.
-{% set max_unmerged_days = 1 %}
+-- A served state may trail upstream by at most a day: that absorbs a new L2
+-- load merging during the multi-hour gp_api_voters build or two loads minutes
+-- apart, while a stale cycle is weeks behind. Tagged monthly so CI and the
+-- nightly skip it, like gp_api_voters.
+{% set max_lag_days = 1 %}
 
 with
     -- Kept so selecting gp_api_voters also selects this test.
@@ -43,9 +43,8 @@ with
                 when upstream.upstream_max_loaded_at is null
                 then 'upstream_missing_or_null'
                 when
-                    upstream.upstream_max_loaded_at > served.served_max_updated_at
-                    and upstream.upstream_max_loaded_at
-                    < current_timestamp() - interval {{ max_unmerged_days }} days
+                    upstream.upstream_max_loaded_at - served.served_max_updated_at
+                    > interval {{ max_lag_days }} days
                 then 'served_behind_upstream'
             end as failure
         from served
