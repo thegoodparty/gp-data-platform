@@ -149,6 +149,13 @@ def test_sources_that_never_land_a_row_opts_out_of_freshness():
         assert config["freshness"] is None, f"{table} must disable freshness, not retune it"
 
 
+def test_served_voter_freshness_check_fails_the_monthly_build_on_the_served_mart():
+    """A warn, a non-monthly tag, or a ref to the target copy all defeat the guard."""
+    source = (TESTS_DIR / "assert_gp_api_voters_freshness.sql").read_text()
+    assert 'config(severity="error", tags=["monthly"])' in source
+    assert "goodparty_data_catalog.mart_gp_api.gp_api_voters" in source
+
+
 def test_sources_that_do_land_rows_keep_their_inherited_freshness():
     """The opt-out is per table; the block default still covers everything else."""
     sources = _load(SOURCES)

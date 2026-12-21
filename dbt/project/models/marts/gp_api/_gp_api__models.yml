@@ -1,9 +1,10 @@
 version: 2
 
 # Besides the column tests on gp_api_voters, the singular tests
-# assert_gp_api_voters_rowcount_and_state_coverage (error) and
+# assert_gp_api_voters_rowcount_and_state_coverage (error),
 # assert_gp_api_voters_affinity_and_ideology_rates (warn, since a new Haystaq
-# vintage can legitimately move it) gate the voter table.
+# vintage can legitimately move it), and assert_gp_api_voters_freshness (error,
+# compares the served table with the upstream L2 load date) gate the voter table.
 models:
   - name: gp_api_voters
     config:
