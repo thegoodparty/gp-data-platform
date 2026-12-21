@@ -85,15 +85,7 @@ with
             nullif(trim(email), '') as email,
             {{ clean_phone_number("phone") }} as phone,
             date_of_birth_mmddyyyy as birth_date,
-            -- Same slash-normalize + non-zero-padded handling as the election
-            -- dates above: TechSpeed is the same source, so birth dates arrive both
-            -- as 6-2-1985 and as yyyy/MM/dd (1953/02/01). Normalize slashes to
-            -- dashes, then parse ISO (try_cast) and month-first M-d-yyyy / M-d-yy.
-            coalesce(
-                try_cast(replace(date_of_birth_mmddyyyy, '/', '-') as date),
-                try_to_date(replace(date_of_birth_mmddyyyy, '/', '-'), 'M-d-yyyy'),
-                try_to_date(replace(date_of_birth_mmddyyyy, '/', '-'), 'M-d-yy')
-            ) as birth_date_parsed,
+            {{ parse_techspeed_dob("date_of_birth_mmddyyyy") }} as birth_date_parsed,
             nullif(trim(street_address), '') as street_address,
             postal_code,
 

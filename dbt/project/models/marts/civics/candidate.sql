@@ -194,7 +194,10 @@ select
     first_name,
     last_name,
     full_name,
-    birth_date,
+    case
+        when deduplicated.birth_date between date '1900-01-01' and current_date()
+        then deduplicated.birth_date
+    end as birth_date,
     state,
     email,
     phone_number,
