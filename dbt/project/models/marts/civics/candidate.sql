@@ -60,9 +60,17 @@ with
             linkedin_url,
             twitter_handle,
             instagram_handle,
-            coalesce(
-                try_to_date(birth_date), try_to_date(birth_date, 'M/d/yyyy')
-            ) as birth_date,
+            case
+                when
+                    coalesce(
+                        try_to_date(birth_date), try_to_date(birth_date, 'M/d/yyyy')
+                    )
+                    between date '1900-01-01' and current_date()
+                then
+                    coalesce(
+                        try_to_date(birth_date), try_to_date(birth_date, 'M/d/yyyy')
+                    )
+            end as birth_date,
             facebook_url,
             phone_number,
             -- 2025 HubSpot archive has no BR typed URLs.
@@ -123,7 +131,18 @@ with
                 coalesce(br.{{ col }}, ts.{{ col }}) as {{ col }},
             {% endfor %}
             {% for col in ts_wins_cols %}
-                coalesce(ts.{{ col }}, br.{{ col }}) as {{ col }},
+                {% if col == "birth_date" %}
+                    coalesce(
+                        ts.birth_date,
+                        case
+                            when
+                                br.birth_date
+                                between date '1900-01-01' and current_date()
+                            then br.birth_date
+                        end
+                    ) as birth_date,
+                {% else %} coalesce(ts.{{ col }}, br.{{ col }}) as {{ col }},
+                {% endif %}
             {% endfor %}
             -- phone_number: gp_api > TS > BR > DDHQ. DDHQ never carries phone,
             -- so omit it (would always be null on the right of the chain).
@@ -194,10 +213,7 @@ select
     first_name,
     last_name,
     full_name,
-    case
-        when deduplicated.birth_date between date '1900-01-01' and current_date()
-        then deduplicated.birth_date
-    end as birth_date,
+    birth_date,
     state,
     email,
     phone_number,
