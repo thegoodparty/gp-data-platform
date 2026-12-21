@@ -443,7 +443,14 @@ def _file_digest(path, chunk_size=1 << 20):
 # than an effect of a rename. Drop an entry once the boosters are retrained on
 # the current column, which is the real fix; the categorical map has to be
 # rebuilt from the new strings at the same time.
-_TURNED_OFF_FEATURES = {"Designated_Market_Area_DMA"}
+_TURNED_OFF_FEATURES = {
+    "Designated_Market_Area_DMA",
+    # The scoring SQL never emits either name: it selects state_postal_code AS state
+    # and uses County only in the precinct join. Both were always NaN before the
+    # missing-categorical check existed, so scoring without them is unchanged.
+    "State",
+    "County",
+}
 
 
 def _make_scorer(model_file, cat_map, feat_names, booster_digest):
