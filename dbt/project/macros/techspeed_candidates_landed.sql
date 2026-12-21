@@ -194,6 +194,13 @@
             from with_state
         ),
 
+        with_birth_date as (
+            select
+                *,
+                {{ parse_techspeed_dob("date_of_birth_mmddyyyy") }} as birth_date_parsed
+            from with_label_check
+        ),
+
         with_checks as (
             select
                 *,
@@ -218,7 +225,7 @@
                     when nullif(trim(_rescued_data), '') is not null
                     then 'rescued_data'
                 end as invalid_reason
-            from with_label_check
+            from with_birth_date
         )
 
     select *

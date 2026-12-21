@@ -111,6 +111,7 @@ unit_tests:
       rows:
         - phone: "5551234567"
           date_of_birth_mmddyyyy: "01121970"
+          birth_date_parsed: "1970-01-12"
           postal_code: "01234"
           phone_source: "https://example.test/call-555-123-4567"
 
