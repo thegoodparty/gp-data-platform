@@ -64,7 +64,6 @@ DEEP_ONLY = {"airbyte_internal raw hubspot contacts"}
 # clean signal; the fuzzy probes exist to catch spelling and field-placement variants.
 ANCHOR_TABLES = [
     ("gp_api user", "raw.gp_api.`user`", "last_name"),
-    ("gp_api_db_user", f"{CATALOG}.airbyte_source.gp_api_db_user", "last_name"),
     ("mart_civics.people", f"{CATALOG}.mart_civics.people", "last_name"),
     # Open versions only: the anchor counts people, and the copy holds every version.
     (
@@ -191,17 +190,6 @@ def build_probes(
             "raw.gp_api.user",
             f"""select id, email, phone, first_name, last_name, clerk_id, person_id, created_at
                 from raw.gp_api.`user`
-                where lower(coalesce(email,'')) = {e}
-                   or lower(coalesce(email,'')) like {local_like}
-                   or {sql_phone_digits("phone")} like {phone_like}
-                   or lower(coalesce(last_name,'')) like {last_like}
-                   or lower(coalesce(name,'')) like {last_like}""",
-        ),
-        (
-            "A product",
-            "airbyte_source.gp_api_db_user",
-            f"""select id, email, phone, first_name, last_name, clerk_id, person_id, created_at
-                from {CATALOG}.airbyte_source.gp_api_db_user
                 where lower(coalesce(email,'')) = {e}
                    or lower(coalesce(email,'')) like {local_like}
                    or {sql_phone_digits("phone")} like {phone_like}
@@ -352,10 +340,6 @@ def build_probes(
                         select cast(id as string)
                         from raw.gp_api.`user`
                         where lower(coalesce(email,'')) = {e}
-                        union
-                        select cast(id as string)
-                        from {CATALOG}.airbyte_source.gp_api_db_user
-                        where lower(coalesce(email,'')) = {e}
                     )
                    or lower(cast(user_properties as string)) like {email_like}
                 having count(*) > 0""",
@@ -371,10 +355,6 @@ def build_probes(
                    or user_id in (
                         select cast(id as string)
                         from raw.gp_api.`user`
-                        where lower(coalesce(email,'')) = {e}
-                        union
-                        select cast(id as string)
-                        from {CATALOG}.airbyte_source.gp_api_db_user
                         where lower(coalesce(email,'')) = {e}
                     )
                    or lower(to_json(user_properties)) like {email_like}
@@ -565,7 +545,6 @@ def build_guard(email: str, phone: str) -> str:
     ph_lit = lit(ph) if ph else NOMATCH
     sources = [
         ("raw", "gp_api", "user", "id", "email", "phone", "true"),
-        (CATALOG, "airbyte_source", "gp_api_db_user", "id", "email", "phone", "true"),
         # Open versions only: the guard counts people, and the copy holds every version.
         (
             CATALOG,
@@ -744,7 +723,7 @@ def main() -> int:
     if digits(args.phone):
         print(f"    ('<TICKET>', {lit(args.name)}, 'phone', {lit(digits(args.phone))},")
         print("     date '<received>', date '<received + 45d>', '<note>', current_timestamp(), '<you>'),")
-    print(f"    ('<TICKET>', {lit(args.name)}, 'gp_api_user_id', '<id from the gp_api_db_user hit>',")
+    print(f"    ('<TICKET>', {lit(args.name)}, 'gp_api_user_id', '<id from the raw.gp_api.user hit>',")
     print("     date '<received>', date '<received + 45d>', '<note>', current_timestamp(), '<you>'),")
     print(
         f"    ('<TICKET>', {lit(args.name)}, 'hs_contact_id', '<id from the snapshot__hubspot_api_contacts_20261210 hit>',"
