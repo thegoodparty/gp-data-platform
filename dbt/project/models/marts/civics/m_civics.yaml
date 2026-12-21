@@ -1250,7 +1250,11 @@ models:
         description: Candidate's full name
 
       - name: birth_date
-        description: Candidate's date of birth
+        description: Candidate's date of birth, bounded to 1900-01-01 through today.
+        data_tests:
+          - dbt_utils.expression_is_true:
+              arguments:
+                expression: "between date '1900-01-01' and current_date()"
 
       - name: state
         description: U.S. state for the candidate

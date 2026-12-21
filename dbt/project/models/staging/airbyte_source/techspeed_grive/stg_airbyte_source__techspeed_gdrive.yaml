@@ -163,3 +163,112 @@ models:
         data_tests:
           - not_null
           - unique
+
+unit_tests:
+  # 7- and 8-digit MMddyyyy births parse, malformed compact values do not
+  # become giant years, and parsed dates outside 1900-01-01..today go null.
+  - name: techspeed_candidate_birth_date_compact_and_bounds
+    model: stg_airbyte_source__techspeed_gdrive_candidates
+    given:
+      - input: source('airbyte_source', 'techspeed_gdrive_candidates')
+        format: sql
+        rows: |
+          with base as (
+              select
+                  cast(null as timestamp) as `_airbyte_extracted_at`,
+                  cast(null as string) as `_airbyte_meta`,
+                  cast(null as bigint) as `_airbyte_generation_id`,
+                  cast(null as string) as `city`,
+                  cast(null as string) as `email`,
+                  cast(null as string) as `party`,
+                  cast(null as string) as `phone`,
+                  cast(null as string) as `partisan`,
+                  cast(null as string) as `open_seat`,
+                  cast(null as string) as `ts_status`,
+                  cast(null as string) as `is_primary`,
+                  cast(null as string) as `is_veteran`,
+                  cast(null as string) as `population`,
+                  cast(null as string) as `source_url`,
+                  cast(null as string) as `ts_comment`,
+                  cast(null as string) as `office_name`,
+                  cast(null as string) as `office_type`,
+                  cast(null as string) as `phone_clean`,
+                  cast(null as string) as `postal_code`,
+                  cast(null as string) as `website_url`,
+                  cast(null as string) as `email_source`,
+                  cast(null as string) as `facebook_url`,
+                  cast(null as string) as `is_incumbent`,
+                  cast(null as string) as `linkedin_url`,
+                  cast(null as string) as `office_level`,
+                  cast(null as string) as `phone_source`,
+                  cast(null as string) as `district_name`,
+                  cast(null as string) as `date_processed`,
+                  cast(null as string) as `is_uncontested`,
+                  cast(null as string) as `street_address`,
+                  cast(null as string) as `twitter_handle`,
+                  cast(null as string) as `election_result`,
+                  cast(null as string) as `filing_deadline`,
+                  cast(null as string) as `seats_available`,
+                  cast(null as string) as `instagram_handle`,
+                  cast(null as string) as `candidate_id_tier`,
+                  cast(null as string) as `number_candidates`,
+                  cast(null as string) as `office_normalized`,
+                  cast(null as string) as `ballotready_race_id`,
+                  cast(null as string) as `candidate_id_source`,
+                  cast(null as string) as `county_municipality`,
+                  cast(null as string) as `normalized_location`,
+                  cast(null as string) as `phone_type_select_1`,
+                  cast(null as string) as `general_election_date`,
+                  cast(null as string) as `primary_election_date`,
+                  cast(null as string) as `ts_found_race_net_new`,
+                  cast(null as string) as `ts_found_candidate_net_new`,
+                  cast(null as string) as `_ab_source_file_last_modified`
+          ),
+          fixtures as (
+              select raw_id, dob
+              from
+                  values
+                  ('r_compact8', '01021980'),
+                  ('r_compact7', '1031990'),
+                  ('r_bad_compact_month', '1391990'),
+                  ('r_digits9', '010219800'),
+                  ('r_future', '1-1-2300'),
+                  ('r_before1900', '1-1-1800'),
+                  ('r_old', '1953/02/01')
+                  as t(raw_id, dob)
+          )
+          select
+              base.*,
+              fixtures.raw_id as `_airbyte_raw_id`,
+              fixtures.dob as `date_of_birth_mmddyyyy`,
+              'A' as first_name,
+              'Example' as last_name,
+              'NE' as state,
+              'file-a' as `_ab_source_file_url`
+          from base
+          cross join fixtures
+      - input: ref('clean_states')
+        rows: []
+      - input: ref('stg_airbyte_source__techspeed_gdrive_candidates_invalid')
+        rows: []
+      - input: ref('stg_airbyte_source__ballotready_api_race_with_superseded')
+        rows: []
+      - input: ref('stg_source_dsar__suppressed_identifiers')
+        rows: []
+      - input: source('airbyte_source', 'ballotready_s3_candidacies_v3')
+        rows: []
+      - input: source('ballotready', 'candidacies_v3')
+        rows: []
+      - input: source('airflow_source', 'ballotready_candidacy_raw')
+        rows: []
+      - input: source('airflow_source', 'ballotready_person_raw')
+        rows: []
+    expect:
+      rows:
+        - {_airbyte_raw_id: r_compact8, birth_date_parsed: "1980-01-02"}
+        - {_airbyte_raw_id: r_compact7, birth_date_parsed: "1990-01-03"}
+        - {_airbyte_raw_id: r_bad_compact_month, birth_date_parsed: null}
+        - {_airbyte_raw_id: r_digits9, birth_date_parsed: null}
+        - {_airbyte_raw_id: r_future, birth_date_parsed: null}
+        - {_airbyte_raw_id: r_before1900, birth_date_parsed: null}
+        - {_airbyte_raw_id: r_old, birth_date_parsed: "1953-02-01"}
