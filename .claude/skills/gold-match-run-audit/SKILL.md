@@ -1,6 +1,8 @@
 ---
 name: gold-match-run-audit
-description: Audit one run key of the gold-match pipeline (llm_l2_br_match_results) before publication or as a post-hoc review — run shape and confidence, the geography rule-class mirror with prior-answer transitions, the override suite, the ratified holdout gate via score_holdout.py, a web spot-check, and a sign-off checklist. Use after a supervised or automated gold-match run lands rows under a new attempted_at, before the nightly swap publishes them, or when reviewing a completed run's abstain/withdrawal counts.
+description: Audit one run key of the gold-match pipeline (llm_l2_br_match_results) before publication or as a post-hoc review — run shape and confidence, the geography rule-class mirror with prior-answer transitions, the override suite, the ratified holdout gate via score_holdout.py, a web spot-check, and a sign-off checklist. Use after a supervised or automated gold-match run lands rows under a new attempted_at, before the nightly swap publishes them, or when reviewing a completed run's abstain/withdrawal counts. Runs in a forked subagent that cannot see this chat, so pass the run key, the operator's batch count, the --enable-school-whole-assertion state, and whether the 00:02 build has landed the run. With no run key it returns the candidate keys to confirm.
+context: fork
+argument-hint: "<run key> <batch count> [school-whole on|off] [00:02 build landed: yes|no]"
 ---
 
 # Gold-match run audit
@@ -11,6 +13,46 @@ baseline run key is `2026-01-26` (the January seed). The staging model
 `dbt.stg_model_predictions__llm_l2_br_match` serves the newest row per office.
 This skill audits ONE run key at a time: the supervised cutover run first, the
 automated daily runs later.
+
+## Running as a fork
+
+In Claude Code this skill runs in a forked subagent (`context: fork`), so the
+query output stays out of the caller's chat. The fork sees none of that chat
+and cannot ask the operator anything. Its inputs come in the arguments,
+appended to the end of this prompt as `ARGUMENTS:`:
+
+- **The run key**, copied verbatim from Step 0's output, and **the operator's
+  batch count**. These stand in for Step 0's confirmation. If either is
+  missing, run Step 0's query, return the newest run keys, and stop. The caller
+  confirms with the operator and invokes the skill again.
+- **The `--enable-school-whole-assertion` state** for this run. If it's
+  missing, infer the arm as Step 2 describes and mark the holdout-gate box
+  unconfirmed.
+- **Whether the 00:02 build has landed the run.** Step 1's readings mean
+  different things before and after it. If it's missing, treat the build as
+  not landed and mark the checks that need the landed build as unread.
+
+Two limits on what the fork does:
+
+- **Writes.** It writes to no table and deletes nothing. This overrides every
+  step below that orders a write or a repair, including Step 1's hard stop
+  (delete the run's rows, quarantine the offices) and its short-write repair.
+  Put the hard stop and the repair it calls for first in the return, with a
+  CSV of the affected `br_database_id`s so the operator can quarantine them.
+  The operator carries it out. Where the supervised-monitoring procedure
+  inserts rows, build the `shadow-<date>-partNN.sql` files, then return their
+  paths and the `--shape` you used with the reason for it. The caller runs
+  them. Never fill the hand-audit columns (`audit_verdict`,
+  `prod_row_correct`, `audit_note`, `audited_at`, `audited_by`); propose
+  those verdicts in the report.
+- **Step 5's fan-out.** Use it if the Agent tool is available. If not, write
+  the stratified sample to a CSV and return its path, so the caller can run
+  the spot-check.
+
+Return at most about 400 words: any hard stop first, then the Step 6
+checklist with each box ticked, failed, or marked for the owner, each with the
+number and the step that measured it. Add the paths of any CSVs the owner
+needs to review, such as the withdrawals and proposed verdicts.
 
 ## Setup
 
