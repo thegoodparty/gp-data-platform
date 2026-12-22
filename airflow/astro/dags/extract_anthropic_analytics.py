@@ -1,12 +1,11 @@
 """Extract the five Anthropic Enterprise Analytics feeds into `raw.anthropic`.
 
-Manual-only for bootstrap: `schedule=None`, `catchup=False`, one active run. The DAG stays paused
-until the secret, connection and Variables are configured, then it is unpaused while it still
-has no schedule so manual triggers execute. The later daily schedule is a separate release.
-
-A manual trigger requires explicit closed UTC bounds `[start_date, end_date)` for all five feeds.
-A completion marker is written only after every feed and page is validated and landed; a dry run
-follows the same fetch and validation path but opens no Databricks connection and writes nothing.
+Runs daily at 20:00 UTC, three hours after the typical 17:00 UTC engagement publish. Scheduled
+runs reread 30 closed UTC days for cost_report, usage_report and user_cost_report, and 3 closed
+UTC days for users and summaries, using the UTC date of the run's `data_interval_end` as the
+exclusive end. Manual triggers, including dry runs, require explicit closed `[start_date, end_date)`
+bounds. For a gap longer than a feed's lookback, compare completed coverage with the closed-day
+calendar and use a manual run. `catchup=False`, one active run, and a new DAG record is paused.
 
 Variables: `anthropic_analytics_api_key`, `anthropic_landing_schema`, and
 `anthropic_databricks_conn_id`, the loader's own connection, which is required.
@@ -21,6 +20,7 @@ from include.custom_functions.anthropic_analytics import (
     load_analytics_windows,
     make_session,
     parse_manual_bounds,
+    scheduled_analytics_windows,
     split_landing_schema,
 )
 from include.custom_functions.databricks_utils import connect_from_conn_id
@@ -42,7 +42,14 @@ def attempt_id_for(context) -> str:
 
 
 def resolve_windows(context) -> dict[str, tuple[date, date]]:
-    """Manual bounds are explicit closed UTC dates for all five feeds."""
+    """Scheduled runs use per-feed lookbacks before data_interval_end; manual runs need bounds."""
+    dag_run = context["dag_run"]
+    if dag_run.run_type == "scheduled":
+        interval_end = context.get("data_interval_end")
+        if interval_end is None:
+            raise ValueError("a scheduled run requires data_interval_end")
+        end = interval_end.astimezone(UTC)
+        return scheduled_analytics_windows(date(end.year, end.month, end.day))
     params = context.get("params") or {}
     today = datetime.now(UTC).date()
     start_text = params.get("start_date") or ""
@@ -54,7 +61,7 @@ def resolve_windows(context) -> dict[str, tuple[date, date]]:
 @dag(
     dag_id="extract_anthropic_analytics",
     start_date=pendulum_datetime(2026, 1, 1, tz="UTC"),
-    schedule=None,
+    schedule="0 20 * * *",
     catchup=False,
     max_active_runs=1,
     is_paused_upon_creation=True,
