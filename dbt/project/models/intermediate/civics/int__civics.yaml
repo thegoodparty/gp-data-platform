@@ -5186,17 +5186,19 @@ unit_tests:
 
   - name: candidacy_ballot_party_rules
     description: >
-      BallotReady decides where it lists a party and reads every line, DDHQ
-      fills only where BallotReady lists none, and a major-party line on any
-      stage flags the candidacy.
+      DDHQ decides where it lists a party, BallotReady (every line) only
+      where DDHQ lists none, and a major-party line on any stage flags the
+      candidacy.
     model: int__civics_candidacy_ballot_party
     given:
       - input: ref('candidacy_stage')
         rows:
           # Fusion ticket: Independent plus Republican.
           - {gp_candidacy_id: "fusion", br_candidacy_id: "1", ddhq_candidate_id: null, ddhq_race_id: null}
-          # BallotReady third party, DDHQ Republican: BallotReady wins.
-          - {gp_candidacy_id: "br_wins", br_candidacy_id: "2", ddhq_candidate_id: "20", ddhq_race_id: "200"}
+          # BallotReady third party, DDHQ Republican: DDHQ wins.
+          - {gp_candidacy_id: "ddhq_wins", br_candidacy_id: "2", ddhq_candidate_id: "20", ddhq_race_id: "200"}
+          # Fusion ticket on BallotReady that DDHQ lists as Independent: DDHQ wins.
+          - {gp_candidacy_id: "fusion_ddhq_independent", br_candidacy_id: "1", ddhq_candidate_id: "80", ddhq_race_id: "800"}
           # No BallotReady party, DDHQ Democratic.
           - {gp_candidacy_id: "ddhq_fills", br_candidacy_id: "3", ddhq_candidate_id: "30", ddhq_race_id: "300"}
           # Democratic primary, third-party general.
@@ -5219,10 +5221,12 @@ unit_tests:
           - {candidate_id: 20, ddhq_race_id: 200, candidate_party: "Republican"}
           - {candidate_id: 30, ddhq_race_id: 300, candidate_party: "Democratic"}
           - {candidate_id: 70, ddhq_race_id: 700, candidate_party: ""}
+          - {candidate_id: 80, ddhq_race_id: 800, candidate_party: "Independent"}
     expect:
       rows:
         - {gp_candidacy_id: "fusion", ballot_party_source: "ballotready", ran_as_major_party: true}
-        - {gp_candidacy_id: "br_wins", ballot_party_source: "ballotready", ran_as_major_party: false}
+        - {gp_candidacy_id: "ddhq_wins", ballot_party_source: "ddhq", ran_as_major_party: true}
+        - {gp_candidacy_id: "fusion_ddhq_independent", ballot_party_source: "ddhq", ran_as_major_party: false}
         - {gp_candidacy_id: "ddhq_fills", ballot_party_source: "ddhq", ran_as_major_party: true}
         - {gp_candidacy_id: "primary_only", ballot_party_source: "ballotready", ran_as_major_party: true}
         - {gp_candidacy_id: "self_label", ballot_party_source: "ballotready", ran_as_major_party: true}
