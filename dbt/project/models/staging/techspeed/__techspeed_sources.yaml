@@ -1,0 +1,49 @@
+version: 2
+
+sources:
+  - name: techspeed
+    database: "{{ var('techspeed_landing_schema', 'raw.techspeed').split('.')[0] }}"
+    schema: "{{ var('techspeed_landing_schema', 'raw.techspeed').split('.')[1] }}"
+    description: >
+      TechSpeed native Google Sheet deliveries landed by the managed Lakeflow
+      Google Drive Excel connector into `raw.techspeed.candidates`. The 48
+      payload columns carry mixed inferred types, so the shared Airbyte-shaped
+      adapter casts them to the legacy raw contract before the existing
+      candidate staging models read them alongside frozen Airbyte history.
+      Reading native rows is gated on `techspeed_native_cutover_enabled`.
+    config:
+      freshness: null
+    tables:
+      - name: candidates
+        identifier: "{{ var('techspeed_candidates_identifier', 'candidates') }}"
+        columns:
+          - name: date_of_birth_mmddyyyy
+            config:
+              meta:
+                sensitive: confidential
+          - name: email
+            config:
+              meta:
+                sensitive: identifier
+          - name: phone
+            config:
+              meta:
+                sensitive: identifier
+          - name: phone_clean
+            config:
+              meta:
+                sensitive: identifier
+          - name: street_address
+            config:
+              meta:
+                sensitive: confidential
+          # A label column, but a shifted row puts a phone number in it.
+          - name: phone_source
+            config:
+              meta:
+                sensitive: confidential
+        description: >
+          One row per downloaded native Sheet row. Holds the 48 current payload
+          columns plus `_gdrive_metadata`, `_file_metadata`, and `_rescued_data`.
+          The adapter keeps ZIP and DOB as text and casts LONG phone values
+          directly to strings; it does not repair payload values.

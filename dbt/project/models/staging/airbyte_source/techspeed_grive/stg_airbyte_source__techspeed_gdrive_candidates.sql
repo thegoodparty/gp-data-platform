@@ -1,7 +1,5 @@
 with
-    source as (
-        select * from {{ source("airbyte_source", "techspeed_gdrive_candidates") }}
-    ),
+    source as ({{ techspeed_candidates_source() }}),
 
     clean_states as (select * from {{ ref("clean_states") }}),
 
