@@ -280,6 +280,35 @@ def test_current_classified_tables_reads_raw_only():
     assert 'catalog_name in ("raw")' in sqls[0]
 
 
+def test_existing_raw_tables_reads_raw_only():
+    """The existence check reads the real column name and is scoped to raw."""
+    sqls: list = []
+
+    def _query(sql: str) -> object:
+        sqls.append(sql)
+        return _rows([["raw", "hubspot", "contacts"]])
+
+    result = call(
+        "existing_raw_tables",
+        run_query=_query,
+        sensitive_tag_scope_catalogs=whole_catalogs,
+    )
+    assert result == {("raw", "hubspot", "contacts"): True}
+    assert len(sqls) == 1
+    assert "from system.information_schema.tables" in sqls[0]
+    assert 'where table_catalog in ("raw")' in sqls[0]
+    assert "catalog_name" not in sqls[0]
+
+
+def test_classification_runs_even_with_no_sensitive_column_declared():
+    """The early return is for an empty hook, not an empty column list."""
+    src = MACROS.read_text()
+    main = src[src.index("{% macro apply_source_sensitive_tags") : src.index("{% macro sensitive_tag_scope")]
+    guard = main.index("{%- if not expected and not classified_candidates -%}")
+    assert main.index("declared_raw_source_tables()") < guard
+    assert guard < main.index("apply_classified_tags(")
+
+
 def test_only_the_unclassified_tables_get_an_alter():
     """Already-tagged tables are skipped; every other declared table is written once."""
     captured: list = []

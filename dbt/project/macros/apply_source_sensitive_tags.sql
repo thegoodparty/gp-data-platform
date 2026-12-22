@@ -60,9 +60,8 @@
             {%- do expected.update({key: declared}) -%}
         {%- endfor -%}
     {%- endfor -%}
-    {%- if not expected -%} {{ return("") }} {%- endif -%}
-
     {%- set classified_candidates = declared_raw_source_tables() -%}
+    {%- if not expected and not classified_candidates -%} {{ return("") }} {%- endif -%}
 
     {#- Every check runs before any ALTER, so a stale declaration writes nothing
         and the failure message is true on both paths. -#}
@@ -338,7 +337,7 @@
     {%- set rows = run_query(
         "select table_catalog, table_schema, table_name "
         ~ "from system.information_schema.tables "
-        ~ "where catalog_name in ("
+        ~ "where table_catalog in ("
         ~ sensitive_tag_scope_catalogs()
         | map("tojson")
         | join(", ") ~ ")"
