@@ -40,16 +40,6 @@ sources:
         description: >
           One row per CSV row of a contact upload, with the person it matched
           (person_id) once matching has decided.
-      - name: managed_civic_panel
-        description: >
-          One row per office whose official approved a civic panel that
-          GoodParty builds by text. Kept when stopped.
-      - name: managed_panel_wave
-        description: One row per invite wave of a managed civic panel.
-      - name: managed_panel_milestone
-        description: >
-          One row per panel step (first_yes, can_compare, halfway, full) a
-          managed panel reached, recorded the first time it got there.
 
   - name: gp_api_pg_dev
     database: gp_api_pg_dev

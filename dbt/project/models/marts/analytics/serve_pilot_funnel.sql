@@ -1,8 +1,3 @@
--- A table, not a view: the panel leg reads gp-api Postgres live through
--- federation (those tables are not in the Airbyte load yet), so a view would
--- query production on every dashboard load.
-{{ config(materialized="table") }}
-
 -- Stages 1-3 follow the CaS team's own HubSpot definitions: eligibility from
 -- company properties, the call from Serve meetings and the Serve Onboarded
 -- outcome. Product stages keep the date each was first reached.
@@ -110,12 +105,12 @@ with
 
     panels as (
         select id as panel_id, organization_slug, status, approved_at, ready_at
-        from {{ source("gp_api_pg", "managed_civic_panel") }}
+        from {{ ref("stg_gp_api__managed_civic_panel") }}
     ),
 
     panel_full as (
         select enrollment_id as panel_id, created_at as full_at
-        from {{ source("gp_api_pg", "managed_panel_milestone") }}
+        from {{ ref("stg_gp_api__managed_panel_milestone") }}
         where milestone = 'full'
     ),
 
@@ -125,7 +120,7 @@ with
             max(wave) filter (where sent_at is not null) as waves_sent,
             min(sent_at) as first_wave_sent_at,
             max(closed_at) as last_wave_closed_at
-        from {{ source("gp_api_pg", "managed_panel_wave") }}
+        from {{ ref("stg_gp_api__managed_panel_wave") }}
         group by enrollment_id
     ),
 
