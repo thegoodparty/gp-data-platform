@@ -11,7 +11,7 @@ unit_tests:
       vars:
         techspeed_native_cutover_enabled: true
     given:
-      - input: source('airbyte_source', 'techspeed_gdrive_candidates')
+      - input: source('archives', 'airbyte_source__techspeed_gdrive_candidates_archived_20261222')
         format: sql
         rows: |
           select
@@ -231,7 +231,7 @@ unit_tests:
       vars:
         techspeed_native_cutover_enabled: true
     given:
-      - input: source('airbyte_source', 'techspeed_gdrive_candidates')
+      - input: source('archives', 'airbyte_source__techspeed_gdrive_candidates_archived_20261222')
         format: sql
         rows: |
           select
@@ -411,7 +411,7 @@ unit_tests:
       vars:
         techspeed_native_cutover_enabled: false
     given:
-      - input: source('airbyte_source', 'techspeed_gdrive_candidates')
+      - input: source('archives', 'airbyte_source__techspeed_gdrive_candidates_archived_20261222')
         format: sql
         rows: |
           select
@@ -531,7 +531,7 @@ unit_tests:
       vars:
         techspeed_native_cutover_enabled: true
     given:
-      - input: source('airbyte_source', 'techspeed_gdrive_candidates')
+      - input: source('archives', 'airbyte_source__techspeed_gdrive_candidates_archived_20261222')
         format: sql
         rows: |
           select

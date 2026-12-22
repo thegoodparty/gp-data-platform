@@ -75,7 +75,14 @@
 {% macro techspeed_candidates_source() %}
     {%- set legacy_columns = techspeed_candidate_raw_columns() -%}
     {%- if not var("techspeed_native_cutover_enabled", false) -%}
-        select * from {{ source("airbyte_source", "techspeed_gdrive_candidates") }}
+        select *
+        from
+            {{
+                source(
+                    "archives",
+                    "airbyte_source__techspeed_gdrive_candidates_archived_20261222",
+                )
+            }}
     {%- else -%}
         with
             legacy as (
@@ -83,7 +90,13 @@
                     {% for column in legacy_columns %}
                         `{{ column }}`{% if not loop.last %},{% endif %}
                     {% endfor %}
-                from {{ source("airbyte_source", "techspeed_gdrive_candidates") }}
+                from
+                    {{
+                        source(
+                            "archives",
+                            "airbyte_source__techspeed_gdrive_candidates_archived_20261222",
+                        )
+                    }}
             ),
 
             -- Typed native cells land here in the legacy raw string shapes. The

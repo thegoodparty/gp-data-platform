@@ -178,7 +178,7 @@ Copies upstream of the filter that still hold the rows:
 - `raw.techspeed.candidates`, the native Google Sheet landing that replaced Airbyte's
   TechSpeed candidate CSVs. Filtered at staging by the same register, so the staging
   filter is the control and a replay re-applies the register after it; the frozen
-  `airbyte_source.techspeed_gdrive_candidates` copy stays.
+  `archives.airbyte_source__techspeed_gdrive_candidates_archived_20261222` copy stays.
 - `airflow_source.ballotready_person_raw`, `..._candidacy_raw` and `..._office_holder_raw`, the
   `extract_ballotready` API landings. Append-only, and every pull lands the person again, so
   they always hold a suppressed person. The office-holder landing carries the name, office
