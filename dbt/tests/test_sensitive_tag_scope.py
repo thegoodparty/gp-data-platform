@@ -204,3 +204,63 @@ def test_every_exception_says_why():
     for pair, reason in accepted().items():
         assert len(pair) == 2, f"{pair} must be a (catalog, schema) pair"
         assert isinstance(reason, str) and reason.strip(), f"{pair} needs a reason"
+
+
+class _Source(dict):
+    """Stands in for a parsed dbt source node: a dict with attribute access."""
+
+    def __getattr__(self, key):
+        try:
+            return self[key]
+        except KeyError as error:
+            raise AttributeError(key) from error
+
+
+def raw_source_tables(nodes: dict) -> list:
+    """`declared_raw_source_tables` over a stub graph."""
+    template = env(
+        graph={"sources": nodes},
+        sensitive_tag_scope_catalogs=whole_catalogs,
+    ).from_string(macro_source("declared_raw_source_tables") + "\n{{ declared_raw_source_tables() }}")
+    try:
+        return template.render()
+    except MacroReturn as returned:
+        return returned.value
+
+
+def test_classified_covers_every_raw_source_and_nothing_else():
+    """Every declared raw table is classified; other catalogs dbt reads are not."""
+    nodes = {
+        "hubspot": _Source(database="raw", schema="hubspot", identifier="contacts"),
+        "amplitude": _Source(database="raw", schema="amplitude", identifier="events"),
+        "an_alias": _Source(database="raw", schema="gp_api", identifier="campaign_v2"),
+        "airbyte": _Source(database="goodparty_data_catalog", schema="airbyte_source", identifier="x"),
+        "segment": _Source(database="segment_storage", schema="gp_api", identifier="y"),
+    }
+    assert sorted(raw_source_tables(nodes)) == [
+        ("raw", "amplitude", "events"),
+        ("raw", "gp_api", "campaign_v2"),
+        ("raw", "hubspot", "contacts"),
+    ]
+
+
+def test_classified_tag_is_a_table_tag():
+    captured = []
+
+    class _Result:
+        rows = []
+
+    template = env(run_query=lambda sql: captured.append(sql) or _Result()).from_string(
+        macro_source("set_classified_tag") + "\n{{ set_classified_tag('raw', 'hubspot', 'contacts') }}"
+    )
+    template.render()
+    assert captured == ["alter table `raw`.`hubspot`.`contacts` set tags ('classified' = 'true')"]
+
+
+def test_the_hook_classifies_tables_after_checking_targets():
+    """The classification runs in the same hook as the column tags, once they passed."""
+    src = MACROS.read_text()
+    main = src[src.index("{% macro apply_source_sensitive_tags") : src.index("{% macro sensitive_tag_scope")]
+    assert "assert_sensitive_tag_targets_exist" in main
+    assert main.index("assert_sensitive_tag_targets_exist") < main.index("declared_raw_source_tables()")
+    assert "set_classified_tag" in main

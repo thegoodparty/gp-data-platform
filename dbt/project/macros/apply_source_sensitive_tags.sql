@@ -4,6 +4,14 @@
     from. `dbt build` never alters a source relation, so the declarations would
     otherwise stay declarative forever.
 
+    Also stamps `classified = true` on every raw table declared as a source,
+    whether or not any of its columns are sensitive, and not on the L2 seed
+    tables (those are not sources). The catalog row filter returns no rows from
+    an unclassified table, so without it every masked reader sees raw as empty,
+    and so does every prod view over a raw table. Undeclared tables stay
+    unclassified on purpose: being named in the sources YAML is what says the
+    table was reviewed.
+
     Prod only. `on-run-start` also fires for `dbt seed`, which is the prod job's
     first step, so the WHICH gate keeps the hook from running before the L2
     seed it reads exists. CI and dev targets never match, so they never touch a
@@ -65,13 +73,25 @@
         {%- endif -%}
     {%- endfor -%}
 
+    {#- A table is classified once, whether or not it has a sensitive column. -#}
+    {%- set current_tables = current_classified_tables() -%}
+    {%- set classified = [] -%}
+    {%- for key in declared_raw_source_tables() -%}
+        {%- if key not in current_tables -%}
+            {{ set_classified_tag(key[0], key[1], key[2]) }}
+            {%- do classified.append(key) -%}
+        {%- endif -%}
+    {%- endfor -%}
+
     {{
         log(
             "sensitive tag apply: " ~ written
             | length ~ " written of " ~ expected
             | length ~ " declared pairs (" ~ source_pairs
             | length ~ " source, " ~ l2_pairs
-            | length ~ " L2)",
+            | length ~ " L2), " ~ classified
+            | length ~ " of " ~ declared_raw_source_tables()
+            | length ~ " raw tables classified",
             info=True,
         )
     }}
@@ -261,6 +281,57 @@
         ~ "` set tags ('sensitive' = '"
         ~ value
         ~ "')"
+    ) -%}
+{% endmacro %}
+
+
+{#-
+    The raw tables declared as dbt sources: (catalog, schema, identifier). Only the
+    whole-catalog scope, so a declaration in another catalog never classifies a
+    table that dbt only reads.
+-#}
+{% macro declared_raw_source_tables() %}
+    {%- set tables = {} -%}
+    {%- for node in graph.sources.values() -%}
+        {%- if node.database in sensitive_tag_scope_catalogs() -%}
+            {%- do tables.update(
+                {(node.database, node.schema, node.identifier): true}
+            ) -%}
+        {%- endif -%}
+    {%- endfor -%}
+    {{ return(tables.keys() | list) }}
+{% endmacro %}
+
+
+{#- Raw tables that already carry classified=true, read once. -#}
+{% macro current_classified_tables() %}
+    {%- set rows = run_query(
+        "select catalog_name, schema_name, table_name "
+        ~ "from system.information_schema.table_tags "
+        ~ "where tag_name = 'classified' "
+        ~ "and catalog_name in ("
+        ~ sensitive_tag_scope_catalogs()
+        | map("tojson")
+        | join(", ") ~ ")"
+    ) -%}
+    {%- set tagged = {} -%}
+    {%- for row in rows.rows -%}
+        {%- do tagged.update({(row[0], row[1], row[2]): true}) -%}
+    {%- endfor -%}
+    {{ return(tagged) }}
+{% endmacro %}
+
+
+{#- Mark one raw table classified. -#}
+{% macro set_classified_tag(catalog, schema, relation) %}
+    {%- do run_query(
+        "alter table `"
+        ~ catalog
+        ~ "`.`"
+        ~ schema
+        ~ "`.`"
+        ~ relation
+        ~ "` set tags ('classified' = 'true')"
     ) -%}
 {% endmacro %}
 
