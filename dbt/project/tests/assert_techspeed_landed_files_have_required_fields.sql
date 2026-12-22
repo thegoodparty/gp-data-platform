@@ -12,6 +12,7 @@ with
                 cast(`_file_metadata`.file_name as string),
                 'unknown'
             ) as file_key,
+            cast(`_gdrive_metadata`.version as string) as file_version,
             count(*) as landed_rows,
             count_if(
                 nullif(trim(cast(first_name as string)), '') is not null
@@ -21,9 +22,9 @@ with
             ) as last_name_rows,
             count_if(nullif(trim(cast(state as string)), '') is not null) as state_rows
         from {{ source("techspeed", "candidates") }}
-        group by 1
+        group by 1, 2
     )
 
-select file_key, landed_rows, first_name_rows, last_name_rows, state_rows
+select file_key, file_version, landed_rows, first_name_rows, last_name_rows, state_rows
 from per_file
 where landed_rows > 0 and (first_name_rows = 0 or last_name_rows = 0 or state_rows = 0)

@@ -70,7 +70,7 @@ vars:
   resident_quotes_landing_schema: "raw.resident_quotes"
   # Native TechSpeed Sheet rows are mapped onto the legacy Airbyte raw contract
   # and read alongside frozen Airbyte history by the existing candidate staging
-  # pair. Default off in the shared adapter macro; enabled here for CI.
+  # pair. Setting this true is the cutover; the shared adapter defaults it off.
   techspeed_native_cutover_enabled: true
   # Cuts on the two Haystaq percentile scores that feed
   # Voter_Independent_Affinity. Both are experiment tuneables and are mirrored
