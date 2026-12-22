@@ -204,3 +204,178 @@ def test_every_exception_says_why():
     for pair, reason in accepted().items():
         assert len(pair) == 2, f"{pair} must be a (catalog, schema) pair"
         assert isinstance(reason, str) and reason.strip(), f"{pair} needs a reason"
+
+
+class _Source(dict):
+    """Stands in for a parsed dbt source node: a dict with attribute access."""
+
+    def __getattr__(self, key):
+        try:
+            return self[key]
+        except KeyError as error:
+            raise AttributeError(key) from error
+
+
+def raw_source_tables(nodes: dict) -> object:
+    """`declared_raw_source_tables` over a stub graph."""
+    template = env(
+        graph={"sources": nodes},
+        sensitive_tag_scope_catalogs=whole_catalogs,
+    ).from_string(macro_source("declared_raw_source_tables") + "\n{{ declared_raw_source_tables() }}")
+    try:
+        return template.render()
+    except MacroReturn as returned:
+        return returned.value
+
+
+def test_classified_covers_every_raw_source_and_nothing_else():
+    """Every declared raw table is classified; other catalogs dbt reads are not."""
+    nodes = {
+        "hubspot": _Source(database="raw", schema="hubspot", identifier="contacts"),
+        "amplitude": _Source(database="raw", schema="amplitude", identifier="events"),
+        "an_alias": _Source(database="raw", schema="gp_api", identifier="campaign_v2"),
+        "airbyte": _Source(database="goodparty_data_catalog", schema="airbyte_source", identifier="x"),
+        "segment": _Source(database="segment_storage", schema="gp_api", identifier="y"),
+    }
+    assert sorted(raw_source_tables(nodes)) == [
+        ("raw", "amplitude", "events"),
+        ("raw", "gp_api", "campaign_v2"),
+        ("raw", "hubspot", "contacts"),
+    ]
+
+
+def _rows(rows: list) -> object:
+    """Stands in for a run_query result."""
+    return type("Rows", (), {"rows": rows})()
+
+
+def test_classified_tag_is_a_table_tag():
+    captured: list = []
+    template = env(run_query=lambda sql: captured.append(sql) or _rows([])).from_string(
+        macro_source("set_classified_tag") + "\n{{ set_classified_tag('raw', 'hubspot', 'contacts') }}"
+    )
+    template.render()
+    assert captured == ["alter table `raw`.`hubspot`.`contacts` set tags ('classified' = 'true')"]
+
+
+def test_current_classified_tables_reads_raw_only():
+    """The read is scoped to the whole-catalog scope, and rows become keys."""
+    sqls: list = []
+
+    def _query(sql: str) -> object:
+        sqls.append(sql)
+        return _rows([["raw", "amplitude", "events"], ["raw", "resident_quotes", "real_resident_quotes"]])
+
+    result = call(
+        "current_classified_tables",
+        run_query=_query,
+        sensitive_tag_scope_catalogs=whole_catalogs,
+    )
+    assert result == {
+        ("raw", "amplitude", "events"): True,
+        ("raw", "resident_quotes", "real_resident_quotes"): True,
+    }
+    assert len(sqls) == 1
+    assert "tag_name = 'classified'" in sqls[0]
+    assert 'catalog_name in ("raw")' in sqls[0]
+
+
+def test_existing_raw_tables_reads_raw_only():
+    """The existence check reads the real column name and is scoped to raw."""
+    sqls: list = []
+
+    def _query(sql: str) -> object:
+        sqls.append(sql)
+        return _rows([["raw", "hubspot", "contacts"]])
+
+    result = call(
+        "existing_raw_tables",
+        run_query=_query,
+        sensitive_tag_scope_catalogs=whole_catalogs,
+    )
+    assert result == {("raw", "hubspot", "contacts"): True}
+    assert len(sqls) == 1
+    assert "from system.information_schema.tables" in sqls[0]
+    assert 'where table_catalog in ("raw")' in sqls[0]
+    assert "catalog_name" not in sqls[0]
+
+
+def test_classification_runs_even_with_no_sensitive_column_declared():
+    """The early return is for an empty hook, not an empty column list."""
+    src = MACROS.read_text()
+    main = src[src.index("{% macro apply_source_sensitive_tags") : src.index("{% macro sensitive_tag_scope")]
+    guard = main.index("{%- if not expected and not classified_candidates -%}")
+    assert main.index("declared_raw_source_tables()") < guard
+    assert guard < main.index("apply_classified_tags(")
+
+
+def test_only_the_unclassified_tables_get_an_alter():
+    """Already-tagged tables are skipped; every other declared table is written once."""
+    captured: list = []
+    declared = [
+        ("raw", "amplitude", "events"),
+        ("raw", "hubspot", "contacts"),
+        ("raw", "resident_quotes", "real_resident_quotes"),
+    ]
+
+    def _query(sql: str) -> object:
+        if "table_tags" in sql:
+            return _rows([["raw", "resident_quotes", "real_resident_quotes"]])
+        captured.append(sql)
+        return _rows([])
+
+    template = env(
+        run_query=_query,
+        sensitive_tag_scope_catalogs=whole_catalogs,
+        declared_raw_source_tables=lambda: declared,
+        current_classified_tables=lambda: {("raw", "resident_quotes", "real_resident_quotes"): True},
+    ).from_string(
+        macro_source("set_classified_tag")
+        + macro_source("apply_classified_tags")
+        + "\n{% set result = apply_classified_tags(declared_raw_source_tables()) %}"
+    )
+    try:
+        template.render()
+    except MacroReturn as returned:
+        assert returned.value == [
+            ("raw", "amplitude", "events"),
+            ("raw", "hubspot", "contacts"),
+        ]
+    else:
+        raise AssertionError("apply_classified_tags returned nothing")
+    assert captured == [
+        "alter table `raw`.`amplitude`.`events` set tags ('classified' = 'true')",
+        "alter table `raw`.`hubspot`.`contacts` set tags ('classified' = 'true')",
+    ]
+
+
+def test_a_declared_raw_table_missing_from_the_catalog_is_skipped_with_a_warning():
+    """A table not yet landed stays unclassified and does not fail the hook."""
+    logged: list = []
+    template = env(
+        log=lambda message, info=False: logged.append(message),
+        declared=[("raw", "hubspot", "contacts"), ("raw", "hubspot", "gone")],
+        existing={("raw", "hubspot", "contacts"): True},
+    ).from_string(
+        macro_source("existing_classified_candidates")
+        + "\n{{ existing_classified_candidates(declared, existing) }}"
+    )
+    try:
+        template.render()
+    except MacroReturn as returned:
+        result = returned.value
+    assert result == [("raw", "hubspot", "contacts")]
+    assert any("raw.hubspot.gone" in message for message in logged)
+    assert not any("raw.hubspot.contacts" in message for message in logged)
+
+
+def test_the_hook_checks_every_table_before_writing_any():
+    """Both checks run before the first ALTER in the hook body."""
+    src = MACROS.read_text()
+    main = src[src.index("{% macro apply_source_sensitive_tags") : src.index("{% macro sensitive_tag_scope")]
+    first_write = min(
+        main.index("set_sensitive_tag(") if "set_sensitive_tag(" in main else len(main),
+        main.index("apply_classified_tags") if "apply_classified_tags" in main else len(main),
+    )
+    assert main.index("assert_sensitive_tag_targets_exist") < first_write
+    assert main.index("existing_classified_candidates") < first_write
