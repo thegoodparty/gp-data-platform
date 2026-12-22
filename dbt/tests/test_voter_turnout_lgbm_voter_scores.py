@@ -276,3 +276,19 @@ def test_make_scorer_allows_a_declared_off_feature(monkeypatch):
         {"Designated_Market_Area_DMA": ["LOS ANGELES DMA"]},
     )
     assert list(out[0]["prob_vote"]) == [0.5]
+
+
+def test_make_scorer_allows_the_booster_state_and_county_categoricals(monkeypatch):
+    """The production cat_map carries State and County, which the scoring SQL
+    never emits. #1408's missing-categorical guard failed the Dec 15 monthly run
+    on them; the exemption has to cover both."""
+    import pandas as pd
+
+    pdf = pd.DataFrame({"LALVOTERID": ["A"], "state": ["AL"], "age": [40.0]})
+    out = _run_partition(
+        monkeypatch,
+        pdf,
+        ["age", "State", "County"],
+        {"State": ["AL"], "County": ["JEFFERSON"]},
+    )
+    assert list(out[0]["prob_vote"]) == [0.5]
