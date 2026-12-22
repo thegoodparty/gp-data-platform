@@ -383,16 +383,39 @@ def test_analytics_windows_rejects_missing_reversed_pre_floor_and_equal_windows(
         analytics_windows(date(2026, 10, 1), backfill_start=date(2026, 10, 1))
 
 
-def test_scheduled_windows_cover_the_preceding_three_closed_days_for_all_feeds():
+def test_scheduled_windows_use_thirty_days_for_reporting_and_three_for_users_and_summaries():
     windows = scheduled_analytics_windows(date(2026, 10, 3))
 
-    assert windows == {feed: (date(2026, 9, 30), date(2026, 10, 3)) for feed in FEED_NAMES}
-
-
-def test_scheduled_windows_clamp_to_the_source_floor_and_reject_an_invalid_end():
-    assert scheduled_analytics_windows(date(2026, 1, 2)) == {
-        feed: (date(2026, 1, 1), date(2026, 1, 2)) for feed in FEED_NAMES
+    reporting = (date(2026, 9, 3), date(2026, 10, 3))
+    engagement = (date(2026, 9, 30), date(2026, 10, 3))
+    assert windows == {
+        "cost_report": reporting,
+        "usage_report": reporting,
+        "user_cost_report": reporting,
+        "users": engagement,
+        "summaries": engagement,
     }
+
+
+def test_scheduled_reporting_windows_request_the_full_range_in_one_slice():
+    start = date(2026, 9, 3)
+    end = date(2026, 10, 3)
+    for feed in ("cost_report", "usage_report", "user_cost_report"):
+        session = FakeSession(FixtureApi(start, end).handle)
+
+        list(iter_feed_rows(session, feed, start, end))
+
+        for request in session.requests:
+            assert request["params"]["starting_at"] == _ts(start)
+            assert request["params"]["ending_at"] == _ts(end)
+
+
+def test_scheduled_windows_clamp_each_feed_to_the_source_floor_and_reject_an_invalid_end():
+    windows = scheduled_analytics_windows(date(2026, 1, 2))
+
+    assert windows["cost_report"] == (date(2026, 1, 1), date(2026, 1, 2))
+    assert windows["users"] == (date(2026, 1, 1), date(2026, 1, 2))
+    assert all(window == (date(2026, 1, 1), date(2026, 1, 2)) for window in windows.values())
     for end in (date(2026, 1, 1), date(2025, 12, 31)):
         with pytest.raises(ValueError):
             scheduled_analytics_windows(end)

@@ -112,7 +112,7 @@ def test_daily_paused_schedule_and_retries():
     assert _DAG.default_args.get("retries", 0) >= 2
 
 
-def test_a_scheduled_run_uses_the_timetable_data_interval_end_and_three_closed_days(monkeypatch):
+def test_a_scheduled_run_uses_the_timetable_data_interval_end_and_per_feed_lookback(monkeypatch):
     fixed_now = datetime(2026, 10, 3, 20, 5, tzinfo=UTC)
     monkeypatch.setattr(trigger_timetable, "utcnow", lambda: fixed_now)
     timetable = coerce_to_core_timetable(_DAG.timetable)
@@ -135,9 +135,12 @@ def test_a_scheduled_run_uses_the_timetable_data_interval_end_and_three_closed_d
 
     assert result == {"dry_run": False}
     windows = spies["load"].call_args.args[4]
-    expected = (date(2026, 9, 30), date(2026, 10, 3))
     assert set(windows) == set(FEEDS)
-    assert all(windows[feed] == expected for feed in FEEDS)
+    assert windows["cost_report"] == (date(2026, 9, 3), date(2026, 10, 3))
+    assert windows["usage_report"] == (date(2026, 9, 3), date(2026, 10, 3))
+    assert windows["user_cost_report"] == (date(2026, 9, 3), date(2026, 10, 3))
+    assert windows["users"] == (date(2026, 9, 30), date(2026, 10, 3))
+    assert windows["summaries"] == (date(2026, 9, 30), date(2026, 10, 3))
 
 
 def test_a_scheduled_run_without_data_interval_end_fails_before_fetching():

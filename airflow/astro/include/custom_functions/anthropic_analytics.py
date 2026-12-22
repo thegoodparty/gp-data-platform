@@ -26,7 +26,13 @@ logger = logging.getLogger("airflow.task")
 API_BASE = "https://api.anthropic.com/v1/organizations/analytics"
 API_VERSION = "2023-06-01"
 SOURCE_FLOOR = date(2026, 1, 1)
-SCHEDULED_LOOKBACK_DAYS = 3
+SCHEDULED_LOOKBACK_DAYS_BY_FEED = {
+    "cost_report": 30,
+    "usage_report": 30,
+    "user_cost_report": 30,
+    "users": 3,
+    "summaries": 3,
+}
 MAX_SLICE_DAYS = 31
 REQUEST_TIMEOUT_SECONDS = 60
 MAX_ATTEMPTS = 5
@@ -269,10 +275,14 @@ def analytics_windows(
 def scheduled_analytics_windows(
     end_date_exclusive: date,
 ) -> dict[str, tuple[date, date]]:
-    """The five feed bounds for a scheduled run: the preceding 3 closed UTC days, floored."""
+    """Scheduled feed bounds: 30 closed UTC days for the reporting feeds, 3 for users and summaries."""
     end = _as_date(end_date_exclusive, "end_date_exclusive")
-    start = max(SOURCE_FLOOR, end - timedelta(days=SCHEDULED_LOOKBACK_DAYS))
-    return analytics_windows(end, backfill_start=start)
+    if end <= SOURCE_FLOOR:
+        raise ValueError(f"end_date_exclusive must be after {SOURCE_FLOOR}, got {end}")
+    return {
+        feed: (max(SOURCE_FLOOR, end - timedelta(days=SCHEDULED_LOOKBACK_DAYS_BY_FEED[feed])), end)
+        for feed in FEEDS
+    }
 
 
 def parse_manual_bounds(start_text: str, end_text: str, *, today: date) -> tuple[date, date]:

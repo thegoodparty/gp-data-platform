@@ -1,21 +1,11 @@
 """Extract the five Anthropic Enterprise Analytics feeds into `raw.anthropic`.
 
-Scheduled daily at 20:00 UTC: the proven Airbyte cadence and three hours after the typical
-17:00 UTC engagement publish. Scheduled runs reread the preceding 3 closed UTC days for all five
-feeds, using the UTC date of the run's `data_interval_end` as the exclusive end. Users and
-summaries already used a 3-day reread. The three reporting feeds used 30 days, so this schedule
-automatically covers 3 of those 30 days; revisions on the remaining 27 days for cost, usage and
-user cost need a deliberate manual backfill if material, and are not a transparent equivalent.
-An outage or pause longer than 3 days can leave a permanent hole: compare completed coverage
-with the closed-day calendar and run the existing manual trigger over every missing interval.
-Airflow's native backfill action is unsupported; use the manual trigger. If the newest closed day
-is published too late for the 20:00 UTC run, that run fails and the next day covers the gap.
-
-Manual triggers, including dry runs, ignore the scheduled lookback and require explicit closed
-UTC bounds `[start_date, end_date)` for all five feeds. A completion marker is written only
-after every feed and page is validated and landed; a dry run follows the same fetch and
-validation path but opens no Databricks connection and writes nothing. `catchup=False` and one
-active run. A new DAG record is created paused; an existing DAG keeps its live pause state.
+Runs daily at 20:00 UTC, three hours after the typical 17:00 UTC engagement publish. Scheduled
+runs reread 30 closed UTC days for cost_report, usage_report and user_cost_report, and 3 closed
+UTC days for users and summaries, using the UTC date of the run's `data_interval_end` as the
+exclusive end. Manual triggers, including dry runs, require explicit closed `[start_date, end_date)`
+bounds. For a gap longer than a feed's lookback, compare completed coverage with the closed-day
+calendar and use a manual run. `catchup=False`, one active run, and a new DAG record is paused.
 
 Variables: `anthropic_analytics_api_key`, `anthropic_landing_schema`, and
 `anthropic_databricks_conn_id`, the loader's own connection, which is required.
@@ -52,7 +42,7 @@ def attempt_id_for(context) -> str:
 
 
 def resolve_windows(context) -> dict[str, tuple[date, date]]:
-    """Scheduled runs reread the three closed days before data_interval_end; manual runs need bounds."""
+    """Scheduled runs use per-feed lookbacks before data_interval_end; manual runs need bounds."""
     dag_run = context["dag_run"]
     if dag_run.run_type == "scheduled":
         interval_end = context.get("data_interval_end")
