@@ -1620,7 +1620,7 @@ sources:
             warn_after: { count: 2, period: day }
             error_after: { count: 5, period: day }
             filter: >-
-              cast(starting_at as timestamp) >= timestamp('{{ var("anthropic_astro_start_date", "2026-11-16") }}')
+              cast(starting_at as timestamp) >= cast('{{ var("anthropic_astro_start_date", "2026-11-16") }}T00:00:00+00:00' as timestamp)
               and attempt_id in (
                 select attempt_id
                 from {{ var('anthropic_landing_schema', 'raw.anthropic') }}.anthropic_analytics_runs
@@ -1635,7 +1635,7 @@ sources:
             warn_after: { count: 2, period: day }
             error_after: { count: 5, period: day }
             filter: >-
-              cast(starting_at as timestamp) >= timestamp('{{ var("anthropic_astro_start_date", "2026-11-16") }}')
+              cast(starting_at as timestamp) >= cast('{{ var("anthropic_astro_start_date", "2026-11-16") }}T00:00:00+00:00' as timestamp)
               and attempt_id in (
                 select attempt_id
                 from {{ var('anthropic_landing_schema', 'raw.anthropic') }}.anthropic_analytics_runs
@@ -1654,7 +1654,7 @@ sources:
             warn_after: { count: 2, period: day }
             error_after: { count: 5, period: day }
             filter: >-
-              cast(starting_at as timestamp) >= timestamp('{{ var("anthropic_astro_start_date", "2026-11-16") }}')
+              cast(starting_at as timestamp) >= cast('{{ var("anthropic_astro_start_date", "2026-11-16") }}T00:00:00+00:00' as timestamp)
               and attempt_id in (
                 select attempt_id
                 from {{ var('anthropic_landing_schema', 'raw.anthropic') }}.anthropic_analytics_runs
@@ -1674,7 +1674,7 @@ sources:
             warn_after: { count: 2, period: day }
             error_after: { count: 5, period: day }
             filter: >-
-              cast(activity_date as timestamp) >= timestamp('{{ var("anthropic_astro_start_date", "2026-11-16") }}')
+              activity_date >= date '{{ var("anthropic_astro_start_date", "2026-11-16") }}'
               and attempt_id in (
                 select attempt_id
                 from {{ var('anthropic_landing_schema', 'raw.anthropic') }}.anthropic_analytics_runs
@@ -1688,7 +1688,7 @@ sources:
             warn_after: { count: 2, period: day }
             error_after: { count: 5, period: day }
             filter: >-
-              cast(starting_at as timestamp) >= timestamp('{{ var("anthropic_astro_start_date", "2026-11-16") }}')
+              cast(starting_at as timestamp) >= cast('{{ var("anthropic_astro_start_date", "2026-11-16") }}T00:00:00+00:00' as timestamp)
               and attempt_id in (
                 select attempt_id
                 from {{ var('anthropic_landing_schema', 'raw.anthropic') }}.anthropic_analytics_runs

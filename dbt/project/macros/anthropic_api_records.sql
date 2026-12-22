@@ -93,6 +93,9 @@
             "monthly_adoption_rate": "double",
         },
     }[feed] %}
+    {#- A timestamp bucket compares at a fixed UTC instant, a date column as a date, so the cut
+        does not move with the session timezone. -#}
+    {% set is_date_cut = types[day_column] == "date" %}
 
     archive_rows as (
         select
@@ -105,14 +108,24 @@
                 {% if not loop.last %},{% endif %}
             {% endfor %}
         from {{ archive_table }}
-        where cast({{ day_column }} as timestamp) < timestamp('{{ cut_date }}')
+        {% if is_date_cut %} where {{ day_column }} < date '{{ cut_date }}'
+        {% else %}
+            where
+                cast({{ day_column }} as timestamp)
+                < cast('{{ cut_date }}T00:00:00+00:00' as timestamp)
+        {% endif %}
     ),
 
     astro_marked as (
         select astro.*, runs.completed_at
         from {{ astro_table }} as astro
         inner join {{ runs_table }} as runs on astro.attempt_id = runs.attempt_id
-        where cast(astro.{{ day_column }} as timestamp) >= timestamp('{{ cut_date }}')
+        {% if is_date_cut %} where astro.{{ day_column }} >= date '{{ cut_date }}'
+        {% else %}
+            where
+                cast(astro.{{ day_column }} as timestamp)
+                >= cast('{{ cut_date }}T00:00:00+00:00' as timestamp)
+        {% endif %}
     ),
 
     astro_ranked as (

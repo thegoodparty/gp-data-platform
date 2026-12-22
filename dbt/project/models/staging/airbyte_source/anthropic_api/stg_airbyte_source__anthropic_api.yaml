@@ -157,3 +157,29 @@ models:
         data_tests:
           - not_null
           - unique
+
+# The cut and the run-log join are the contract: only marked attempts surface and
+# the newest read wins per key. A left join or a reordered rank would slip
+# through the grain tests, which only see duplicates.
+unit_tests:
+  - name: anthropic_summaries_marked_latest_read_and_cut_boundary
+    model: stg_airbyte_source__anthropic_api_summaries
+    given:
+      - input: source('archives', 'airbyte_source__anthropic_api_summaries_archived_20261218')
+        rows:
+          - {_airbyte_extracted_at: "2026-12-18 00:00:00", starting_at: "2026-11-15 00:00:00", ending_at: "2026-11-16 00:00:00", assigned_seat_count: 10}
+          - {_airbyte_extracted_at: "2026-12-18 00:00:00", starting_at: "2026-11-16 00:00:00", ending_at: "2026-11-17 00:00:00", assigned_seat_count: 77}
+      - input: source('anthropic', 'anthropic_api_summaries')
+        rows:
+          - {attempt_id: unmarked, starting_at: "2026-11-16T00:00:00+00:00", ending_at: "2026-11-17T00:00:00+00:00", assigned_seat_count: 99, extracted_at: "2026-11-17 03:00:00"}
+          - {attempt_id: old, starting_at: "2026-11-16T00:00:00+00:00", ending_at: "2026-11-17T00:00:00+00:00", assigned_seat_count: 20, extracted_at: "2026-11-17 01:00:00"}
+          - {attempt_id: new, starting_at: "2026-11-16T00:00:00+00:00", ending_at: "2026-11-17T00:00:00+00:00", assigned_seat_count: 30, extracted_at: "2026-11-17 02:00:00"}
+          - {attempt_id: new, starting_at: "2026-11-15T00:00:00+00:00", ending_at: "2026-11-16T00:00:00+00:00", assigned_seat_count: 50, extracted_at: "2026-11-17 02:00:00"}
+      - input: source('anthropic', 'anthropic_analytics_runs')
+        rows:
+          - {attempt_id: old, completed_at: "2026-11-17 05:00:00"}
+          - {attempt_id: new, completed_at: "2026-11-17 04:00:00"}
+    expect:
+      rows:
+        - {starting_at: "2026-11-15 00:00:00", assigned_seat_count: 10}
+        - {starting_at: "2026-11-16 00:00:00", assigned_seat_count: 30}
