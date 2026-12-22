@@ -20,6 +20,7 @@ from include.custom_functions.anthropic_analytics import (
     load_analytics_windows,
     make_session,
     parse_manual_bounds,
+    scheduled_analytics_windows,
 )
 
 FEED_NAMES = (
@@ -380,6 +381,41 @@ def test_analytics_windows_rejects_missing_reversed_pre_floor_and_equal_windows(
         analytics_windows(date(2026, 1, 2), backfill_start=date(2025, 12, 31))
     with pytest.raises(ValueError):
         analytics_windows(date(2026, 10, 1), backfill_start=date(2026, 10, 1))
+
+
+def test_scheduled_windows_cover_the_preceding_three_closed_days_for_all_feeds():
+    windows = scheduled_analytics_windows(date(2026, 10, 3))
+
+    assert windows == {feed: (date(2026, 9, 30), date(2026, 10, 3)) for feed in FEED_NAMES}
+
+
+def test_scheduled_windows_clamp_to_the_source_floor_and_reject_an_invalid_end():
+    assert scheduled_analytics_windows(date(2026, 1, 2)) == {
+        feed: (date(2026, 1, 1), date(2026, 1, 2)) for feed in FEED_NAMES
+    }
+    for end in (date(2026, 1, 1), date(2025, 12, 31)):
+        with pytest.raises(ValueError):
+            scheduled_analytics_windows(end)
+
+
+def test_a_missing_closed_day_in_a_later_feed_writes_no_rows_or_marker():
+    end = date(2026, 10, 3)
+    api = FixtureApi(date(2026, 9, 30), end)
+    api.skip_days["summaries"].add(date(2026, 10, 2))
+    session = FakeSession(api.handle)
+    connection = FakeConnection()
+
+    with pytest.raises(AnthropicDataError):
+        load_analytics_windows(
+            session,
+            connection,
+            "raw.anthropic",
+            "attempt-1",
+            scheduled_analytics_windows(end),
+        )
+
+    assert _insert_calls(connection) == []
+    assert _marker_calls(connection) == []
 
 
 def test_load_rejects_bad_windows_before_fetching():
