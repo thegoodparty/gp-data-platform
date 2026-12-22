@@ -2,7 +2,12 @@ with
     source as (
         select *
         from
-            {{ source("airbyte_source", "techspeed_gdrive_marketing_data_enrichment") }}
+            {{
+                source(
+                    "archives",
+                    "airbyte_source__techspeed_gdrive_marketing_data_enrichment_archived_20261222",
+                )
+            }}
     ),
     renamed as (
         select

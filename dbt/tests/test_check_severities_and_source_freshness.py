@@ -90,13 +90,19 @@ def test_vendor_value_checks_warn_rather_than_fail_the_build():
         (_column(_model(marts, "candidacy"), "candidacy_result"), "accepted_values"),
         (
             _column(
-                _source_table(sources, "airbyte_source", "techspeed_gdrive_officeholders"), "is_incumbent"
+                _source_table(
+                    sources, "archives", "airbyte_source__techspeed_gdrive_officeholders_archived_20261222"
+                ),
+                "is_incumbent",
             ),
             "accepted_values",
         ),
         (
             _column(
-                _source_table(sources, "airbyte_source", "techspeed_gdrive_officeholders"), "is_uncontested"
+                _source_table(
+                    sources, "archives", "airbyte_source__techspeed_gdrive_officeholders_archived_20261222"
+                ),
+                "is_uncontested",
             ),
             "accepted_values",
         ),

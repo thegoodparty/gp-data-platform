@@ -108,91 +108,6 @@ sources:
               meta:
                 sensitive: confidential
         description: raw data load from gp_api_db postgres db from table `user`
-      - name: techspeed_gdrive_candidates
-        columns:
-          - name: date_of_birth_mmddyyyy
-            config:
-              meta:
-                sensitive: confidential
-          - name: date_of_birth_mm_dd_yyyy_
-            config:
-              meta:
-                sensitive: confidential
-          # Contact details and the home street address, on the same rule as the
-          # officeholders feed below: this file is state candidate filings and
-          # county clerk directories, so names, city, URLs and social handles
-          # stay public record.
-          - name: email
-            config:
-              meta:
-                sensitive: identifier
-          - name: phone
-            config:
-              meta:
-                sensitive: identifier
-          - name: phone_clean
-            config:
-              meta:
-                sensitive: identifier
-          - name: street_address
-            config:
-              meta:
-                sensitive: confidential
-          # A label column, but a shifted row puts a phone number in it.
-          - name: phone_source
-            config:
-              meta:
-                sensitive: confidential
-        description: raw data load from Techspeed Google Drive
-      - name: techspeed_gdrive_officeholders
-        description: raw data load from Techspeed Google Drive
-        # Loaded once, on 2026-03-02, while the sibling candidates feed keeps
-        # syncing. Left warning rather than nulled so the gap stays visible to
-        # the civics models that read it.
-        config:
-          freshness:
-            warn_after: { count: 180, period: day }
-            error_after: { count: 365, period: day }
-        columns:
-          # Contact details and the home street address, on the same rule as the
-          # rest of the file. Names and birth dates stay as they are: this feed
-          # is state candidate filings and county clerk directories, so the
-          # names are public record, and it carries no birth date column.
-          - name: email
-            config:
-              meta:
-                sensitive: identifier
-          - name: phone
-            config:
-              meta:
-                sensitive: identifier
-          - name: street_address
-            config:
-              meta:
-                sensitive: confidential
-          - name: is_incumbent
-            data_tests:
-              # Techspeed adds values and staging already nulls unknowns, so a new
-              # one is not a defect worth failing the build over.
-              - accepted_values:
-                  arguments:
-                    values: ["", "FALSE", "False", "TRUE", "True"]
-                  config:
-                    severity: warn
-          - name: is_uncontested
-            data_tests:
-              - accepted_values:
-                  arguments:
-                    values: ["", "No", "Yes"]
-                  config:
-                    severity: warn
-      - name: techspeed_gdrive_marketing_data_enrichment
-        description: raw data load from Techspeed Google Drive
-        # Last loaded 2025-12-02; the feed is no longer syncing and has no
-        # downstream consumers, so freshness is disabled to stop the source
-        # from going STALE. Source is retained in dbt for now.
-        config:
-          freshness: null
 
   - name: ddhq
     database: raw
@@ -6251,6 +6166,86 @@ sources:
       - name: airbyte_source__anthropic_api_summaries_archived_20261218
         description: >
           Point-in-time copy of the frozen Airbyte summaries table taken 2026-12-18.
+
+      # Frozen TechSpeed Airbyte history, captured from the physical originals
+      # before they were dropped. Still read by the candidate, officeholder and
+      # enrichment staging models; native Sheet deliveries land in raw.techspeed.
+      - name: airbyte_source__techspeed_gdrive_candidates_archived_20261222
+        description: >
+          Point-in-time copy of the frozen Airbyte TechSpeed candidates table taken 2026-12-22.
+        columns:
+          - name: date_of_birth_mmddyyyy
+            config:
+              meta:
+                sensitive: confidential
+          - name: date_of_birth_mm_dd_yyyy_
+            config:
+              meta:
+                sensitive: confidential
+          # Contact details and the home street address, on the same rule as the
+          # officeholders feed below: this file is state candidate filings and
+          # county clerk directories, so names, city, URLs and social handles
+          # stay public record.
+          - name: email
+            config:
+              meta:
+                sensitive: identifier
+          - name: phone
+            config:
+              meta:
+                sensitive: identifier
+          - name: phone_clean
+            config:
+              meta:
+                sensitive: identifier
+          - name: street_address
+            config:
+              meta:
+                sensitive: confidential
+          # A label column, but a shifted row puts a phone number in it.
+          - name: phone_source
+            config:
+              meta:
+                sensitive: confidential
+      - name: airbyte_source__techspeed_gdrive_officeholders_archived_20261222
+        description: >
+          Point-in-time copy of the frozen Airbyte TechSpeed officeholders table taken 2026-12-22.
+        columns:
+          # Contact details and the home street address, on the same rule as the
+          # rest of the file. Names and birth dates stay as they are: this feed
+          # is state candidate filings and county clerk directories, so the
+          # names are public record, and it carries no birth date column.
+          - name: email
+            config:
+              meta:
+                sensitive: identifier
+          - name: phone
+            config:
+              meta:
+                sensitive: identifier
+          - name: street_address
+            config:
+              meta:
+                sensitive: confidential
+          - name: is_incumbent
+            data_tests:
+              # Techspeed adds values and staging already nulls unknowns, so a new
+              # one is not a defect worth failing the build over.
+              - accepted_values:
+                  arguments:
+                    values: ["", "FALSE", "False", "TRUE", "True"]
+                  config:
+                    severity: warn
+          - name: is_uncontested
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: ["", "No", "Yes"]
+                  config:
+                    severity: warn
+      - name: airbyte_source__techspeed_gdrive_marketing_data_enrichment_archived_20261222
+        description: >
+          Point-in-time copy of the frozen Airbyte TechSpeed marketing data enrichment table taken 2026-12-22.
 
   - name: er_source
     schema: er_source

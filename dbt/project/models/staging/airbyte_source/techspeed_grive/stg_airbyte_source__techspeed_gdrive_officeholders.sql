@@ -1,6 +1,13 @@
 with
     source as (
-        select * from {{ source("airbyte_source", "techspeed_gdrive_officeholders") }}
+        select *
+        from
+            {{
+                source(
+                    "archives",
+                    "airbyte_source__techspeed_gdrive_officeholders_archived_20261222",
+                )
+            }}
     ),
     renamed as (
         select
