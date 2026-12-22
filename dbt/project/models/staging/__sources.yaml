@@ -17,62 +17,6 @@ sources:
           (GET /api/2/taxonomy/event, showDeleted=true). one row per event_type
           with human-curated metadata (category, description, is_active,
           is_hidden_*, tags, owner).
-      # Claude Enterprise Analytics API via a custom Airbyte Builder source, synced
-      # daily at 20:00 UTC; tighter freshness than the block default to match.
-      # Amounts land as the API's fractional-cent decimal strings.
-      - name: anthropic_api_cost_report
-        description: >
-          One row per daily bucket of org-wide Claude cost from
-          `/v1/organizations/analytics/cost_report`; `results` is a JSON array with
-          one entry per product, model, cost_type and token_type.
-        config:
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
-      - name: anthropic_api_usage_report
-        description: >
-          One row per daily bucket of org-wide Claude token usage from
-          `/v1/organizations/analytics/usage_report`; `results` is a JSON array with
-          one entry per product and model.
-        config:
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
-      - name: anthropic_api_user_cost_report
-        columns:
-          - name: actor
-            config:
-              meta:
-                sensitive: confidential
-        description: >
-          One row per seat user per day of Claude cost from
-          `/v1/organizations/analytics/user_cost_report` (bucket_width=1d, ungrouped).
-        config:
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
-      - name: anthropic_api_users
-        columns:
-          - name: user
-            config:
-              meta:
-                sensitive: confidential
-        description: >
-          One row per seat user per day of Claude activity from
-          `/v1/organizations/analytics/users`; the connector stamps the requested
-          day onto each row as `activity_date`. Metric blocks are nested JSON.
-        config:
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
-      - name: anthropic_api_summaries
-        description: >
-          One row per day of org-wide active-user and seat counts from
-          `/v1/organizations/analytics/summaries`.
-        config:
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
       - name: ballotready_api_election
         description: raw data scan from [`elections` query](https://developers.civicengine.com/docs/api/graphql/reference/queries/elections)
       - name: ballotready_api_issue
@@ -1647,6 +1591,114 @@ sources:
             description: When the marker was written, and what orders two complete runs.
           - name: record_count
             description: How many submissions the run landed.
+
+  # Landed by the extract_anthropic_analytics DAG, append-only with one completion
+  # marker per validated attempt. The five frozen Airbyte originals stop being
+  # declared here; their dated copies under `archives` keep the history.
+  - name: anthropic
+    # One `catalog.schema` var, split here, so the loader and dbt cannot point at
+    # different locations. CI runs as dbt_cloud, which reads raw; a dev run
+    # overrides the var for one run.
+    database: "{{ var('anthropic_landing_schema', 'raw.anthropic').split('.')[0] }}"
+    schema: "{{ var('anthropic_landing_schema', 'raw.anthropic').split('.')[1] }}"
+    description: >
+      Claude Enterprise Analytics API feeds landed by the extract_anthropic_analytics
+      DAG into `raw.anthropic` in production. Rows carry `attempt_id` and the UTC
+      response read time as `extracted_at`; staging counts only attempts present in
+      the run log and splits the Astro rows from the dated Airbyte archives at
+      `anthropic_astro_start_date`.
+    config:
+      loaded_at_field: extracted_at
+    tables:
+      - name: anthropic_api_cost_report
+        description: >
+          One row per daily bucket of org-wide Claude cost from
+          `/v1/organizations/analytics/cost_report`; `results` is a JSON string with
+          one entry per product, model, cost_type and token_type.
+        config:
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              cast(starting_at as timestamp) >= cast('{{ var("anthropic_astro_start_date", "2026-11-16") }}T00:00:00+00:00' as timestamp)
+              and attempt_id in (
+                select attempt_id
+                from {{ var('anthropic_landing_schema', 'raw.anthropic') }}.anthropic_analytics_runs
+              )
+      - name: anthropic_api_usage_report
+        description: >
+          One row per daily bucket of org-wide Claude token usage from
+          `/v1/organizations/analytics/usage_report`; `results` is a JSON string with
+          one entry per product and model.
+        config:
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              cast(starting_at as timestamp) >= cast('{{ var("anthropic_astro_start_date", "2026-11-16") }}T00:00:00+00:00' as timestamp)
+              and attempt_id in (
+                select attempt_id
+                from {{ var('anthropic_landing_schema', 'raw.anthropic') }}.anthropic_analytics_runs
+              )
+      - name: anthropic_api_user_cost_report
+        columns:
+          - name: actor
+            config:
+              meta:
+                sensitive: confidential
+        description: >
+          One row per seat user per day of Claude cost from
+          `/v1/organizations/analytics/user_cost_report` (bucket_width=1d, ungrouped).
+        config:
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              cast(starting_at as timestamp) >= cast('{{ var("anthropic_astro_start_date", "2026-11-16") }}T00:00:00+00:00' as timestamp)
+              and attempt_id in (
+                select attempt_id
+                from {{ var('anthropic_landing_schema', 'raw.anthropic') }}.anthropic_analytics_runs
+              )
+      - name: anthropic_api_users
+        columns:
+          - name: user
+            config:
+              meta:
+                sensitive: confidential
+        description: >
+          One row per seat user per day of Claude activity from
+          `/v1/organizations/analytics/users`; the loader stamps the requested day
+          onto each row as `activity_date`. Metric blocks are VARIANT.
+        config:
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              activity_date >= date '{{ var("anthropic_astro_start_date", "2026-11-16") }}'
+              and attempt_id in (
+                select attempt_id
+                from {{ var('anthropic_landing_schema', 'raw.anthropic') }}.anthropic_analytics_runs
+              )
+      - name: anthropic_api_summaries
+        description: >
+          One row per day of org-wide active-user and seat counts from
+          `/v1/organizations/analytics/summaries`.
+        config:
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              cast(starting_at as timestamp) >= cast('{{ var("anthropic_astro_start_date", "2026-11-16") }}T00:00:00+00:00' as timestamp)
+              and attempt_id in (
+                select attempt_id
+                from {{ var('anthropic_landing_schema', 'raw.anthropic') }}.anthropic_analytics_runs
+              )
+      - name: anthropic_analytics_runs
+        description: >
+          One row per fully validated and landed loader attempt, written after all
+          five feeds. `bounds` and `coverage` are JSON strings.
+        config:
+          freshness: null
 
   # Landed by the load_ballotready_s3 DAG, one table per stream, append-only: every weekly
   # export is a full universe, so rows accumulate per vintage and the staging models dedupe.
@@ -6169,6 +6221,36 @@ sources:
         description: >
           The dbt snapshot of frozen HubSpot companies, copied 2026-12-10. Every
           version, for the same ranking reason as the contacts copy.
+
+      # Frozen Anthropic Airbyte history, one dated copy per table, captured from
+      # the physical originals before dbt stopped reading them. Left untagged
+      # `classified` like the rest of this schema, so the catalog row filter keeps
+      # every row from `analyst`.
+      - name: airbyte_source__anthropic_api_cost_report_archived_20261218
+        description: >
+          Point-in-time copy of the frozen Airbyte cost_report table taken 2026-12-18.
+      - name: airbyte_source__anthropic_api_usage_report_archived_20261218
+        description: >
+          Point-in-time copy of the frozen Airbyte usage_report table taken 2026-12-18.
+      - name: airbyte_source__anthropic_api_user_cost_report_archived_20261218
+        columns:
+          - name: actor
+            config:
+              meta:
+                sensitive: confidential
+        description: >
+          Point-in-time copy of the frozen Airbyte user_cost_report table taken 2026-12-18.
+      - name: airbyte_source__anthropic_api_users_archived_20261218
+        columns:
+          - name: user
+            config:
+              meta:
+                sensitive: confidential
+        description: >
+          Point-in-time copy of the frozen Airbyte users table taken 2026-12-18.
+      - name: airbyte_source__anthropic_api_summaries_archived_20261218
+        description: >
+          Point-in-time copy of the frozen Airbyte summaries table taken 2026-12-18.
 
   - name: er_source
     schema: er_source

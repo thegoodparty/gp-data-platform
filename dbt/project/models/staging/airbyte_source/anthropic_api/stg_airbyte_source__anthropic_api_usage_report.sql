@@ -1,8 +1,13 @@
 with
 
-    source as (
-        select * from {{ source("airbyte_source", "anthropic_api_usage_report") }}
-    ),
+    {{
+        anthropic_api_records(
+            "usage_report",
+            "starting_at",
+            ["starting_at"],
+            ["starting_at", "ending_at", "results"],
+        )
+    }}
 
     -- one API record per daily bucket; results carries one entry per product and model
     exploded as (

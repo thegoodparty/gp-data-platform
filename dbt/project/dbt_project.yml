@@ -32,6 +32,14 @@ vars:
   # dev build. A dev run that needs it overrides the var for one run:
   #   --vars '{hubspot_landing_schema: goodparty_data_catalog.lakeflow_source_dev}'
   hubspot_landing_schema: "raw.hubspot"
+  # The catalog and schema the Anthropic Astro loader lands in. One value for
+  # every target, like hubspot_landing_schema; a dev run overrides it for one
+  # run so it never falls back to production:
+  #   --vars '{anthropic_landing_schema: <actual dev catalog.schema>}'
+  anthropic_landing_schema: "raw.anthropic"
+  # First UTC day served by Astro landings. Earlier days read the dated Airbyte
+  # archive copies; the overlap build lowers this for that run only.
+  anthropic_astro_start_date: "2026-11-16"
   # One-run escape hatch for int__hubspot_contacts_history: drops its
   # lastmodifieddate watermark so every current Lakeflow row re-merges. Needed
   # after a new registry property, and after a Lakeflow full refresh. Not a
