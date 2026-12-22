@@ -29,11 +29,11 @@
     reached only from a hook leaves dbt unable to infer the operation's
     dependencies and parsing fails.
 
-    Every candidate -- the source declarations, the L2 seed columns and the raw
-    tables to classify -- is checked before the first ALTER, so a failure on any
-    of them leaves nothing applied. A declared raw table the catalog does not
-    hold yet fails the build with its name: the next prod run would otherwise
-    die partway through the classification loop, after the column tags landed.
+    The source declarations and the L2 seed columns are checked together before
+    the first ALTER, so a failure on either leaves nothing applied. A declared
+    raw table the catalog does not hold yet is only warned about and skipped:
+    classification fails closed (an unclassified table returns no rows), so a
+    source declared ahead of its loader must not stop the whole prod run.
 
     The scope is two lists, both read by the check in `dbt/tests`: catalog and
     schema pairs, and whole catalogs whose every schema is a source. A
@@ -66,7 +66,9 @@
     {#- Every check runs before any ALTER, so a stale declaration writes nothing
         and the failure message is true on both paths. -#}
     {{ assert_sensitive_tag_targets_exist(expected, existing_source_columns()) }}
-    {{ assert_classified_tables_exist(classified_candidates, existing_raw_tables()) }}
+    {%- set classifiable = existing_classified_candidates(
+        classified_candidates, existing_raw_tables()
+    ) %}
 
     {%- set current = current_sensitive_tags() -%}
     {%- set written = [] -%}
@@ -77,7 +79,7 @@
         {%- endif -%}
     {%- endfor -%}
 
-    {%- set classified = apply_classified_tags(classified_candidates) -%}
+    {%- set classified = apply_classified_tags(classifiable) -%}
 
     {{
         log(
@@ -86,7 +88,7 @@
             | length ~ " declared pairs (" ~ source_pairs
             | length ~ " source, " ~ l2_pairs
             | length ~ " L2), " ~ classified
-            | length ~ " of " ~ classified_candidates
+            | length ~ " of " ~ classifiable
             | length ~ " raw tables classified",
             info=True,
         )
@@ -351,29 +353,29 @@
 
 
 {#-
-    Every declared raw table must exist before the first ALTER. A declaration
-    ahead of its loader, or a name that drifted, fails the whole hook with the
-    table named, the way a missing column does.
+    The declared raw tables the catalog holds. One missing is warned about, not
+    fatal: it stays unclassified, which the row filter already reads as no rows.
 -#}
-{% macro assert_classified_tables_exist(declared, existing) %}
+{% macro existing_classified_candidates(declared, existing) %}
+    {%- set present = [] -%}
     {%- set missing = [] -%}
     {%- for key in declared -%}
-        {%- if key not in existing -%}
-            {%- do missing.append(key[0] ~ "." ~ key[1] ~ "." ~ key[2]) -%}
+        {%- if key in existing -%} {%- do present.append(key) -%}
+        {%- else -%} {%- do missing.append(key[0] ~ "." ~ key[1] ~ "." ~ key[2]) -%}
         {%- endif -%}
     {%- endfor -%}
     {%- if missing -%}
         {{
-            exceptions.raise_compiler_error(
-                "sensitive tag apply: declared raw tables are missing in prod.\n  "
+            log(
+                "sensitive tag apply: declared raw tables missing in prod, left "
+                ~ "unclassified: "
                 ~ missing
-                | join("\n  ")
-                ~ "\nNothing was applied. If the table was renamed, update the sources YAML "
-                ~ "in the same change. If it has not landed yet, the declaration is ahead "
-                ~ "of the loader."
+                | join(", "),
+                info=True,
             )
         }}
     {%- endif -%}
+    {{ return(present) }}
 {% endmacro %}
 
 

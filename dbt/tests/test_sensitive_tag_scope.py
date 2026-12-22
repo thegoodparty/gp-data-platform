@@ -349,25 +349,24 @@ def test_only_the_unclassified_tables_get_an_alter():
     ]
 
 
-def test_a_declared_raw_table_missing_from_the_catalog_fails_the_hook():
-    """The check raises before any ALTER, naming every table that is missing."""
+def test_a_declared_raw_table_missing_from_the_catalog_is_skipped_with_a_warning():
+    """A table not yet landed stays unclassified and does not fail the hook."""
+    logged: list = []
     template = env(
-        exceptions=type(
-            "E",
-            (),
-            {"raise_compiler_error": staticmethod(lambda msg: (_ for _ in ()).throw(RuntimeError(msg)))},
-        ),
+        log=lambda message, info=False: logged.append(message),
+        declared=[("raw", "hubspot", "contacts"), ("raw", "hubspot", "gone")],
+        existing={("raw", "hubspot", "contacts"): True},
     ).from_string(
-        macro_source("assert_classified_tables_exist")
-        + "\n{{ assert_classified_tables_exist([('raw', 'hubspot', 'contacts'), ('raw', 'hubspot', 'gone')], {('raw', 'hubspot', 'contacts'): True}) }}"
+        macro_source("existing_classified_candidates")
+        + "\n{{ existing_classified_candidates(declared, existing) }}"
     )
     try:
         template.render()
-    except RuntimeError as error:
-        assert "raw.hubspot.gone" in str(error)
-        assert "raw.hubspot.contacts" not in str(error).split("Nothing was applied")[0]
-    else:
-        raise AssertionError("a missing table must fail")
+    except MacroReturn as returned:
+        result = returned.value
+    assert result == [("raw", "hubspot", "contacts")]
+    assert any("raw.hubspot.gone" in message for message in logged)
+    assert not any("raw.hubspot.contacts" in message for message in logged)
 
 
 def test_the_hook_checks_every_table_before_writing_any():
@@ -379,4 +378,4 @@ def test_the_hook_checks_every_table_before_writing_any():
         main.index("apply_classified_tags") if "apply_classified_tags" in main else len(main),
     )
     assert main.index("assert_sensitive_tag_targets_exist") < first_write
-    assert main.index("assert_classified_tables_exist") < first_write
+    assert main.index("existing_classified_candidates") < first_write
