@@ -68,6 +68,10 @@ vars:
   # steps outside dbt and are loaded by hand. Every target reads the same place,
   # as with hubspot_landing_schema above.
   resident_quotes_landing_schema: "raw.resident_quotes"
+  # Native TechSpeed Sheet rows are mapped onto the legacy Airbyte raw contract
+  # and read alongside frozen Airbyte history by the existing candidate staging
+  # pair. Setting this true is the cutover; the shared adapter defaults it off.
+  techspeed_native_cutover_enabled: true
   # Cuts on the two Haystaq percentile scores that feed
   # Voter_Independent_Affinity. Both are experiment tuneables and are mirrored
   # in omni as DISLIKE_CUT and THIRD_CUT in recommendedListsRules.util.ts, which

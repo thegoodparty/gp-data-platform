@@ -169,6 +169,9 @@ unit_tests:
   # become giant years, and parsed dates outside 1900-01-01..today go null.
   - name: techspeed_candidate_birth_date_compact_and_bounds
     model: stg_airbyte_source__techspeed_gdrive_candidates
+    overrides:
+      vars:
+        techspeed_native_cutover_enabled: false
     given:
       - input: source('airbyte_source', 'techspeed_gdrive_candidates')
         format: sql
