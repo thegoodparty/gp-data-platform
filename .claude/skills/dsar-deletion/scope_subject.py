@@ -96,6 +96,7 @@ ANCHOR_TABLES = [
         "get_json_object(payload, '$.person.lastName')",
     ),
     ("ts_candidates", f"{CATALOG}.airbyte_source.techspeed_gdrive_candidates", "last_name"),
+    ("ts_candidates_native", "raw.techspeed.candidates", "last_name"),
     ("ts_officeholders", f"{CATALOG}.airbyte_source.techspeed_gdrive_officeholders", "last_name"),
     ("sent_to_hubspot", f"{CATALOG}.historical.ballotready_records_sent_to_hubspot", "last_name"),
     ("sent_to_techspeed", f"{CATALOG}.historical.ballotready_records_sent_to_techspeed", "last_name"),
@@ -469,6 +470,19 @@ def build_probes(
             "airbyte_source.techspeed_gdrive_candidates",
             f"""select first_name, last_name, email, phone_clean, street_address, office_name
                 from {CATALOG}.airbyte_source.techspeed_gdrive_candidates
+                where lower(coalesce(email,'')) = {e}
+                   or lower(coalesce(last_name,'')) like {last_like}
+                   or {sql_phone_digits("phone_clean")} like {phone_like}
+                   or {sql_phone_digits("phone")} like {phone_like}
+                   or lower(coalesce(street_address,'')) like {addr_like}""",
+        ),
+        (
+            "B vendor civic",
+            # The native Google Sheet landing. A person who first appears in a post-cutover
+            # Sheet is only here; the frozen Airbyte copy above stays.
+            "raw.techspeed.candidates",
+            f"""select first_name, last_name, email, phone, phone_clean, street_address, office_name
+                from raw.techspeed.candidates
                 where lower(coalesce(email,'')) = {e}
                    or lower(coalesce(last_name,'')) like {last_like}
                    or {sql_phone_digits("phone_clean")} like {phone_like}

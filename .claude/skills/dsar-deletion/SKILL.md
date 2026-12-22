@@ -175,6 +175,10 @@ Copies upstream of the filter that still hold the rows:
   BallotReady S3 tables. Vendor civic records, filtered at staging rather than deleted, so
   the staging filter is the control and a replay re-applies the register after it. The drops
   stop on 2027-01-01; this and `airbyte_source.ballotready_s3_*` stay as frozen copies.
+- `raw.techspeed.candidates`, the native Google Sheet landing that replaced Airbyte's
+  TechSpeed candidate CSVs. Filtered at staging by the same register, so the staging
+  filter is the control and a replay re-applies the register after it; the frozen
+  `airbyte_source.techspeed_gdrive_candidates` copy stays.
 - `airflow_source.ballotready_person_raw`, `..._candidacy_raw` and `..._office_holder_raw`, the
   `extract_ballotready` API landings. Append-only, and every pull lands the person again, so
   they always hold a suppressed person. The office-holder landing carries the name, office
