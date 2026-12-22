@@ -216,7 +216,7 @@ class _Source(dict):
             raise AttributeError(key) from error
 
 
-def raw_source_tables(nodes: dict) -> list:
+def raw_source_tables(nodes: dict) -> object:
     """`declared_raw_source_tables` over a stub graph."""
     template = env(
         graph={"sources": nodes},
@@ -244,23 +244,110 @@ def test_classified_covers_every_raw_source_and_nothing_else():
     ]
 
 
+def _rows(rows: list) -> object:
+    """Stands in for a run_query result."""
+    return type("Rows", (), {"rows": rows})()
+
+
 def test_classified_tag_is_a_table_tag():
-    captured = []
-
-    class _Result:
-        rows = []
-
-    template = env(run_query=lambda sql: captured.append(sql) or _Result()).from_string(
+    captured: list = []
+    template = env(run_query=lambda sql: captured.append(sql) or _rows([])).from_string(
         macro_source("set_classified_tag") + "\n{{ set_classified_tag('raw', 'hubspot', 'contacts') }}"
     )
     template.render()
     assert captured == ["alter table `raw`.`hubspot`.`contacts` set tags ('classified' = 'true')"]
 
 
-def test_the_hook_classifies_tables_after_checking_targets():
-    """The classification runs in the same hook as the column tags, once they passed."""
+def test_current_classified_tables_reads_raw_only():
+    """The read is scoped to the whole-catalog scope, and rows become keys."""
+    sqls: list = []
+
+    def _query(sql: str) -> object:
+        sqls.append(sql)
+        return _rows([["raw", "amplitude", "events"], ["raw", "resident_quotes", "real_resident_quotes"]])
+
+    result = call(
+        "current_classified_tables",
+        run_query=_query,
+        sensitive_tag_scope_catalogs=whole_catalogs,
+    )
+    assert result == {
+        ("raw", "amplitude", "events"): True,
+        ("raw", "resident_quotes", "real_resident_quotes"): True,
+    }
+    assert len(sqls) == 1
+    assert "tag_name = 'classified'" in sqls[0]
+    assert 'catalog_name in ("raw")' in sqls[0]
+
+
+def test_only_the_unclassified_tables_get_an_alter():
+    """Already-tagged tables are skipped; every other declared table is written once."""
+    captured: list = []
+    declared = [
+        ("raw", "amplitude", "events"),
+        ("raw", "hubspot", "contacts"),
+        ("raw", "resident_quotes", "real_resident_quotes"),
+    ]
+
+    def _query(sql: str) -> object:
+        if "table_tags" in sql:
+            return _rows([["raw", "resident_quotes", "real_resident_quotes"]])
+        captured.append(sql)
+        return _rows([])
+
+    template = env(
+        run_query=_query,
+        sensitive_tag_scope_catalogs=whole_catalogs,
+        declared_raw_source_tables=lambda: declared,
+        current_classified_tables=lambda: {("raw", "resident_quotes", "real_resident_quotes"): True},
+    ).from_string(
+        macro_source("set_classified_tag")
+        + macro_source("apply_classified_tags")
+        + "\n{% set result = apply_classified_tags(declared_raw_source_tables()) %}"
+    )
+    try:
+        template.render()
+    except MacroReturn as returned:
+        assert returned.value == [
+            ("raw", "amplitude", "events"),
+            ("raw", "hubspot", "contacts"),
+        ]
+    else:
+        raise AssertionError("apply_classified_tags returned nothing")
+    assert captured == [
+        "alter table `raw`.`amplitude`.`events` set tags ('classified' = 'true')",
+        "alter table `raw`.`hubspot`.`contacts` set tags ('classified' = 'true')",
+    ]
+
+
+def test_a_declared_raw_table_missing_from_the_catalog_fails_the_hook():
+    """The check raises before any ALTER, naming every table that is missing."""
+    template = env(
+        exceptions=type(
+            "E",
+            (),
+            {"raise_compiler_error": staticmethod(lambda msg: (_ for _ in ()).throw(RuntimeError(msg)))},
+        ),
+    ).from_string(
+        macro_source("assert_classified_tables_exist")
+        + "\n{{ assert_classified_tables_exist([('raw', 'hubspot', 'contacts'), ('raw', 'hubspot', 'gone')], {('raw', 'hubspot', 'contacts'): True}) }}"
+    )
+    try:
+        template.render()
+    except RuntimeError as error:
+        assert "raw.hubspot.gone" in str(error)
+        assert "raw.hubspot.contacts" not in str(error).split("Nothing was applied")[0]
+    else:
+        raise AssertionError("a missing table must fail")
+
+
+def test_the_hook_checks_every_table_before_writing_any():
+    """Both checks run before the first ALTER in the hook body."""
     src = MACROS.read_text()
     main = src[src.index("{% macro apply_source_sensitive_tags") : src.index("{% macro sensitive_tag_scope")]
-    assert "assert_sensitive_tag_targets_exist" in main
-    assert main.index("assert_sensitive_tag_targets_exist") < main.index("declared_raw_source_tables()")
-    assert "set_classified_tag" in main
+    first_write = min(
+        main.index("set_sensitive_tag(") if "set_sensitive_tag(" in main else len(main),
+        main.index("apply_classified_tags") if "apply_classified_tags" in main else len(main),
+    )
+    assert main.index("assert_sensitive_tag_targets_exist") < first_write
+    assert main.index("assert_classified_tables_exist") < first_write

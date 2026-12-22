@@ -29,9 +29,11 @@
     reached only from a hook leaves dbt unable to infer the operation's
     dependencies and parsing fails.
 
-    The two candidate sets -- source declarations and L2 seed columns -- are
-    built first, checked together, and only then written, so a failure on either
-    one leaves nothing applied.
+    Every candidate -- the source declarations, the L2 seed columns and the raw
+    tables to classify -- is checked before the first ALTER, so a failure on any
+    of them leaves nothing applied. A declared raw table the catalog does not
+    hold yet fails the build with its name: the next prod run would otherwise
+    die partway through the classification loop, after the column tags landed.
 
     The scope is two lists, both read by the check in `dbt/tests`: catalog and
     schema pairs, and whole catalogs whose every schema is a source. A
@@ -60,9 +62,12 @@
     {%- endfor -%}
     {%- if not expected -%} {{ return("") }} {%- endif -%}
 
+    {%- set classified_candidates = declared_raw_source_tables() -%}
+
     {#- Every check runs before any ALTER, so a stale declaration writes nothing
         and the failure message is true on both paths. -#}
     {{ assert_sensitive_tag_targets_exist(expected, existing_source_columns()) }}
+    {{ assert_classified_tables_exist(classified_candidates, existing_raw_tables()) }}
 
     {%- set current = current_sensitive_tags() -%}
     {%- set written = [] -%}
@@ -73,15 +78,7 @@
         {%- endif -%}
     {%- endfor -%}
 
-    {#- A table is classified once, whether or not it has a sensitive column. -#}
-    {%- set current_tables = current_classified_tables() -%}
-    {%- set classified = [] -%}
-    {%- for key in declared_raw_source_tables() -%}
-        {%- if key not in current_tables -%}
-            {{ set_classified_tag(key[0], key[1], key[2]) }}
-            {%- do classified.append(key) -%}
-        {%- endif -%}
-    {%- endfor -%}
+    {%- set classified = apply_classified_tags(classified_candidates) -%}
 
     {{
         log(
@@ -90,7 +87,7 @@
             | length ~ " declared pairs (" ~ source_pairs
             | length ~ " source, " ~ l2_pairs
             | length ~ " L2), " ~ classified
-            | length ~ " of " ~ declared_raw_source_tables()
+            | length ~ " of " ~ classified_candidates
             | length ~ " raw tables classified",
             info=True,
         )
@@ -326,13 +323,72 @@
 {% macro set_classified_tag(catalog, schema, relation) %}
     {%- do run_query(
         "alter table `"
-        ~ catalog
+        ~ (catalog | replace("`", "``"))
         ~ "`.`"
-        ~ schema
+        ~ (schema | replace("`", "``"))
         ~ "`.`"
-        ~ relation
+        ~ (relation | replace("`", "``"))
         ~ "` set tags ('classified' = 'true')"
     ) -%}
+{% endmacro %}
+
+
+{#- The (catalog, schema, table) tuples the in-scope catalogs hold, read once. -#}
+{% macro existing_raw_tables() %}
+    {%- set rows = run_query(
+        "select table_catalog, table_schema, table_name "
+        ~ "from system.information_schema.tables "
+        ~ "where catalog_name in ("
+        ~ sensitive_tag_scope_catalogs()
+        | map("tojson")
+        | join(", ") ~ ")"
+    ) -%}
+    {%- set existing = {} -%}
+    {%- for row in rows.rows -%}
+        {%- do existing.update({(row[0], row[1], row[2]): true}) -%}
+    {%- endfor -%}
+    {{ return(existing) }}
+{% endmacro %}
+
+
+{#-
+    Every declared raw table must exist before the first ALTER. A declaration
+    ahead of its loader, or a name that drifted, fails the whole hook with the
+    table named, the way a missing column does.
+-#}
+{% macro assert_classified_tables_exist(declared, existing) %}
+    {%- set missing = [] -%}
+    {%- for key in declared -%}
+        {%- if key not in existing -%}
+            {%- do missing.append(key[0] ~ "." ~ key[1] ~ "." ~ key[2]) -%}
+        {%- endif -%}
+    {%- endfor -%}
+    {%- if missing -%}
+        {{
+            exceptions.raise_compiler_error(
+                "sensitive tag apply: declared raw tables are missing in prod.\n  "
+                ~ missing
+                | join("\n  ")
+                ~ "\nNothing was applied. If the table was renamed, update the sources YAML "
+                ~ "in the same change. If it has not landed yet, the declaration is ahead "
+                ~ "of the loader."
+            )
+        }}
+    {%- endif -%}
+{% endmacro %}
+
+
+{#- Marks every declared raw table not already classified; returns those written. -#}
+{% macro apply_classified_tags(declared) %}
+    {%- set current_tables = current_classified_tables() -%}
+    {%- set classified = [] -%}
+    {%- for key in declared -%}
+        {%- if key not in current_tables -%}
+            {{ set_classified_tag(key[0], key[1], key[2]) }}
+            {%- do classified.append(key) -%}
+        {%- endif -%}
+    {%- endfor -%}
+    {{ return(classified) }}
 {% endmacro %}
 
 
