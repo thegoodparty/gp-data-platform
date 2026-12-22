@@ -7,8 +7,11 @@
 -- fusion ticket (Independent plus Republican) as Independent. This reads every
 -- ballot line.
 --
--- BallotReady decides wherever it lists a party, DDHQ only where it lists none,
--- and no party at all reads not major. A line on any stage counts, so a
+-- DDHQ decides wherever it lists a party, BallotReady only where it lists none,
+-- and no party at all reads not major. The same order as the candidacy mart's
+-- party_affiliation. DDHQ lists one party per candidate, so a fusion ticket
+-- DDHQ reports as Independent reads not major even if BallotReady also lists a
+-- Republican line. A line on any stage counts, so a
 -- major-party primary flags the candidacy even when the general line is a
 -- third party.
 with
@@ -55,10 +58,10 @@ select
     br_party_names,
     ddhq_party_names,
     case
-        when size(br_party_names) > 0
-        then 'ballotready'
         when size(ddhq_party_names) > 0
         then 'ddhq'
+        when size(br_party_names) > 0
+        then 'ballotready'
     end as ballot_party_source,
     -- Any label naming either party counts, including state variants such as
     -- Democratic-Farmer-Labor and self-described ones such as Moderate Democrat.

@@ -6,7 +6,6 @@
 {%- set gp_api_wins_cols = [
     "hubspot_contact_id",
     "candidate_id_source",
-    "party_affiliation",
     "candidate_office",
     "official_office_name",
     "office_level",
@@ -23,7 +22,6 @@
    but NOT here render a 3-way coalesce(gp_api, br, ts) instead. #}
 {%- set ddhq_fallback_cols = [
     "candidate_id_source",
-    "party_affiliation",
     "candidate_office",
     "official_office_name",
     "office_level",
@@ -121,6 +119,16 @@ with
             coalesce(
                 gp_api.hubspot_company_ids, br.hubspot_company_ids
             ) as hubspot_company_ids,
+            -- party_affiliation: the ballot decides, so DDHQ > BR > TS, and the
+            -- product's sign-up answer only when no vendor has a party. Sign-up
+            -- blocks Democrat and Republican, so a product-first order hid every
+            -- major-party candidate.
+            coalesce(
+                ddhq.party_affiliation,
+                br.party_affiliation,
+                ts.party_affiliation,
+                gp_api.party_affiliation
+            ) as party_affiliation,
             -- candidacy_result: DDHQ remains authoritative for results.
             coalesce(
                 ddhq.candidacy_result,

@@ -5106,9 +5106,9 @@ models:
           sorted. Empty where DDHQ has none.
       - name: ballot_party_source
         description: >
-          The vendor that decides ran_as_major_party: ballotready wherever it
-          lists a party, ddhq only where BallotReady lists none, null where
-          neither does.
+          The vendor that decides ran_as_major_party: ddhq wherever it lists
+          a party, ballotready only where DDHQ lists none, null where neither
+          does.
         data_tests:
           - accepted_values:
               arguments:
