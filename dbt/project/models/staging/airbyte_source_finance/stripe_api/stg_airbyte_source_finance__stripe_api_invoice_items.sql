@@ -1,7 +1,7 @@
 with
-    source as (
-        select * from {{ source("airbyte_source_finance", "stripe_api_invoice_items") }}
-    ),
+
+    {{ stripe_stream_records("invoice_items") }}
+
     renamed as (
         select
             {{ adapter.quote("_airbyte_raw_id") }},

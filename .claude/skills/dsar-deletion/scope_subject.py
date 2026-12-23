@@ -341,6 +341,20 @@ def build_probes(
                 from {CATALOG}.airbyte_source_finance.stripe_api_customers
                 where lower(coalesce(email,'')) = {e} or lower(coalesce(name,'')) like {last_like}""",
         ),
+        (
+            "A product",
+            "raw.stripe.customers",
+            # The Astro loader's landing, append-only: every changed snapshot of a customer
+            # sits here, and a customer that first appears after the 2026-11-16 freeze is
+            # only here. Read whole rather than at its newest row, because an id a later
+            # snapshot drops must still be reachable. The frozen Airbyte copy above stays.
+            f"""select id, email, name, phone, max(loaded_at) as newest_load
+                from raw.stripe.customers
+                where lower(coalesce(email,'')) = {e}
+                   or lower(coalesce(name,'')) like {last_like}
+                   or {sql_phone_digits("phone")} like {phone_like}
+                group by id, email, name, phone""",
+        ),
         *[
             (
                 "A product",

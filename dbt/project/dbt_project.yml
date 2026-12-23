@@ -37,6 +37,11 @@ vars:
   # run so it never falls back to production:
   #   --vars '{anthropic_landing_schema: <actual dev catalog.schema>}'
   anthropic_landing_schema: "raw.anthropic"
+  # The catalog and schema the Stripe loader lands in. One value for every target,
+  # like the two above; a dev run overrides it for one run so it never falls back
+  # to production:
+  #   --vars '{stripe_landing_schema: <actual dev catalog.schema>}'
+  stripe_landing_schema: "raw.stripe"
   # First UTC day served by Astro landings. Earlier days read the dated Airbyte
   # archive copies; the overlap build lowers this for that run only.
   anthropic_astro_start_date: "2026-11-16"
