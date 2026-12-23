@@ -3709,7 +3709,8 @@ models:
       the matcher uses to refuse a phone-only pair across unrelated surnames
       on a shared line the cap lets through.
     config:
-      # Deliberately unclassified. The three name-token columns are
+      # Deliberately unclassified until the row filter is dropped. The three
+      # name-token columns are
       # ARRAY<STRING> and carry sensitive=confidential, but the confidential
       # mask is governance.redact(value string) returns string, so on a list it
       # fails at plan time with COLUMN_MASKS_INCOMPATIBLE_RETURN_TYPE and every
@@ -3725,7 +3726,8 @@ models:
       #
       # A post-hook because dbt has no way to declare an absent tag, and
       # unset works where set tags ('classified' = 'false') does not: the
-      # classified tag only accepts the value true.
+      # classified tag only accepts the value true. Remove this hook with the
+      # row filter once the apply that drops it has finished.
       #
       # Fragile against any later writer: a tag job that runs set tags after
       # this build wins. If that happens the symptom is a plan-time error on the
@@ -4824,9 +4826,6 @@ models:
       downstream candidacy_scored mart, never back onto candidacy (acyclic).
       Models load by latest registered version from model_predictions (no @prod
       alias). Grain: one row per gp_candidacy_id.
-    config:
-      databricks_tags:
-        classified: "true"
     columns:
       - name: gp_candidacy_id
         description: Primary key — foreign key to the candidacy mart.

@@ -36,8 +36,6 @@ models:
 
   - name: m_people_api__districtvoter
     config:
-      databricks_tags:
-        classified: "true"
       tags: ["monthly"]
     description: >
       This model creates the district voter table in the mart layer using the voter table.

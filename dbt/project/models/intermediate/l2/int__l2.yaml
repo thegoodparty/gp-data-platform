@@ -231,8 +231,6 @@ models:
   - name: int__l2_nationwide_uniform_raw_districts
     description: "Combined uniform voter file data from all states"
     config:
-      databricks_tags:
-        classified: "true"
       # Delta keeps stats on at most 32 columns and takes them from
       # delta.dataSkippingStatsColumns. When that property does not name the
       # clustering columns, they get no stats and the OPTIMIZE dbt runs after
@@ -390,8 +388,6 @@ models:
       that produced each row, so the underlying model can be swapped without
       renaming anything.
     config:
-      databricks_tags:
-        classified: "true"
       meta:
         # Most recent year of L2 vote history present (drives the feature window).
         max_vote_history_year: "{{ var('max_vote_history_year', 2025) }}"
@@ -517,8 +513,6 @@ models:
       probabilities skew low by construction (out-of-distribution vs the
       precinct-trained model) but aggregate back to the precinct projections.
     config:
-      databricks_tags:
-        classified: "true"
       # Monthly, matching the L2 refresh cadence: a full build scores ~218M rows and
       # takes hours, and new registrations only arrive with an L2 load, so a shorter
       # cadence would burn cluster time without changing the output.
@@ -652,8 +646,6 @@ models:
       cuts yet for a new fingerprint, an incremental run leaves the table
       unchanged and a first build or full refresh fails.
     config:
-      databricks_tags:
-        classified: "true"
       # Monthly, with the L2 refresh: new registrants only arrive with an L2 load.
       tags: ["monthly"]
       meta:
@@ -781,8 +773,6 @@ models:
     description: "Combined Haystaq issue model flags from all states (loaded from per-state L2 Haystaq flags tables)"
     config:
       tags: ["monthly"]
-      databricks_tags:
-        classified: "true"
       # A rebuild drops columns L2 has retired while
       # delta.dataSkippingStatsColumns still names them, which Delta rejects.
       # Clearing it first lets the rebuild through.
@@ -797,9 +787,7 @@ models:
       # per-state hf_* Haystaq flag columns, and nothing else: the voter
       # identity columns the uniform models carry do not exist here. The flags
       # are modeled issue attributes, which rule 5 of the classification
-      # leaves open once the row no longer points at a person. The model-level
-      # classified tag above is still required, because a Python model has no
-      # SQL lineage to inherit it from.
+      # leaves open once the row no longer points at a person.
       - name: LALVOTERID
         description: "The ID of the voter"
         tests:
@@ -810,8 +798,6 @@ models:
     description: "Combined Haystaq issue model scores from all states (loaded from per-state L2 Haystaq scores tables)"
     config:
       tags: ["monthly"]
-      databricks_tags:
-        classified: "true"
       # A rebuild drops columns L2 has retired while
       # delta.dataSkippingStatsColumns still names them, which Delta rejects.
       # Clearing it first lets the rebuild through.
@@ -921,9 +907,6 @@ models:
       (zip_code, state_postal_code, district_type, district_name) with the
       L2 voter count in that intersection and the total L2 voter count for
       the zip. No threshold is applied; downstream consumers decide cutoffs.
-    config:
-      databricks_tags:
-        classified: "true"
     columns:
       - name: zip_code
         description: "5-digit zip code"
