@@ -11,9 +11,12 @@
 
     `is_deleted` is the one column a re-list cannot reproduce: Stripe omits
     deleted objects from list responses, and Airbyte only set the flag from
-    deletion events. The loader tombstone carries the flag, and the newest row
-    for an id decides: a later live re-list clears a previous tombstone, so an id
-    that comes back is not stuck deleted.
+    deletion events. The loader tombstone carries the flag for ids it saw before.
+    Objects deleted between the 2026-11-16 freeze and the first loader run exist
+    only in the frozen table, so once a stream has a completion marker, a
+    frozen-only id (never landed) is marked deleted here. The newest row for an
+    id decides: a later live re-list clears a previous tombstone, so an id that
+    comes back is not stuck deleted.
 
     Every column list here is the loader's own `STREAM_COLUMNS` order, and the
     cutover test in `dbt/tests` compares both sides so they cannot drift. The
@@ -722,6 +725,7 @@
     {%- set landed = stripe_landed_rows_available(
         landed_table, runs_table, model_name
     ) %}
+    {%- set needs_frozen_deletion = has_deleted and landed %}
 
     frozen as (
         select
@@ -731,6 +735,7 @@
             _airbyte_generation_id,
             {% for column in cols %} `{{ column }}`, {% endfor %}
             cast(null as timestamp) as _loaded_at
+            {% if needs_frozen_deletion %}, 'frozen' as _side {% endif %}
         from {{ frozen_table }}
     ),
     {% if landed %}
@@ -742,6 +747,7 @@
                 cast(0 as bigint) as _airbyte_generation_id,
                 {% for column in cols %} landed_row.`{{ column }}`, {% endfor %}
                 landed_row.`loaded_at` as _loaded_at
+                {% if needs_frozen_deletion %}, 'landed' as _side {% endif %}
             from {{ landed_table }} as landed_row
             inner join
                 {{ runs_table }} as runs_marker
@@ -758,9 +764,17 @@
             from landed
         {% endif %}
     ),
+    {% if needs_frozen_deletion %}
+        stream_status as (
+            select cast(count(*) as bigint) > 0 as _stream_landed
+            from {{ runs_table }}
+            where stream = '{{ stream }}'
+        ),
+    {% endif %}
     ranked as (
         select
-            *,
+            unified.*
+            {% if needs_frozen_deletion %}, stream_status._stream_landed {% endif %},
             row_number() over (
                 partition by id
                 order by
@@ -769,6 +783,28 @@
                     _airbyte_raw_id desc
             ) as _row_rank
         from unified
+        {% if needs_frozen_deletion %} cross join stream_status {% endif %}
     ),
-    source as (select * except (_row_rank, _loaded_at) from ranked where _row_rank = 1),
+    source as (
+        select
+            * except (
+                _row_rank,
+                _loaded_at
+                {% if needs_frozen_deletion %}
+                    , is_deleted, _side, _stream_landed
+                {% endif %}
+            )
+            {% if needs_frozen_deletion %}
+                ,
+                case
+                    when
+                        coalesce(is_deleted, false)
+                        or (_side = 'frozen' and _stream_landed)
+                    then cast(true as boolean)
+                    else is_deleted
+                end as is_deleted
+            {% endif %}
+        from ranked
+        where _row_rank = 1
+    ),
 {%- endmacro %}

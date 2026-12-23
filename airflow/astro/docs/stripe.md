@@ -37,12 +37,14 @@ connector did (`invoice_id`, `invoice_created`, `invoice_updated`, `subscription
 
 `is_deleted` is the one column a re-list cannot reproduce: Stripe omits deleted objects from list
 responses, and Airbyte only set the flag from deletion events. The loader therefore writes a
-tombstone when an id it knew about is absent from the re-list: the last known row with
-`is_deleted = true`. "Known" is the union of the stream's landed latest rows and, on the first run,
-the frozen `airbyte_source_finance.stripe_api_*` latest live row per id, so an object deleted
-between the 2026-11-16 freeze and the first loader run is still flagged. Already-tombstoned ids are
-excluded from the guard below and are not rewritten. A stream without an `is_deleted` column lands
-no tombstone.
+tombstone when an id a previous completed attempt landed is absent from the re-list: the last known
+row with `is_deleted = true`. Already-tombstoned ids are excluded from the guard below and are not
+rewritten. A stream without an `is_deleted` column lands no tombstone.
+
+The loader only reads `raw.stripe`, so it cannot see ids that exist only in the frozen Airbyte
+tables. The dbt macro covers those: once a stream has a completion marker, a frozen-only id that
+never landed is marked deleted, because it was deleted between the 2026-11-16 freeze and the first
+loader run. Before the first run the frozen rows are returned exactly as Airbyte left them.
 
 A re-list is only trusted to tombstone when it looks complete. If a stream has known live ids and
 the re-list returned zero records, or, once five or more ids are missing, more than half of them,

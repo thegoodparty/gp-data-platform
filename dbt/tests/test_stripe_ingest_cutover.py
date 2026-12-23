@@ -137,7 +137,7 @@ def test_the_newest_row_decides_is_deleted_for_the_streams_that_have_it():
     }
     source = MACRO.read_text()
     assert "max(cast(is_deleted as int))" not in source
-    assert "is_deleted" in source
+    assert "_side = 'frozen' and _stream_landed" in source
 
 
 def test_a_missing_landing_table_logs_and_reads_the_frozen_rows_instead_of_raising():

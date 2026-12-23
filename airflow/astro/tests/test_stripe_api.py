@@ -36,7 +36,6 @@ from include.custom_functions.stripe_api import (
     make_session,
     normalize_row,
     payload_hash,
-    read_frozen_rows,
     read_previous_rows,
     split_landing_schema,
     write_completion_marker,
@@ -115,10 +114,9 @@ def _config(**overrides):
 class RecordingConnection:
     """Captures statements and parameters; serves the schema check and previous-state reads."""
 
-    def __init__(self, previous_rows=None, frozen_rows=None):
+    def __init__(self, previous_rows=None):
         self.statements = []
         self.previous_rows = previous_rows or []
-        self.frozen_rows = frozen_rows or []
         self._results = []
 
     def cursor(self):
@@ -129,8 +127,6 @@ class RecordingConnection:
                 conn.statements.append((sql, parameters or {}))
                 if "information_schema.schemata" in sql:
                     conn._results = [(1,)]
-                elif "airbyte_source_finance" in sql:
-                    conn._results = list(conn.frozen_rows)
                 elif "row_number()" in sql and "stripe_stream_runs" in sql:
                     conn._results = list(conn.previous_rows)
                 else:
@@ -782,44 +778,6 @@ def test_an_id_missing_from_a_relist_lands_a_tombstone_on_a_stream_with_is_delet
     assert tombstone["customer"] == "cus_1"
     assert tombstone["status"] == "active"
     assert result == {"stream": "subscriptions", "records": 1, "rows_landed": 2, "dry_run": False}
-
-
-def test_a_frozen_id_missing_from_the_first_relist_gets_a_tombstone():
-    """Objects deleted between the Airbyte freeze and the first run exist only in the frozen table."""
-    gone = _landed_row(
-        "subscriptions",
-        {"id": "sub_frozen_gone", "created": 1, "status": "active", "customer": "cus_1"},
-    )
-    kept = _landed_row("subscriptions", {"id": "sub_kept", "created": 2, "status": "active"})
-    connection = RecordingConnection(
-        frozen_rows=[
-            tuple(gone[name] for name, _t in STREAM_COLUMNS["subscriptions"]),
-            tuple(kept[name] for name, _t in STREAM_COLUMNS["subscriptions"]),
-        ]
-    )
-    inserts = []
-    with (
-        patch(
-            "include.custom_functions.stripe_api.iter_stream_records",
-            lambda *a, **k: iter([{"id": "sub_kept", "created": 2, "status": "active"}]),
-        ),
-        patch(
-            "include.custom_functions.stripe_api.insert_rows",
-            lambda conn, catalog, schema, stream, rows: inserts.extend(rows),
-        ),
-        patch("include.custom_functions.stripe_api.write_completion_marker", lambda *a, **k: None),
-    ):
-        extract_stream(connection, FakeSession([]), _config(), "subscriptions")
-
-    tombstone = next(row for row in inserts if row["id"] == "sub_frozen_gone")
-    assert tombstone["is_deleted"] is True
-    assert tombstone["customer"] == "cus_1"
-
-
-def test_a_stream_without_is_deleted_never_reads_the_frozen_table():
-    connection = RecordingConnection()
-    assert read_frozen_rows(connection, "catalog", "charges") == {}
-    assert connection.statements == []
 
 
 def test_an_empty_relist_over_landed_rows_fails_instead_of_tombstoning_everything():

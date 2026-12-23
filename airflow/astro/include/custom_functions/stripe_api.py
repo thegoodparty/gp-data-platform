@@ -50,11 +50,6 @@ MAX_MISSING_TOMBSTONE_SHARE = 0.5
 MIN_MISSING_FOR_SHARE_GUARD = 5
 
 RUNS_TABLE = "stripe_stream_runs"
-# The frozen Airbyte schema, read once per stream to tombstone objects that were deleted
-# between the 2026-11-16 freeze and the first loader run. Those ids are never in `previous`,
-# because nothing landed them, so only the frozen latest row can name them.
-FROZEN_SCHEMA = "airbyte_source_finance"
-FROZEN_TABLE_PREFIX = "stripe_api_"
 
 # Reading is sequential: Stripe's rate limit is per second, and one task per stream already runs
 # several streams in parallel.
@@ -1092,32 +1087,6 @@ def _hashable_row(stream: str, record: Mapping[str, Any], row: Mapping[str, Any]
     return dict(row)
 
 
-def read_frozen_rows(connection, catalog: str, stream: str) -> dict[str, dict[str, Any]]:
-    """Latest frozen Airbyte row per id for streams that carry `is_deleted`.
-
-    Only ids the frozen side still considered live matter: a later tombstone or re-list
-    decides the flag, so this is a tombstone candidate list for the first run, not state.
-    """
-    if not _has_is_deleted(stream):
-        return {}
-    columns = [name for name, _type in STREAM_COLUMNS[stream]]
-    projection = ", ".join(f"`{name}`" for name in columns)
-    frozen = f"`{catalog}`.`{FROZEN_SCHEMA}`.`{FROZEN_TABLE_PREFIX}{stream}`"
-    sql = (
-        f"SELECT {projection} FROM ("
-        f" SELECT {projection},"
-        " row_number() over ("
-        " partition by `id` order by `_airbyte_extracted_at` desc, `_airbyte_raw_id` desc"
-        " ) as _rank"
-        f" FROM {frozen}"
-        ") AS ranked WHERE `_rank` = 1 AND coalesce(`is_deleted`, false) = false"
-    )
-    with closing(connection.cursor()) as cursor:
-        execute_with_retry(cursor, sql, {}, redact_error_details=True)
-        rows = cursor.fetchall() or []
-    return {str(row[0]): dict(zip(columns, row, strict=True)) for row in rows}
-
-
 def read_previous_rows(connection, catalog: str, schema: str, stream: str) -> dict[str, dict[str, Any]]:
     """Newest landed row per id among this stream's completed attempts."""
     relation = landing_relation(catalog, schema, stream)
@@ -1320,7 +1289,6 @@ def extract_stream(
 
     ensure_landing_tables(connection, config.catalog, config.schema)
     previous = read_previous_rows(connection, config.catalog, config.schema, stream)
-    frozen = read_frozen_rows(connection, config.catalog, stream)
 
     record_count = 0
     rows_landed = 0
@@ -1368,9 +1336,7 @@ def extract_stream(
         # Ids already tombstoned stay out of the guard: they are expected to be absent on
         # every later run, and counting them would make a healthy stream fail once enough
         # of its history was deleted.
-        known = {
-            record_id: row for record_id, row in {**frozen, **previous}.items() if not row.get("is_deleted")
-        }
+        known = {record_id: row for record_id, row in previous.items() if not row.get("is_deleted")}
         missing = [record_id for record_id in known if record_id not in seen]
         if known and record_count == 0:
             raise StripeApiError(
