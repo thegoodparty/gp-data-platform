@@ -13,8 +13,9 @@
     deleted objects from list responses, and Airbyte only set the flag from
     deletion events. The loader tombstone carries the flag for ids it saw before.
     Objects deleted between the 2026-11-16 freeze and the first loader run exist
-    only in the frozen table, so once a stream has a completion marker, a
-    frozen-only id (never landed) is marked deleted here. The newest row for an
+    only in the frozen table, so a frozen-only id (never landed) is marked
+    deleted here once the landed live ids cover at least half the frozen live
+    ids, which a too-small first listing cannot trigger. The newest row for an
     id decides: a later live re-list clears a previous tombstone, so an id that
     comes back is not stuck deleted.
 
@@ -765,16 +766,42 @@
         {% endif %}
     ),
     {% if needs_frozen_deletion %}
+        {#- A first run that listed nothing, or a tiny slice of the stream, must not
+            mark the whole frozen history deleted. Same half-the-stream threshold as
+            the loader, and at least one live landed id is required. -#}
         stream_status as (
-            select cast(count(*) as bigint) > 0 as _stream_landed
-            from {{ runs_table }}
-            where stream = '{{ stream }}'
+            select
+                (
+                    count(
+                        distinct case
+                            when _side = 'landed' and not coalesce(is_deleted, false)
+                            then id
+                        end
+                    )
+                    * 2
+                    >= count(
+                        distinct case
+                            when _side = 'frozen' and not coalesce(is_deleted, false)
+                            then id
+                        end
+                    )
+                )
+                and count(
+                    distinct case
+                        when _side = 'landed' and not coalesce(is_deleted, false)
+                        then id
+                    end
+                )
+                > 0 as _frozen_deletion_trusted
+            from unified
         ),
     {% endif %}
     ranked as (
         select
             unified.*
-            {% if needs_frozen_deletion %}, stream_status._stream_landed {% endif %},
+            {% if needs_frozen_deletion %}
+                , stream_status._frozen_deletion_trusted
+            {% endif %},
             row_number() over (
                 partition by id
                 order by
@@ -791,7 +818,7 @@
                 _row_rank,
                 _loaded_at
                 {% if needs_frozen_deletion %}
-                    , is_deleted, _side, _stream_landed
+                    , is_deleted, _side, _frozen_deletion_trusted
                 {% endif %}
             )
             {% if needs_frozen_deletion %}
@@ -799,7 +826,7 @@
                 case
                     when
                         coalesce(is_deleted, false)
-                        or (_side = 'frozen' and _stream_landed)
+                        or (_side = 'frozen' and _frozen_deletion_trusted)
                     then cast(true as boolean)
                     else is_deleted
                 end as is_deleted

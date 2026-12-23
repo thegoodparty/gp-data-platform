@@ -534,3 +534,144 @@ unit_tests:
     expect:
       rows:
         - {id: "prod_1", name: "Pro", description: "Pro plan", is_deleted: null, updated: 200}
+
+  # A first listing that returns a tiny fraction of the frozen stream (wrong key,
+  # test mode) must not mark the rest of the frozen history deleted.
+  - name: stripe_stream_leaves_frozen_only_ids_alone_when_the_listing_is_too_small
+    model: stg_airbyte_source_finance__stripe_api_products
+    given:
+      - input: source('airbyte_source_finance', 'stripe_api_products')
+        format: sql
+        rows: |
+          select
+            'frozen-prod_1' as `_airbyte_raw_id`,
+            timestamp '2026-11-16 21:00:00' as `_airbyte_extracted_at`,
+            '{"sync_id":1}' as `_airbyte_meta`,
+            cast(3 as bigint) as `_airbyte_generation_id`,
+            'prod_1' as id,
+            cast(null as string) as url,
+            'One' as name,
+            'service' as type,
+            cast(true as boolean) as active,
+            '[]' as images,
+            'product' as object,
+            cast(null as string) as caption,
+            cast(100 as bigint) as created,
+            cast(200 as bigint) as updated,
+            '[]' as features,
+            cast(true as boolean) as livemode,
+            '{}' as metadata,
+            cast(null as string) as tax_code,
+            cast(null as boolean) as shippable,
+            '[]' as attributes,
+            cast(null as boolean) as is_deleted,
+            cast(null as string) as unit_label,
+            'One plan' as description,
+            '[]' as deactivate_on,
+            cast(null as string) as default_price,
+            cast(null as string) as package_dimensions,
+            cast(null as string) as statement_descriptor
+          union all
+          select
+            'frozen-prod_2' as `_airbyte_raw_id`,
+            timestamp '2026-11-16 21:00:00' as `_airbyte_extracted_at`,
+            '{"sync_id":1}' as `_airbyte_meta`,
+            cast(3 as bigint) as `_airbyte_generation_id`,
+            'prod_2' as id,
+            cast(null as string) as url,
+            'Two' as name,
+            'service' as type,
+            cast(true as boolean) as active,
+            '[]' as images,
+            'product' as object,
+            cast(null as string) as caption,
+            cast(100 as bigint) as created,
+            cast(200 as bigint) as updated,
+            '[]' as features,
+            cast(true as boolean) as livemode,
+            '{}' as metadata,
+            cast(null as string) as tax_code,
+            cast(null as boolean) as shippable,
+            '[]' as attributes,
+            cast(null as boolean) as is_deleted,
+            cast(null as string) as unit_label,
+            'Two plan' as description,
+            '[]' as deactivate_on,
+            cast(null as string) as default_price,
+            cast(null as string) as package_dimensions,
+            cast(null as string) as statement_descriptor
+          union all
+          select
+            'frozen-prod_3' as `_airbyte_raw_id`,
+            timestamp '2026-11-16 21:00:00' as `_airbyte_extracted_at`,
+            '{"sync_id":1}' as `_airbyte_meta`,
+            cast(3 as bigint) as `_airbyte_generation_id`,
+            'prod_3' as id,
+            cast(null as string) as url,
+            'Three' as name,
+            'service' as type,
+            cast(true as boolean) as active,
+            '[]' as images,
+            'product' as object,
+            cast(null as string) as caption,
+            cast(100 as bigint) as created,
+            cast(200 as bigint) as updated,
+            '[]' as features,
+            cast(true as boolean) as livemode,
+            '{}' as metadata,
+            cast(null as string) as tax_code,
+            cast(null as boolean) as shippable,
+            '[]' as attributes,
+            cast(null as boolean) as is_deleted,
+            cast(null as string) as unit_label,
+            'Three plan' as description,
+            '[]' as deactivate_on,
+            cast(null as string) as default_price,
+            cast(null as string) as package_dimensions,
+            cast(null as string) as statement_descriptor
+      - input: source('stripe', 'products')
+        format: sql
+        rows: |
+          select
+            'r1' as run_id,
+            timestamp '2026-12-01 22:00:00' as extracted_at,
+            'h1' as payload_hash,
+            'prod_1' as id,
+            cast(null as string) as url,
+            'One' as name,
+            'service' as type,
+            cast(true as boolean) as active,
+            '[]' as images,
+            'product' as object,
+            cast(null as string) as caption,
+            cast(100 as bigint) as created,
+            cast(200 as bigint) as updated,
+            '[]' as features,
+            cast(true as boolean) as livemode,
+            '{}' as metadata,
+            cast(null as string) as tax_code,
+            cast(null as boolean) as shippable,
+            '[]' as attributes,
+            cast(null as boolean) as is_deleted,
+            cast(null as string) as unit_label,
+            'One plan' as description,
+            '[]' as deactivate_on,
+            cast(null as string) as default_price,
+            cast(null as string) as package_dimensions,
+            cast(null as string) as statement_descriptor,
+            timestamp '2026-12-01 22:00:05' as loaded_at
+      - input: source('stripe', 'stripe_stream_runs')
+        format: sql
+        rows: |
+          select
+            'r1' as run_id,
+            'products' as stream,
+            timestamp '2026-12-01 22:00:00' as started_at,
+            timestamp '2026-12-01 22:01:00' as completed_at,
+            cast(1 as bigint) as record_count,
+            cast(1 as bigint) as rows_landed
+    expect:
+      rows:
+        - {id: "prod_1", name: "One", description: "One plan", is_deleted: null, updated: 200}
+        - {id: "prod_2", name: "Two", description: "Two plan", is_deleted: null, updated: 200}
+        - {id: "prod_3", name: "Three", description: "Three plan", is_deleted: null, updated: 200}

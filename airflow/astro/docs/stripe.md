@@ -42,14 +42,18 @@ row with `is_deleted = true`. Already-tombstoned ids are excluded from the guard
 rewritten. A stream without an `is_deleted` column lands no tombstone.
 
 The loader only reads `raw.stripe`, so it cannot see ids that exist only in the frozen Airbyte
-tables. The dbt macro covers those: once a stream has a completion marker, a frozen-only id that
-never landed is marked deleted, because it was deleted between the 2026-11-16 freeze and the first
-loader run. Before the first run the frozen rows are returned exactly as Airbyte left them.
+tables. The dbt macro covers those: a frozen-only id that never landed is marked deleted, because
+it was deleted between the 2026-11-16 freeze and the first loader run, but only when the landed
+live ids for the stream cover at least half the frozen live ids and at least one live id landed.
+That share check is what keeps a too-small first listing (test mode, wrong account) from marking
+the whole frozen history deleted. Before any landing the frozen rows come back exactly as Airbyte
+left them.
 
-A re-list is only trusted to tombstone when it looks complete. If a stream has known live ids and
+A re-list is only trusted to tombstone when it looks complete. If a stream has landed live ids and
 the re-list returned zero records, or, once five or more ids are missing, more than half of them,
-the task raises and writes no marker, so the previous snapshot stays readable. That catches a
-test-mode key or the wrong account without silently blanking the stream.
+the task raises and writes no marker, so the previous snapshot stays readable. On a first run the
+loader has no landed history, so it writes no tombstones at all and the macro's share check below
+is what protects the frozen rows from an empty or too-small first listing.
 
 The dbt macro takes the newest row per id (by `extracted_at`, then `loaded_at`, then hash), so the
 `is_deleted` on that row wins: a later live re-list clears an earlier tombstone instead of leaving
