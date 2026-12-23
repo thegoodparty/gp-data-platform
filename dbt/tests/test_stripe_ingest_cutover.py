@@ -122,8 +122,8 @@ def test_the_macro_lists_every_column_in_the_loader_order():
         assert tuple(names) == tuple(n for n, _t in columns), f"{stream}: macro columns drifted"
 
 
-def test_the_macro_carries_is_deleted_forward_only_for_the_streams_that_have_it():
-    """`is_deleted` is derived from the frozen copies' max, not read from the landed row."""
+def test_the_newest_row_decides_is_deleted_for_the_streams_that_have_it():
+    """A later live re-list has to clear a previous tombstone, so the newest row decides."""
     loader_columns = _load_loader_columns()
     with_deleted = {s for s, cols in loader_columns.items() if any(n == "is_deleted" for n, _t in cols)}
     assert with_deleted == {
@@ -136,7 +136,15 @@ def test_the_macro_carries_is_deleted_forward_only_for_the_streams_that_have_it(
         "subscriptions",
     }
     source = MACRO.read_text()
-    assert "max(cast(is_deleted as int)) over (partition by id)" in source
+    assert "max(cast(is_deleted as int))" not in source
+    assert "is_deleted" in source
+
+
+def test_a_missing_landing_table_logs_and_reads_the_frozen_rows_instead_of_raising():
+    """The cutover can merge before the loader's first run; a build must not fail on it."""
+    source = MACRO.read_text()
+    assert "raise_compiler_error" not in source
+    assert "stripe_landing_must_exist" not in source
 
 
 def test_every_stream_has_its_own_freshness_marker_entry():

@@ -37,10 +37,22 @@ connector did (`invoice_id`, `invoice_created`, `invoice_updated`, `subscription
 
 `is_deleted` is the one column a re-list cannot reproduce: Stripe omits deleted objects from list
 responses, and Airbyte only set the flag from deletion events. The loader therefore writes a
-tombstone when an id a previous completed attempt saw is absent from the re-list: the last known
-row with `is_deleted = true`. The dbt union still takes `max(is_deleted)` per id across frozen and
-landed copies, so a marker set before the cutover is never cleared. A stream without an `is_deleted`
-column lands no tombstone.
+tombstone when an id it knew about is absent from the re-list: the last known row with
+`is_deleted = true`. "Known" is the union of the stream's landed latest rows and, on the first run,
+the frozen `airbyte_source_finance.stripe_api_*` latest live row per id, so an object deleted
+between the 2026-11-16 freeze and the first loader run is still flagged. Already-tombstoned ids are
+excluded from the guard below and are not rewritten. A stream without an `is_deleted` column lands
+no tombstone.
+
+A re-list is only trusted to tombstone when it looks complete. If a stream has known live ids and
+the re-list returned zero records, or, once five or more ids are missing, more than half of them,
+the task raises and writes no marker, so the previous snapshot stays readable. That catches a
+test-mode key or the wrong account without silently blanking the stream.
+
+The dbt macro takes the newest row per id (by `extracted_at`, then `loaded_at`, then hash), so the
+`is_deleted` on that row wins: a later live re-list clears an earlier tombstone instead of leaving
+the id stuck deleted. The frozen Airbyte rows are older than every landed row, so a frozen
+`is_deleted = true` holds until a landed row for that id arrives.
 
 The API key is read at runtime from the `stripe_api_key` Variable and never logged; request errors
 redact it. 429 and 5xx are retried with `Retry-After` or exponential backoff up to 5 attempts.
@@ -95,7 +107,9 @@ The DAG stays paused until every step before it is done.
 5. **Run the DAG once** with `dry_run=true` to confirm the key reads all 22 streams, then unpause.
    The first real run creates `raw.stripe`'s tables and lands the full universe.
 6. The dbt `stripe` source reads `raw.stripe`; its staging models union the frozen
-   `airbyte_source_finance.stripe_api_*` tables with the landed rows and dedupe on `id`.
+   `airbyte_source_finance.stripe_api_*` tables with the landed rows and dedupe on `id`. The
+   cutover can merge before this run: until the landing tables exist the staging macro logs the
+   missing relation and serves the frozen rows alone, so no build fails on a paused DAG.
 
 The OAuth secret expires, so its renewal date belongs on the calendar with the HubSpot loader's.
 

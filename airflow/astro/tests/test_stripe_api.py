@@ -36,6 +36,7 @@ from include.custom_functions.stripe_api import (
     make_session,
     normalize_row,
     payload_hash,
+    read_frozen_rows,
     read_previous_rows,
     split_landing_schema,
     write_completion_marker,
@@ -114,9 +115,10 @@ def _config(**overrides):
 class RecordingConnection:
     """Captures statements and parameters; serves the schema check and previous-state reads."""
 
-    def __init__(self, previous_rows=None):
+    def __init__(self, previous_rows=None, frozen_rows=None):
         self.statements = []
         self.previous_rows = previous_rows or []
+        self.frozen_rows = frozen_rows or []
         self._results = []
 
     def cursor(self):
@@ -127,6 +129,8 @@ class RecordingConnection:
                 conn.statements.append((sql, parameters or {}))
                 if "information_schema.schemata" in sql:
                     conn._results = [(1,)]
+                elif "airbyte_source_finance" in sql:
+                    conn._results = list(conn.frozen_rows)
                 elif "row_number()" in sql and "stripe_stream_runs" in sql:
                     conn._results = list(conn.previous_rows)
                 else:
@@ -583,7 +587,14 @@ def test_ensuring_tables_fails_when_the_schema_is_missing():
         ensure_landing_tables(connection, "raw", "stripe")
 
 
-def test_a_stream_with_no_updated_or_created_does_not_reland_when_the_read_time_moves():
+def test_invoice_items_updated_falls_back_to_date_not_the_read_time():
+    first = normalize_row("invoice_items", {"id": "ii_1", "date": 100}, extracted_epoch=1_700_000_000)
+    second = normalize_row("invoice_items", {"id": "ii_1", "date": 100}, extracted_epoch=1_800_000_000)
+    assert first["updated"] == 100
+    assert payload_hash(first) == payload_hash(second)
+
+
+def test_a_stream_with_no_updated_created_or_date_does_not_reland_when_the_read_time_moves():
     """`invoice_items` has no created, so a run-time synthetic `updated` must not enter the hash."""
     first = extract_with_epoch("invoice_items", {"id": "ii_1", "date": 100, "amount": 500}, 1_700_000_000)
     assert first["rows_landed"] == 1
@@ -773,6 +784,151 @@ def test_an_id_missing_from_a_relist_lands_a_tombstone_on_a_stream_with_is_delet
     assert result == {"stream": "subscriptions", "records": 1, "rows_landed": 2, "dry_run": False}
 
 
+def test_a_frozen_id_missing_from_the_first_relist_gets_a_tombstone():
+    """Objects deleted between the Airbyte freeze and the first run exist only in the frozen table."""
+    gone = _landed_row(
+        "subscriptions",
+        {"id": "sub_frozen_gone", "created": 1, "status": "active", "customer": "cus_1"},
+    )
+    kept = _landed_row("subscriptions", {"id": "sub_kept", "created": 2, "status": "active"})
+    connection = RecordingConnection(
+        frozen_rows=[
+            tuple(gone[name] for name, _t in STREAM_COLUMNS["subscriptions"]),
+            tuple(kept[name] for name, _t in STREAM_COLUMNS["subscriptions"]),
+        ]
+    )
+    inserts = []
+    with (
+        patch(
+            "include.custom_functions.stripe_api.iter_stream_records",
+            lambda *a, **k: iter([{"id": "sub_kept", "created": 2, "status": "active"}]),
+        ),
+        patch(
+            "include.custom_functions.stripe_api.insert_rows",
+            lambda conn, catalog, schema, stream, rows: inserts.extend(rows),
+        ),
+        patch("include.custom_functions.stripe_api.write_completion_marker", lambda *a, **k: None),
+    ):
+        extract_stream(connection, FakeSession([]), _config(), "subscriptions")
+
+    tombstone = next(row for row in inserts if row["id"] == "sub_frozen_gone")
+    assert tombstone["is_deleted"] is True
+    assert tombstone["customer"] == "cus_1"
+
+
+def test_a_stream_without_is_deleted_never_reads_the_frozen_table():
+    connection = RecordingConnection()
+    assert read_frozen_rows(connection, "catalog", "charges") == {}
+    assert connection.statements == []
+
+
+def test_an_empty_relist_over_landed_rows_fails_instead_of_tombstoning_everything():
+    """A wrong key or account returns an empty list without an error; that must not wipe the stream."""
+    gone = _landed_row("subscriptions", {"id": "sub_1", "created": 1, "status": "active"})
+    connection = RecordingConnection(
+        previous_rows=[tuple(gone[name] for name, _t in landing_columns("subscriptions"))]
+    )
+    inserts = []
+    markers = []
+    with (
+        patch("include.custom_functions.stripe_api.iter_stream_records", lambda *a, **k: iter([])),
+        patch(
+            "include.custom_functions.stripe_api.insert_rows",
+            lambda conn, catalog, schema, stream, rows: inserts.extend(rows),
+        ),
+        patch(
+            "include.custom_functions.stripe_api.write_completion_marker",
+            lambda *a, **k: markers.append(a),
+        ),
+        pytest.raises(StripeApiError, match="refusing to tombstone the whole stream"),
+    ):
+        extract_stream(connection, FakeSession([]), _config(), "subscriptions")
+
+    assert inserts == []
+    assert markers == []
+
+
+def test_missing_more_than_half_of_a_large_stream_fails_instead_of_tombstoning():
+    previous_rows = [
+        tuple(
+            _landed_row("customers", {"id": f"cus_{i}", "created": 1})[name]
+            for name, _t in landing_columns("customers")
+        )
+        for i in range(10)
+    ]
+    connection = RecordingConnection(previous_rows=previous_rows)
+    inserts = []
+    with (
+        patch(
+            "include.custom_functions.stripe_api.iter_stream_records",
+            lambda *a, **k: iter([{"id": f"cus_{i}", "created": 1} for i in range(3)]),
+        ),
+        patch(
+            "include.custom_functions.stripe_api.insert_rows",
+            lambda conn, catalog, schema, stream, rows: inserts.extend(rows),
+        ),
+        patch("include.custom_functions.stripe_api.write_completion_marker", lambda *a, **k: None),
+        pytest.raises(StripeApiError, match="omitted 7 of 10 live ids"),
+    ):
+        extract_stream(connection, FakeSession([]), _config(), "customers")
+
+    assert [row for row in inserts if row.get("is_deleted")] == []
+
+
+def test_already_tombstoned_ids_do_not_count_against_the_guard():
+    """Tombstones stay in the landed history forever; they must not look like a mass delete."""
+    rows = []
+    for i in range(10):
+        rows.append(_landed_row("customers", {"id": f"cus_{i}", "created": 1, "is_deleted": i >= 3}))
+    connection = RecordingConnection(
+        previous_rows=[tuple(row[name] for name, _t in landing_columns("customers")) for row in rows]
+    )
+    inserts = []
+    with (
+        patch(
+            "include.custom_functions.stripe_api.iter_stream_records",
+            lambda *a, **k: iter([{"id": f"cus_{i}", "created": 1} for i in range(3)]),
+        ),
+        patch(
+            "include.custom_functions.stripe_api.insert_rows",
+            lambda conn, catalog, schema, stream, rows: inserts.extend(rows),
+        ),
+        patch("include.custom_functions.stripe_api.write_completion_marker", lambda *a, **k: None),
+    ):
+        result = extract_stream(connection, FakeSession([]), _config(), "customers")
+
+    # Ids 0-2 came back live, so they land as live rows; none of the 7 tombstones is rewritten.
+    assert sorted(row["id"] for row in inserts) == ["cus_0", "cus_1", "cus_2"]
+    assert all(row["is_deleted"] is None for row in inserts)
+    assert result["rows_landed"] == 3
+
+
+def test_a_few_missing_ids_still_tombstone():
+    previous_rows = [
+        tuple(
+            _landed_row("customers", {"id": f"cus_{i}", "created": 1})[name]
+            for name, _t in landing_columns("customers")
+        )
+        for i in range(10)
+    ]
+    connection = RecordingConnection(previous_rows=previous_rows)
+    inserts = []
+    with (
+        patch(
+            "include.custom_functions.stripe_api.iter_stream_records",
+            lambda *a, **k: iter([{"id": f"cus_{i}", "created": 1} for i in range(8)]),
+        ),
+        patch(
+            "include.custom_functions.stripe_api.insert_rows",
+            lambda conn, catalog, schema, stream, rows: inserts.extend(rows),
+        ),
+        patch("include.custom_functions.stripe_api.write_completion_marker", lambda *a, **k: None),
+    ):
+        extract_stream(connection, FakeSession([]), _config(), "customers")
+
+    assert sorted(row["id"] for row in inserts if row.get("is_deleted")) == ["cus_8", "cus_9"]
+
+
 def test_a_stream_without_is_deleted_lands_no_tombstone_for_a_missing_id():
     gone = _landed_row("charges", {"id": "ch_gone", "created": 1})
     connection = RecordingConnection(
@@ -801,12 +957,22 @@ def test_a_tombstone_does_not_rewrite_on_every_later_run():
         "subscriptions",
         {"id": "sub_gone", "created": 1, "status": "active", "customer": "cus_1", "is_deleted": True},
     )
+    kept = _landed_row(
+        "subscriptions",
+        {"id": "sub_kept", "created": 2, "status": "active", "customer": "cus_2"},
+    )
     connection = RecordingConnection(
-        previous_rows=[tuple(gone[name] for name, _t in landing_columns("subscriptions"))]
+        previous_rows=[
+            tuple(gone[name] for name, _t in landing_columns("subscriptions")),
+            tuple(kept[name] for name, _t in landing_columns("subscriptions")),
+        ]
     )
     inserts = []
     with (
-        patch("include.custom_functions.stripe_api.iter_stream_records", lambda *a, **k: iter([])),
+        patch(
+            "include.custom_functions.stripe_api.iter_stream_records",
+            lambda *a, **k: iter([{"id": "sub_kept", "created": 2, "status": "active", "customer": "cus_2"}]),
+        ),
         patch(
             "include.custom_functions.stripe_api.insert_rows",
             lambda conn, catalog, schema, stream, rows: inserts.extend(rows),
@@ -817,6 +983,34 @@ def test_a_tombstone_does_not_rewrite_on_every_later_run():
 
     assert inserts == []
     assert result["rows_landed"] == 0
+
+
+def test_a_live_relist_clears_a_previous_tombstone():
+    """The newest row decides `is_deleted`, so an id that comes back is live again."""
+    gone = _landed_row(
+        "subscriptions",
+        {"id": "sub_gone", "created": 1, "status": "active", "is_deleted": True},
+    )
+    connection = RecordingConnection(
+        previous_rows=[tuple(gone[name] for name, _t in landing_columns("subscriptions"))]
+    )
+    inserts = []
+    with (
+        patch(
+            "include.custom_functions.stripe_api.iter_stream_records",
+            lambda *a, **k: iter([{"id": "sub_gone", "created": 1, "status": "active"}]),
+        ),
+        patch(
+            "include.custom_functions.stripe_api.insert_rows",
+            lambda conn, catalog, schema, stream, rows: inserts.extend(rows),
+        ),
+        patch("include.custom_functions.stripe_api.write_completion_marker", lambda *a, **k: None),
+    ):
+        result = extract_stream(connection, FakeSession([]), _config(), "subscriptions")
+
+    assert result["rows_landed"] == 1
+    assert inserts[0]["id"] == "sub_gone"
+    assert inserts[0]["is_deleted"] is None
 
 
 def test_the_completion_marker_is_the_last_write_and_records_both_counts():

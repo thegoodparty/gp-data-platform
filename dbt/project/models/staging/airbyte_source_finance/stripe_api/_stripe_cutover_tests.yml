@@ -182,9 +182,9 @@ unit_tests:
       rows:
         - {checkout_session_id: "cs_1", payment_intent_id: "pi_1", checkout_status: "complete", checkout_mode: "payment", is_livemode: true, payment_type: null, purchase_type: null, amount_total_usd: "30.00", created_at: "1970-01-01 00:01:40"}
 
-  # `is_deleted` is the one column a re-list cannot reproduce; a frozen true has
-  # to survive a later landed row that carries null.
-  - name: stripe_stream_carries_is_deleted_forward_across_a_landed_update
+  # The newest row decides `is_deleted`: an id that comes back in a later re-list
+  # is live again instead of stuck deleted from an earlier frozen or tombstone row.
+  - name: stripe_stream_clears_a_frozen_is_deleted_when_a_later_live_row_lands
     model: stg_airbyte_source_finance__stripe_api_products
     given:
       - input: source('airbyte_source_finance', 'stripe_api_products')
@@ -242,6 +242,85 @@ unit_tests:
             cast(null as boolean) as shippable,
             '[]' as attributes,
             cast(null as boolean) as is_deleted,
+            cast(null as string) as unit_label,
+            'Pro plan' as description,
+            '[]' as deactivate_on,
+            cast(null as string) as default_price,
+            cast(null as string) as package_dimensions,
+            cast(null as string) as statement_descriptor,
+            timestamp '2026-12-01 22:00:05' as loaded_at
+      - input: source('stripe', 'stripe_stream_runs')
+        format: sql
+        rows: |
+          select
+            'r1' as run_id,
+            'products' as stream,
+            timestamp '2026-12-01 22:00:00' as started_at,
+            timestamp '2026-12-01 22:01:00' as completed_at,
+            cast(1 as bigint) as record_count,
+            cast(1 as bigint) as rows_landed
+    expect:
+      rows:
+        - {id: "prod_1", name: "Pro", description: "Pro plan", is_deleted: null, updated: 200}
+
+  - name: stripe_stream_takes_a_landed_tombstone_as_deleted
+    model: stg_airbyte_source_finance__stripe_api_products
+    given:
+      - input: source('airbyte_source_finance', 'stripe_api_products')
+        format: sql
+        rows: |
+          select
+            'frozen-1' as `_airbyte_raw_id`,
+            timestamp '2026-11-16 21:19:00' as `_airbyte_extracted_at`,
+            '{"sync_id":1}' as `_airbyte_meta`,
+            cast(3 as bigint) as `_airbyte_generation_id`,
+            'prod_1' as id,
+            cast(null as string) as url,
+            'Pro' as name,
+            'service' as type,
+            cast(true as boolean) as active,
+            '[]' as images,
+            'product' as object,
+            cast(null as string) as caption,
+            cast(100 as bigint) as created,
+            cast(200 as bigint) as updated,
+            '[]' as features,
+            cast(true as boolean) as livemode,
+            '{}' as metadata,
+            cast(null as string) as tax_code,
+            cast(null as boolean) as shippable,
+            '[]' as attributes,
+            cast(null as boolean) as is_deleted,
+            cast(null as string) as unit_label,
+            'Pro plan' as description,
+            '[]' as deactivate_on,
+            cast(null as string) as default_price,
+            cast(null as string) as package_dimensions,
+            cast(null as string) as statement_descriptor
+      - input: source('stripe', 'products')
+        format: sql
+        rows: |
+          select
+            'r1' as run_id,
+            timestamp '2026-12-01 22:00:00' as extracted_at,
+            'h1' as payload_hash,
+            'prod_1' as id,
+            cast(null as string) as url,
+            'Pro' as name,
+            'service' as type,
+            cast(true as boolean) as active,
+            '[]' as images,
+            'product' as object,
+            cast(null as string) as caption,
+            cast(100 as bigint) as created,
+            cast(200 as bigint) as updated,
+            '[]' as features,
+            cast(true as boolean) as livemode,
+            '{}' as metadata,
+            cast(null as string) as tax_code,
+            cast(null as boolean) as shippable,
+            '[]' as attributes,
+            cast(true as boolean) as is_deleted,
             cast(null as string) as unit_label,
             'Pro plan' as description,
             '[]' as deactivate_on,

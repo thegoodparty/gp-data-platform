@@ -11,9 +11,9 @@
 
     `is_deleted` is the one column a re-list cannot reproduce: Stripe omits
     deleted objects from list responses, and Airbyte only set the flag from
-    deletion events. It is carried forward as the max over the id's copies, so a
-    landed update never clears a marker the frozen row or an earlier tombstone
-    set.
+    deletion events. The loader tombstone carries the flag, and the newest row
+    for an id decides: a later live re-list clears a previous tombstone, so an id
+    that comes back is not stuck deleted.
 
     Every column list here is the loader's own `STREAM_COLUMNS` order, and the
     cutover test in `dbt/tests` compares both sides so they cannot drift. The
@@ -646,21 +646,6 @@
 
 
 {#-
-    Whether a missing landing table fails the build.
-
-    The `stripe_landing_schema` default is `raw.stripe`, where prod lands and CI
-    reads, so a missing table there means the loader has not run, or cannot see
-    the schema, and a green build would silently keep serving frozen Airbyte rows.
-    A dev run overrides the var, so it logs and reads the frozen rows alone. A
-    unit test exercises the landed branch with synthetic fixtures that have no
-    schema to look up, so it too may proceed without the tables.
--#}
-{% macro stripe_landing_must_exist() %}
-    {{ return(var("stripe_landing_schema", "raw.stripe") == "raw.stripe") }}
-{% endmacro %}
-
-
-{#-
     Naming the missing relation, so an operator knows which table the loader has
     not created rather than reading a generic union failure.
 -#}
@@ -691,8 +676,10 @@
 
 
 {#-
-    Whether the landed relations exist yet. A missing pair raises in prod and CI
-    and logs in a dev override, which then reads the frozen rows alone.
+    Whether the landed relations exist yet. Until the loader has run once they do
+    not, and the staging models keep serving the frozen Airbyte rows with a log
+    line naming the missing relation, so the cutover can merge before activation
+    and a build never fails on tables the DAG creates later.
 -#}
 {% macro stripe_landed_rows_available(landed, runs, model_name) %}
     {%- if not execute -%} {{ return(false) }} {%- endif -%}
@@ -713,21 +700,13 @@
         is not none
     ) -%}
     {%- if not present -%}
-        {%- if stripe_landing_must_exist() -%}
-            {{
-                exceptions.raise_compiler_error(
-                    stripe_landing_missing_message(model_name, landed, runs)
-                )
-            }}
-        {%- else -%}
-            {{
-                log(
-                    model_name
-                    ~ " reads the frozen Airbyte rows alone: the landing tables are absent",
-                    info=True,
-                )
-            }}
-        {%- endif -%}
+        {{
+            log(
+                stripe_landing_missing_message(model_name, landed, runs)
+                ~ " Reading the frozen Airbyte rows alone.",
+                info=True,
+            )
+        }}
     {%- endif -%}
     {{ return(present) }}
 {% endmacro %}
@@ -789,22 +768,7 @@
                     _loaded_at desc nulls last,
                     _airbyte_raw_id desc
             ) as _row_rank
-            {% if has_deleted %}
-                , max(cast(is_deleted as int)) over (partition by id) as _ever_deleted
-            {% endif %}
         from unified
     ),
-    source as (
-        select
-            * except (
-                _row_rank,
-                _loaded_at
-                {% if has_deleted %}, is_deleted, _ever_deleted {% endif %}
-            )
-            {% if has_deleted %}
-                , cast(_ever_deleted as boolean) as is_deleted
-            {% endif %}
-        from ranked
-        where _row_rank = 1
-    ),
+    source as (select * except (_row_rank, _loaded_at) from ranked where _row_rank = 1),
 {%- endmacro %}
