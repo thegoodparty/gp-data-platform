@@ -42,6 +42,8 @@ with
             is null
     )
 
+-- `not ok` alone skips a null, which is what a null-returning mask makes the
+-- comparisons above evaluate to, so a null fails here too.
 select *
 from cases
-where not ok
+where not coalesce(ok, false)
