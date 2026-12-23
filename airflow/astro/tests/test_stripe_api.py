@@ -583,6 +583,36 @@ def test_ensuring_tables_fails_when_the_schema_is_missing():
         ensure_landing_tables(connection, "raw", "stripe")
 
 
+def test_a_stream_with_no_updated_or_created_does_not_reland_when_the_read_time_moves():
+    """`invoice_items` has no created, so a run-time synthetic `updated` must not enter the hash."""
+    first = extract_with_epoch("invoice_items", {"id": "ii_1", "date": 100, "amount": 500}, 1_700_000_000)
+    assert first["rows_landed"] == 1
+
+    previous_row = {
+        **next(row for row in first["rows"] if row["id"] == "ii_1"),
+        "loaded_at": "2026-12-01 22:00:05",
+    }
+    connection = RecordingConnection(
+        previous_rows=[tuple(previous_row[name] for name, _t in landing_columns("invoice_items"))]
+    )
+    inserts = []
+    with (
+        patch(
+            "include.custom_functions.stripe_api.iter_stream_records",
+            lambda *a, **k: iter([{"id": "ii_1", "date": 100, "amount": 500}]),
+        ),
+        patch(
+            "include.custom_functions.stripe_api.insert_rows",
+            lambda conn, catalog, schema, stream, rows: inserts.extend(rows),
+        ),
+        patch("include.custom_functions.stripe_api.write_completion_marker", lambda *a, **k: None),
+    ):
+        result = extract_stream(connection, FakeSession([]), _config(), "invoice_items")
+
+    assert inserts == []
+    assert result["rows_landed"] == 0
+
+
 def test_a_row_repeated_inside_one_run_is_landed_once():
     record = {"id": "ch_1", "created": 1}
     inserts = []
@@ -890,6 +920,30 @@ def test_the_completion_marker_sql_binds_the_stream_and_is_not_duplicated():
     assert parameters["stream_0"] == "charges"
     assert parameters["record_count_0"] == 12
     assert parameters["rows_landed_0"] == 4
+
+
+def extract_with_epoch(stream, record, epoch):
+    inserts = []
+    connection = RecordingConnection()
+
+    def fake_insert(conn, catalog, schema, s, rows):
+        inserts.extend(rows)
+
+    with (
+        patch(
+            "include.custom_functions.stripe_api.iter_stream_records",
+            lambda *a, **k: iter([record]),
+        ),
+        patch("include.custom_functions.stripe_api.insert_rows", fake_insert),
+        patch("include.custom_functions.stripe_api.write_completion_marker", lambda *a, **k: None),
+        patch("include.custom_functions.stripe_api.datetime") as fake_datetime,
+    ):
+        fake_datetime.now.return_value.timestamp.return_value = epoch
+        fake_datetime.now.return_value.isoformat.return_value = "2026-12-01T22:00:00+00:00"
+        result = extract_stream(connection, FakeSession([]), _config(), stream)
+    result["rows"] = inserts
+    result["digest"] = inserts[0]["payload_hash"] if inserts else None
+    return result
 
 
 def _landed_row(stream, record, *, extracted_epoch=100):

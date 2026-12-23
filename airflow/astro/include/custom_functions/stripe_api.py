@@ -986,7 +986,14 @@ def _iter_stream(session, api_key: str, stream: str, *, sleep) -> Iterator[dict[
             raise StripeApiError(f"{parent_stream}: parent row has no id")
         path = STREAM_PATHS[stream].format(parent_id=parent_id)
         params = {name: template.format(parent_id=parent_id) for name, template in child.extra_params.items()}
-        extra = {name: parent.get(source) for name, source in child.added_fields}
+        extra = {}
+        for name, source in child.added_fields:
+            value = parent.get(source)
+            if value is None and source == "updated":
+                # Invoices and subscriptions do not return `updated`; Airbyte
+                # synthesized it from `created` and the frozen child tables carry that.
+                value = parent.get("created")
+            extra[name] = value
         for record in list_objects(
             session,
             api_key,
@@ -1050,6 +1057,24 @@ def payload_hash(row: Mapping[str, Any]) -> str:
     """Digest of one normalized row, ignoring the loader stamps."""
     encoded = json.dumps(row, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
+
+
+def _read_time_updated(stream: str, record: Mapping[str, Any]) -> bool:
+    """True when `updated` had to be synthesized from the read time.
+
+    Such a value moves every run; hashing it would re-land the whole stream every time.
+    """
+    if stream in _STRIPPED_UPDATED_STREAMS:
+        return False
+    if not any(name == "updated" for name, _type in STREAM_COLUMNS[stream]):
+        return False
+    return record.get("updated") is None and record.get("created") is None
+
+
+def _hashable_row(stream: str, record: Mapping[str, Any], row: Mapping[str, Any]) -> dict[str, Any]:
+    if _read_time_updated(stream, record):
+        return {name: value for name, value in row.items() if name != "updated"}
+    return dict(row)
 
 
 def read_previous_rows(connection, catalog: str, schema: str, stream: str) -> dict[str, dict[str, Any]]:
@@ -1266,9 +1291,8 @@ def extract_stream(
             insert_rows(connection, config.catalog, config.schema, stream, pending)
             pending.clear()
 
-    def land(record_id: str, row: dict[str, Any]) -> None:
+    def land(record_id: str, row: dict[str, Any], digest: str) -> None:
         nonlocal rows_landed
-        digest = payload_hash(row)
         if previous.get(record_id, {}).get("payload_hash") == digest:
             return
         if landed_hashes.get(record_id) == digest:
@@ -1293,7 +1317,7 @@ def extract_stream(
         if not record_id:
             raise StripeApiError(f"{stream}: a record came back with no id")
         seen.add(str(record_id))
-        land(str(record_id), row)
+        land(str(record_id), row, payload_hash(_hashable_row(stream, record, row)))
 
     # An id a previous completed attempt saw and this re-list did not is either deleted or
     # gone from the list endpoint. Only streams with an `is_deleted` column can carry that,
@@ -1302,7 +1326,8 @@ def extract_stream(
         for record_id, previous_row in previous.items():
             if record_id in seen:
                 continue
-            land(record_id, _deleted_row(stream, previous_row))
+            tombstone = _deleted_row(stream, previous_row)
+            land(record_id, tombstone, payload_hash(tombstone))
 
     flush()
     write_completion_marker(

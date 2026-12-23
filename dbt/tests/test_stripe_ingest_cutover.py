@@ -75,7 +75,9 @@ def test_every_stream_table_declares_the_loader_stamps_and_its_frozen_columns():
     """The landed table is the loader stamps around the frozen business columns."""
     loader_columns = _load_loader_columns()
     tables = _source_tables()
-    assert set(tables) - {"stripe_stream_runs"} == set(loader_columns), "one declared table per stream"
+    markers = {name for name in tables if name.startswith("stripe_stream_runs_")}
+    base = set(tables) - {"stripe_stream_runs"} - markers
+    assert base == set(loader_columns), "one declared table per stream"
 
     for stream, columns in loader_columns.items():
         declared = [c["name"] for c in tables[stream]["columns"]]
@@ -135,6 +137,23 @@ def test_the_macro_carries_is_deleted_forward_only_for_the_streams_that_have_it(
     }
     source = MACRO.read_text()
     assert "max(cast(is_deleted as int)) over (partition by id)" in source
+
+
+def test_every_stream_has_its_own_freshness_marker_entry():
+    """A stream table's newest extracted_at only moves when a row changed, so a healthy
+    steady-state re-list would look stale. Each stream gets its own marker entry over
+    stripe_stream_runs with a stream filter, so a stream that fails every day is visible."""
+    loader_columns = _load_loader_columns()
+    tables = _source_tables()
+    markers = {name: t for name, t in tables.items() if name.startswith("stripe_stream_runs_")}
+    assert set(markers) == {f"stripe_stream_runs_{s}" for s in loader_columns}
+    for stream in loader_columns:
+        marker = markers[f"stripe_stream_runs_{stream}"]
+        assert marker["identifier"] == "stripe_stream_runs"
+        config = marker["config"]
+        assert config["loaded_at_field"] == "completed_at"
+        assert config["freshness"]["filter"].strip() == f"stream = '{stream}'"
+        assert tables[stream]["config"]["freshness"] is None
 
 
 def test_the_dsar_sweep_probes_the_landed_stripe_customers():

@@ -6827,8 +6827,8 @@ sources:
       - name: stripe_api_accounts
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
         columns:
           - name: email
@@ -6848,28 +6848,28 @@ sources:
         description: Stripe application fees charged on transactions
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_application_fees_refunds
         description: Stripe application fee refund transactions
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_balance_transactions
         description: Stripe balance transaction history and account movements
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_charges
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
         columns:
           - name: receipt_email
@@ -6899,14 +6899,14 @@ sources:
           livemode, payment intent, metadata, amount and timestamps.
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_customers
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
         columns:
           - name: email
@@ -6954,8 +6954,8 @@ sources:
         description: Stripe customer balance transaction history and credit movements
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_invoice_items
         description: Stripe invoice line items and billing details
@@ -6963,21 +6963,21 @@ sources:
         # days, so the previous 60/90 bound tripped on normal cadence.
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_invoice_line_items
         description: Stripe invoice line items and detailed billing breakdowns
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_invoices
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
         columns:
           - name: customer_email
@@ -7020,8 +7020,8 @@ sources:
       - name: stripe_api_payouts
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
         columns:
           - name: bank_account
@@ -7033,75 +7033,79 @@ sources:
         description: Stripe subscription plans and pricing tiers
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_prices
         description: Stripe pricing information for products and services
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_products
         description: Stripe product catalog and inventory information
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_promotion_codes
         description: Stripe promotion codes and discount campaigns
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_refunds
         description: Stripe refund transactions and processing details
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_subscription_items
         description: Stripe subscription line items and plan details
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_subscription_schedule
         description: Stripe subscription scheduling and recurring payment plans
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_subscriptions
         description: Stripe subscription records and recurring billing information
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_transfers
         description: Stripe transfer transactions between accounts
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null
       - name: stripe_api_transfer_reversals
         description: Stripe transfer reversal transactions and dispute handling
         config:
           # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
-          # threshold would warn forever. The landed raw.stripe table is the
-          # freshness-monitored replacement.
+          # threshold would warn forever. The landed raw.stripe table and its
+          # per-stream marker check replace it.
           freshness: null  # Landed by the extract_stripe DAG, append-only with one completion marker per stream
   # attempt. Each stream table carries the loader stamps around the frozen Airbyte
   # business columns; staging unions these rows with the frozen `airbyte_source_finance`
   # tables, which stopped receiving rows on 2026-11-16.
+  #
+  # Freshness is checked on the marker entries at the bottom of this block, one per
+  # stream, because a stream table's newest `extracted_at` only moves when a row
+  # landed, and a healthy steady-state re-list lands nothing.
   - name: stripe
     # One `catalog.schema` var, split here, so the loader and dbt cannot point at
     # different locations. CI runs as dbt_cloud, which reads raw; a dev run
@@ -7164,9 +7168,8 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          # Frozen Airbyte also had this stream's freshness disabled: unchanged
-          # streams or ones that have never landed a row. The marker table is
-          # the freshness-monitored relation.
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
           freshness: null
       - name: application_fees
         description: >
@@ -7199,9 +7202,8 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          # Frozen Airbyte also had this stream's freshness disabled: unchanged
-          # streams or ones that have never landed a row. The marker table is
-          # the freshness-monitored relation.
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
           freshness: null
       - name: application_fees_refunds
         description: >
@@ -7227,9 +7229,8 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          # Frozen Airbyte also had this stream's freshness disabled: unchanged
-          # streams or ones that have never landed a row. The marker table is
-          # the freshness-monitored relation.
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
           freshness: null
       - name: balance_transactions
         description: >
@@ -7262,15 +7263,9 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
-            filter: >-
-              run_id in (
-                select run_id
-                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
-                where stream = 'balance_transactions'
-              )
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
+          freshness: null
       - name: charges
         description: >
           Raw Stripe `charges` objects landed by the extract_stripe DAG, one row per
@@ -7350,15 +7345,9 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
-            filter: >-
-              run_id in (
-                select run_id
-                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
-                where stream = 'charges'
-              )
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
+          freshness: null
       - name: checkout_sessions
         description: >
           Raw Stripe `checkout_sessions` objects landed by the extract_stripe DAG, one row per
@@ -7383,15 +7372,9 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
-            filter: >-
-              run_id in (
-                select run_id
-                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
-                where stream = 'checkout_sessions'
-              )
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
+          freshness: null
       - name: customer_balance_transactions
         description: >
           Raw Stripe `customer_balance_transactions` objects landed by the extract_stripe DAG, one row per
@@ -7421,9 +7404,8 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          # Frozen Airbyte also had this stream's freshness disabled: unchanged
-          # streams or ones that have never landed a row. The marker table is
-          # the freshness-monitored relation.
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
           freshness: null
       - name: customers
         description: >
@@ -7503,15 +7485,9 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
-            filter: >-
-              run_id in (
-                select run_id
-                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
-                where stream = 'customers'
-              )
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
+          freshness: null
       - name: invoice_items
         description: >
           Raw Stripe `invoice_items` objects landed by the extract_stripe DAG, one row per
@@ -7554,15 +7530,9 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          freshness:
-            warn_after: { count: 120, period: day }
-            error_after: { count: 180, period: day }
-            filter: >-
-              run_id in (
-                select run_id
-                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
-                where stream = 'invoice_items'
-              )
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
+          freshness: null
       - name: invoice_line_items
         description: >
           Raw Stripe `invoice_line_items` objects landed by the extract_stripe DAG, one row per
@@ -7607,15 +7577,9 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
-            filter: >-
-              run_id in (
-                select run_id
-                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
-                where stream = 'invoice_line_items'
-              )
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
+          freshness: null
       - name: invoices
         description: >
           Raw Stripe `invoices` objects landed by the extract_stripe DAG, one row per
@@ -7750,15 +7714,9 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
-            filter: >-
-              run_id in (
-                select run_id
-                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
-                where stream = 'invoices'
-              )
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
+          freshness: null
       - name: payouts
         description: >
           Raw Stripe `payouts` objects landed by the extract_stripe DAG, one row per
@@ -7809,15 +7767,9 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
-            filter: >-
-              run_id in (
-                select run_id
-                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
-                where stream = 'payouts'
-              )
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
+          freshness: null
       - name: plans
         description: >
           Raw Stripe `plans` objects landed by the extract_stripe DAG, one row per
@@ -7860,9 +7812,8 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          # Frozen Airbyte also had this stream's freshness disabled: unchanged
-          # streams or ones that have never landed a row. The marker table is
-          # the freshness-monitored relation.
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
           freshness: null
       - name: prices
         description: >
@@ -7902,9 +7853,8 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          # Frozen Airbyte also had this stream's freshness disabled: unchanged
-          # streams or ones that have never landed a row. The marker table is
-          # the freshness-monitored relation.
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
           freshness: null
       - name: products
         description: >
@@ -7946,9 +7896,8 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          # Frozen Airbyte also had this stream's freshness disabled: unchanged
-          # streams or ones that have never landed a row. The marker table is
-          # the freshness-monitored relation.
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
           freshness: null
       - name: promotion_codes
         description: >
@@ -7979,9 +7928,8 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          # Frozen Airbyte also had this stream's freshness disabled: unchanged
-          # streams or ones that have never landed a row. The marker table is
-          # the freshness-monitored relation.
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
           freshness: null
       - name: refunds
         description: >
@@ -8014,15 +7962,9 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
-            filter: >-
-              run_id in (
-                select run_id
-                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
-                where stream = 'refunds'
-              )
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
+          freshness: null
       - name: subscription_items
         description: >
           Raw Stripe `subscription_items` objects landed by the extract_stripe DAG, one row per
@@ -8063,15 +8005,9 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
-            filter: >-
-              run_id in (
-                select run_id
-                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
-                where stream = 'subscription_items'
-              )
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
+          freshness: null
       - name: subscription_schedule
         description: >
           Raw Stripe `subscription_schedule` objects landed by the extract_stripe DAG, one row per
@@ -8107,9 +8043,8 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          # Frozen Airbyte also had this stream's freshness disabled: unchanged
-          # streams or ones that have never landed a row. The marker table is
-          # the freshness-monitored relation.
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
           freshness: null
       - name: subscriptions
         description: >
@@ -8179,15 +8114,9 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
-            filter: >-
-              run_id in (
-                select run_id
-                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
-                where stream = 'subscriptions'
-              )
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
+          freshness: null
       - name: transfer_reversals
         description: >
           Raw Stripe `transfer_reversals` objects landed by the extract_stripe DAG, one row per
@@ -8213,9 +8142,8 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          # Frozen Airbyte also had this stream's freshness disabled: unchanged
-          # streams or ones that have never landed a row. The marker table is
-          # the freshness-monitored relation.
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
           freshness: null
       - name: transfers
         description: >
@@ -8257,9 +8185,8 @@ sources:
           - name: loaded_at
             description: When the row landed, stamped server-side.
         config:
-          # Frozen Airbyte also had this stream's freshness disabled: unchanged
-          # streams or ones that have never landed a row. The marker table is
-          # the freshness-monitored relation.
+          # Row freshness would only move when a payload changed. The per-stream
+          # `stripe_stream_runs_<stream>` marker entry below is the liveness check.
           freshness: null
       - name: stripe_stream_runs
         description: >
@@ -8267,10 +8194,7 @@ sources:
           Its presence is what makes an attempt's rows readable, so an attempt that dies
           halfway leaves the previous snapshot in force.
         config:
-          loaded_at_field: completed_at
-          freshness:
-            warn_after: { count: 2, period: day }
-            error_after: { count: 5, period: day }
+          freshness: null
         columns:
           - name: run_id
             description: The Airflow attempt id the marker completes.
@@ -8284,6 +8208,274 @@ sources:
             description: How many objects the re-list returned.
           - name: rows_landed
             description: How many of those rows were new or changed.
+
+      # One freshness check per stream, over the same marker relation. A stream whose task
+      # fails every run stops writing its own marker while the others keep going, so a
+      # single check over the whole table would never notice.
+      - name: stripe_stream_runs_accounts
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `accounts`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'accounts'
+      - name: stripe_stream_runs_application_fees
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `application_fees`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'application_fees'
+      - name: stripe_stream_runs_application_fees_refunds
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `application_fees_refunds`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'application_fees_refunds'
+      - name: stripe_stream_runs_balance_transactions
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `balance_transactions`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'balance_transactions'
+      - name: stripe_stream_runs_charges
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `charges`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'charges'
+      - name: stripe_stream_runs_checkout_sessions
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `checkout_sessions`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'checkout_sessions'
+      - name: stripe_stream_runs_customer_balance_transactions
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `customer_balance_transactions`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'customer_balance_transactions'
+      - name: stripe_stream_runs_customers
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `customers`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'customers'
+      - name: stripe_stream_runs_invoice_items
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `invoice_items`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'invoice_items'
+      - name: stripe_stream_runs_invoice_line_items
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `invoice_line_items`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'invoice_line_items'
+      - name: stripe_stream_runs_invoices
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `invoices`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'invoices'
+      - name: stripe_stream_runs_payouts
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `payouts`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'payouts'
+      - name: stripe_stream_runs_plans
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `plans`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'plans'
+      - name: stripe_stream_runs_prices
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `prices`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'prices'
+      - name: stripe_stream_runs_products
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `products`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'products'
+      - name: stripe_stream_runs_promotion_codes
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `promotion_codes`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'promotion_codes'
+      - name: stripe_stream_runs_refunds
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `refunds`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'refunds'
+      - name: stripe_stream_runs_subscription_items
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `subscription_items`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'subscription_items'
+      - name: stripe_stream_runs_subscription_schedule
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `subscription_schedule`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'subscription_schedule'
+      - name: stripe_stream_runs_subscriptions
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `subscriptions`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'subscriptions'
+      - name: stripe_stream_runs_transfer_reversals
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `transfer_reversals`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'transfer_reversals'
+      - name: stripe_stream_runs_transfers
+        identifier: stripe_stream_runs
+        description: >
+          Per-stream freshness view of the marker table: the latest completed
+          attempt for `transfers`.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              stream = 'transfers'
 
   - name: gp_api
     database: raw

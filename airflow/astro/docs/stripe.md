@@ -114,5 +114,9 @@ Operational notes:
 - The frozen `airbyte_source_finance.stripe_api_*` tables keep their historical rows and are still
   read by staging; dropping them is a separate change. Their freshness is disabled so they do not
   warn forever.
+- Freshness is checked per stream on `stripe_stream_runs`, through 22 `stripe_stream_runs_<stream>`
+  source entries that share the marker table with a `stream = '<name>'` filter. A stream table's
+  newest `extracted_at` only moves when a row changed, so a steady-state re-list that lands nothing
+  would look stale; the marker moves on every completed attempt.
 - The DSAR sweep probes `raw.stripe.customers` beside the frozen copy, reading all rows rather than
   only the newest snapshot.
