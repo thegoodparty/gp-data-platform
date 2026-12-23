@@ -179,9 +179,6 @@ models:
         +schema: mart_finance
         +tags: ["mart", "finance"]
     staging:
-      gp_api:
-        # Person-bearing columns stay masked by the column tags declared on the
-        # gp_api source.
       airbyte_source_finance:
         # Ephemeral, not view: these streams carry the general ledger plus vendor
         # and customer PII, and a materialized staging layer would copy that into
