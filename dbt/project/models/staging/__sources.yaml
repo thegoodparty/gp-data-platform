@@ -5939,8 +5939,6 @@ sources:
 
       # Frozen HubSpot history, one dated copy per table. Each replaced a table
       # that stopped receiving rows, so no freshness and nothing writes here.
-      # Left untagged `classified` on purpose: the catalog row filter then keeps
-      # every row from `analyst`, and a person reads it only through a model.
       - name: airbyte_source__hubspot_api_engagements_20261210
         columns:
           - name: metadata
@@ -6138,9 +6136,7 @@ sources:
           version, for the same ranking reason as the contacts copy.
 
       # Frozen Anthropic Airbyte history, one dated copy per table, captured from
-      # the physical originals before dbt stopped reading them. Left untagged
-      # `classified` like the rest of this schema, so the catalog row filter keeps
-      # every row from `analyst`.
+      # the physical originals before dbt stopped reading them.
       - name: airbyte_source__anthropic_api_cost_report_archived_20261218
         description: >
           Point-in-time copy of the frozen Airbyte cost_report table taken 2026-12-18.

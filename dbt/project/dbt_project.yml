@@ -133,7 +133,7 @@ models:
         +materialized: table
     # Applies to all files under models/governance/
     governance:
-      # The functions behind the mask and row-filter policies. Prod builds them
+      # The functions behind the mask policies. Prod builds them
       # into the Terraform-owned governance schema. Other targets route to
       # target.schema like everything else, which is deliberate: a CI or dev
       # copy of a function is a different object in a personal schema, and the
@@ -180,12 +180,8 @@ models:
         +tags: ["mart", "finance"]
     staging:
       gp_api:
-        # raw.gp_api carries no table tags, so nothing propagates `classified`
-        # down and the catalog row filter would give analyst no rows here or in
-        # any view built on these. Person-bearing columns stay masked by the
-        # column tags declared on the gp_api source.
-        +databricks_tags:
-          classified: "true"
+        # Person-bearing columns stay masked by the column tags declared on the
+        # gp_api source.
       airbyte_source_finance:
         # Ephemeral, not view: these streams carry the general ledger plus vendor
         # and customer PII, and a materialized staging layer would copy that into
@@ -197,12 +193,6 @@ models:
         l2_s3:
           # There are about 400 static view models in this folder, so we need to add a tag to exclude them from recurring dbt jobs.
           +tags: ["staging", "dbt_source", "l2_s3", "monthly"]
-          # The raw L2 tables carry no classified tag, so nothing propagates to
-          # these views and the row filter would give analyst no rows. They hold
-          # LALVOTERID and per-election turnout only, with no person attributes.
-          vote_history:
-            +databricks_tags:
-              classified: "true"
       segment_storage_source:
         +tags: ["segment", "monthly"]
       l2_commercial:
@@ -211,16 +201,6 @@ models:
         # Ephemeral, like airbyte_source_finance: the full original comments
         # can identify people, so they must not be copied out of raw.
         +materialized: ephemeral
-
-# Seed tables are read by analyst, and a table the row filter does not see as
-# classified reads as empty to it. dbt writes no databricks_tags for seeds (the
-# documented YAML key and the project-level key both leave
-# information_schema.column_tags and table_tags untouched), so the tag goes on
-# with a post-hook after the seed loads.
-seeds:
-  goodparty_data_catalog:
-    +post-hook:
-      - "alter table {{ this }} set tags ('classified' = 'true')"
 
 # Use the user's home folder for uploading python notebooks
 # Shared folder use is deprecated due to governance concerns.
