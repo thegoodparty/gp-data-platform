@@ -225,11 +225,11 @@ sources:
           - name: user_properties
             config:
               meta:
-                sensitive: confidential
+                sensitive: confidential_keys
           - name: event_properties
             config:
               meta:
-                sensitive: confidential
+                sensitive: confidential_keys
       - name: events_list
         description: Event types with their current weekly totals.
         config:
