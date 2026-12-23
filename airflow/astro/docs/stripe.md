@@ -77,8 +77,11 @@ It is deliberately **not** a member of `ingestor`, which writes every raw schema
 `raw.stripe`, the group, the loader principal and every grant above come from
 `gp-terraform-dataplatform` (`raw_sources.tf`). The loader issues `CREATE TABLE IF NOT EXISTS`
 rather than having Terraform declare the tables, so a table's shape stays beside the statements
-that fill it. The loader checks `system.information_schema.schemata` and raises if `raw.stripe` is
-missing; it does not issue `CREATE SCHEMA`.
+that fill it. It checks `system.information_schema.schemata` and issues `CREATE SCHEMA` only when
+the schema is absent. In production `raw.stripe` already exists and `sp_stripe_loader` holds no
+`CREATE_SCHEMA` on `raw`, so that path never runs there; on astro-dev `airflow_dev` holds it on
+`dev`, so a rehearsal can create its own `dev.raw_stripe`. A schema the loader cannot create or
+see still raises rather than being silently skipped.
 
 ## Variables and connections
 

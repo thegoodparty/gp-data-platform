@@ -564,23 +564,48 @@ def test_ensuring_tables_requires_the_schema_and_creates_every_stream_and_runs()
     assert "`loaded_at` TIMESTAMP" in charges_ddl
 
 
-def test_ensuring_tables_fails_when_the_schema_is_missing():
+def test_ensuring_tables_creates_the_schema_when_it_is_missing():
+    """Dev has no Terraform-provisioned schema; the dev principal may create its own."""
     connection = MagicMock()
 
     class _Cursor:
+        def __init__(self):
+            self.statements = []
+            self._schema_checked = False
+
         def execute(self, sql, parameters=None):
-            self.sql = sql
+            self.statements.append(sql)
 
         def fetchone(self):
-            return None
+            if not self._schema_checked:
+                self._schema_checked = True
+                return None
+            return (1,)
 
         def close(self):
             pass
 
-    connection.cursor.return_value = _Cursor()
+    cursor = _Cursor()
+    connection.cursor.return_value = cursor
 
-    with pytest.raises(Exception, match="schema"):
-        ensure_landing_tables(connection, "raw", "stripe")
+    ensure_landing_tables(connection, "dev", "raw_stripe")
+
+    assert cursor.statements[0].startswith("select 1 from system.information_schema.schemata")
+    assert "CREATE SCHEMA `dev`.`raw_stripe`" in cursor.statements
+    schema_index = next(i for i, sql in enumerate(cursor.statements) if sql.startswith("CREATE SCHEMA"))
+    first_table_index = next(
+        i for i, sql in enumerate(cursor.statements) if sql.startswith("CREATE TABLE IF NOT EXISTS")
+    )
+    assert schema_index < first_table_index, "the schema must exist before its tables"
+
+
+def test_ensuring_tables_issues_no_schema_ddl_when_the_schema_exists():
+    """Prod's loader has no CREATE_SCHEMA on raw, so the DDL must only fire when absent."""
+    connection = RecordingConnection()
+
+    ensure_landing_tables(connection, "raw", "stripe")
+
+    assert not any("CREATE SCHEMA" in sql.upper() for sql, _ in connection.statements)
 
 
 def test_invoice_items_updated_falls_back_to_date_not_the_read_time():

@@ -1192,7 +1192,14 @@ def insert_rows(
 
 
 def ensure_landing_tables(connection, catalog: str, schema: str) -> None:
-    """Create every landing table if absent; the schema must already exist."""
+    """Create the landing schema and every table when absent.
+
+    `CREATE SCHEMA` only when the schema lookup misses: in production `raw.stripe` is
+    Terraform-owned and `sp_stripe_loader` holds no `CREATE_SCHEMA` on `raw`, so issuing it
+    unconditionally would fail on an existing schema. The dev principal does hold it on `dev`,
+    which lets an astro-dev run create its own `dev.raw_stripe`. A create that is not
+    permitted surfaces as an error rather than being swallowed.
+    """
     _validate_identifier("catalog", catalog)
     _validate_identifier("schema", schema)
     with closing(connection.cursor()) as cursor:
@@ -1203,9 +1210,7 @@ def ensure_landing_tables(connection, catalog: str, schema: str) -> None:
             {"catalog": catalog, "schema": schema},
         )
         if cursor.fetchone() is None:
-            raise StripeApiError(
-                f"landing schema {catalog}.{schema} is missing or inaccessible to the loader"
-            )
+            execute_with_retry(cursor, f"CREATE SCHEMA `{catalog}`.`{schema}`")
         for stream in STREAMS:
             column_sql = ", ".join(f"`{name}` {column_type}" for name, column_type in landing_columns(stream))
             execute_with_retry(
