@@ -6825,6 +6825,11 @@ sources:
       - name: quickbooks_vendors
         description: Raw QuickBooks Online vendors; carries contact PII (email, phone, billing address).
       - name: stripe_api_accounts
+        config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
+          freshness: null
         columns:
           - name: email
             config:
@@ -6839,19 +6844,33 @@ sources:
               meta:
                 sensitive: confidential
         description: Stripe account information and settings
-        config:
-          freshness: null
       - name: stripe_api_application_fees
         description: Stripe application fees charged on transactions
         config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
           freshness: null
       - name: stripe_api_application_fees_refunds
         description: Stripe application fee refund transactions
         config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
           freshness: null
       - name: stripe_api_balance_transactions
         description: Stripe balance transaction history and account movements
+        config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
+          freshness: null
       - name: stripe_api_charges
+        config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
+          freshness: null
         columns:
           - name: receipt_email
             config:
@@ -6878,7 +6897,17 @@ sources:
         description: >
           Stripe Checkout Sessions. The connection syncs only id, status, mode,
           livemode, payment intent, metadata, amount and timestamps.
+        config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
+          freshness: null
       - name: stripe_api_customers
+        config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
+          freshness: null
         columns:
           - name: email
             config:
@@ -6924,18 +6953,32 @@ sources:
       - name: stripe_api_customer_balance_transactions
         description: Stripe customer balance transaction history and credit movements
         config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
           freshness: null
       - name: stripe_api_invoice_items
         description: Stripe invoice line items and billing details
         # Rewritten in bursts, with observed gaps between writes of up to 99
         # days, so the previous 60/90 bound tripped on normal cadence.
         config:
-          freshness:
-            warn_after: { count: 120, period: day }
-            error_after: { count: 180, period: day }
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
+          freshness: null
       - name: stripe_api_invoice_line_items
         description: Stripe invoice line items and detailed billing breakdowns
+        config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
+          freshness: null
       - name: stripe_api_invoices
+        config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
+          freshness: null
         columns:
           - name: customer_email
             config:
@@ -6975,6 +7018,11 @@ sources:
                 sensitive: confidential
         description: Stripe invoice records and billing information
       - name: stripe_api_payouts
+        config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
+          freshness: null
         columns:
           - name: bank_account
             config:
@@ -6984,37 +7032,1258 @@ sources:
       - name: stripe_api_plans
         description: Stripe subscription plans and pricing tiers
         config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
           freshness: null
       - name: stripe_api_prices
         description: Stripe pricing information for products and services
         config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
           freshness: null
       - name: stripe_api_products
         description: Stripe product catalog and inventory information
         config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
           freshness: null
       - name: stripe_api_promotion_codes
         description: Stripe promotion codes and discount campaigns
         config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
           freshness: null
       - name: stripe_api_refunds
         description: Stripe refund transactions and processing details
+        config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
+          freshness: null
       - name: stripe_api_subscription_items
         description: Stripe subscription line items and plan details
+        config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
+          freshness: null
       - name: stripe_api_subscription_schedule
         description: Stripe subscription scheduling and recurring payment plans
         config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
           freshness: null
       - name: stripe_api_subscriptions
         description: Stripe subscription records and recurring billing information
+        config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
+          freshness: null
       - name: stripe_api_transfers
         description: Stripe transfer transactions between accounts
         config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
           freshness: null
       - name: stripe_api_transfer_reversals
         description: Stripe transfer reversal transactions and dispute handling
         config:
+          # Frozen: Airbyte stopped loading these on 2026-11-16, so the inherited
+          # threshold would warn forever. The landed raw.stripe table is the
+          # freshness-monitored replacement.
+          freshness: null  # Landed by the extract_stripe DAG, append-only with one completion marker per stream
+  # attempt. Each stream table carries the loader stamps around the frozen Airbyte
+  # business columns; staging unions these rows with the frozen `airbyte_source_finance`
+  # tables, which stopped receiving rows on 2026-11-16.
+  - name: stripe
+    # One `catalog.schema` var, split here, so the loader and dbt cannot point at
+    # different locations. CI runs as dbt_cloud, which reads raw; a dev run
+    # overrides the var for one run.
+    database: "{{ var('stripe_landing_schema', 'raw.stripe').split('.')[0] }}"
+    schema: "{{ var('stripe_landing_schema', 'raw.stripe').split('.')[1] }}"
+    description: >
+      Stripe payment and billing objects landed by the extract_stripe DAG into
+      `raw.stripe` in production. Rows are append-only snapshots keyed on the
+      Airflow attempt (`run_id`), stamped with `extracted_at`, the row's
+      `payload_hash` and a server-set `loaded_at`. Staging counts only attempts
+      present in `stripe_stream_runs`.
+    config:
+      loaded_at_field: extracted_at
+    tables:
+      - name: accounts
+        description: >
+          Raw Stripe `accounts` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_accounts`.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: type
+          - name: email
+            config:
+              meta:
+                sensitive: identifier
+          - name: object
+          - name: company
+          - name: country
+          - name: created
+          - name: updated
+          - name: metadata
+          - name: settings
+          - name: controller
+          - name: individual
+            config:
+              meta:
+                sensitive: confidential
+          - name: capabilities
+          - name: requirements
+          - name: business_type
+          - name: tos_acceptance
+          - name: charges_enabled
+          - name: payouts_enabled
+          - name: business_profile
+          - name: default_currency
+          - name: details_submitted
+          - name: external_accounts
+            config:
+              meta:
+                sensitive: confidential
+          - name: future_requirements
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          # Frozen Airbyte also had this stream's freshness disabled: unchanged
+          # streams or ones that have never landed a row. The marker table is
+          # the freshness-monitored relation.
           freshness: null
+      - name: application_fees
+        description: >
+          Raw Stripe `application_fees` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_application_fees`.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: amount
+          - name: charge
+          - name: object
+          - name: source
+          - name: account
+          - name: created
+          - name: refunds
+          - name: updated
+          - name: currency
+          - name: livemode
+          - name: refunded
+          - name: application
+          - name: amount_refunded
+          - name: balance_transaction
+          - name: originating_transaction
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          # Frozen Airbyte also had this stream's freshness disabled: unchanged
+          # streams or ones that have never landed a row. The marker table is
+          # the freshness-monitored relation.
+          freshness: null
+      - name: application_fees_refunds
+        description: >
+          Raw Stripe `application_fees_refunds` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_application_fees_refunds`.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: fee
+          - name: amount
+          - name: object
+          - name: created
+          - name: updated
+          - name: currency
+          - name: metadata
+          - name: balance_transaction
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          # Frozen Airbyte also had this stream's freshness disabled: unchanged
+          # streams or ones that have never landed a row. The marker table is
+          # the freshness-monitored relation.
+          freshness: null
+      - name: balance_transactions
+        description: >
+          Raw Stripe `balance_transactions` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_balance_transactions`.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: fee
+          - name: net
+          - name: type
+          - name: amount
+          - name: object
+          - name: source
+          - name: status
+          - name: created
+          - name: currency
+          - name: description
+          - name: fee_details
+          - name: available_on
+          - name: exchange_rate
+          - name: sourced_transfers
+          - name: reporting_category
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              run_id in (
+                select run_id
+                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
+                where stream = 'balance_transactions'
+              )
+      - name: charges
+        description: >
+          Raw Stripe `charges` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_charges`.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: card
+            config:
+              meta:
+                sensitive: confidential
+          - name: paid
+          - name: order
+          - name: amount
+          - name: object
+          - name: review
+          - name: source
+            config:
+              meta:
+                sensitive: confidential
+          - name: status
+          - name: created
+          - name: dispute
+          - name: invoice
+          - name: outcome
+          - name: refunds
+          - name: updated
+          - name: captured
+          - name: currency
+          - name: customer
+          - name: disputed
+          - name: livemode
+          - name: metadata
+          - name: refunded
+          - name: application
+          - name: description
+          - name: destination
+          - name: receipt_url
+            config:
+              meta:
+                sensitive: confidential
+          - name: failure_code
+          - name: on_behalf_of
+          - name: fraud_details
+          - name: receipt_email
+            config:
+              meta:
+                sensitive: identifier
+          - name: transfer_data
+          - name: amount_updates
+          - name: payment_intent
+          - name: payment_method
+          - name: receipt_number
+          - name: transfer_group
+          - name: amount_captured
+          - name: amount_refunded
+          - name: application_fee
+          - name: failure_message
+          - name: source_transfer
+          - name: balance_transaction
+          - name: statement_descriptor
+          - name: statement_description
+          - name: application_fee_amount
+          - name: payment_method_details
+            config:
+              meta:
+                sensitive: confidential
+          - name: failure_balance_transaction
+          - name: statement_descriptor_suffix
+          - name: calculated_statement_descriptor
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              run_id in (
+                select run_id
+                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
+                where stream = 'charges'
+              )
+      - name: checkout_sessions
+        description: >
+          Raw Stripe `checkout_sessions` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_checkout_sessions`.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: mode
+          - name: status
+          - name: created
+          - name: updated
+          - name: livemode
+          - name: metadata
+          - name: amount_total
+          - name: payment_intent
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              run_id in (
+                select run_id
+                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
+                where stream = 'checkout_sessions'
+              )
+      - name: customer_balance_transactions
+        description: >
+          Raw Stripe `customer_balance_transactions` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_customer_balance_transactions`.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: type
+          - name: amount
+          - name: object
+          - name: created
+          - name: invoice
+          - name: updated
+          - name: currency
+          - name: customer
+          - name: livemode
+          - name: metadata
+          - name: credit_note
+          - name: description
+          - name: ending_balance
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          # Frozen Airbyte also had this stream's freshness disabled: unchanged
+          # streams or ones that have never landed a row. The marker table is
+          # the freshness-monitored relation.
+          freshness: null
+      - name: customers
+        description: >
+          Raw Stripe `customers` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_customers`.
+        # The loader writes a tombstone when an id seen by a completed attempt is
+        # absent from a re-list, so a landed `is_deleted = true` is the derived marker.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: name
+            config:
+              meta:
+                sensitive: confidential
+          - name: cards
+            config:
+              meta:
+                sensitive: confidential
+          - name: email
+            config:
+              meta:
+                sensitive: identifier
+          - name: phone
+            config:
+              meta:
+                sensitive: confidential
+          - name: object
+          - name: address
+            config:
+              meta:
+                sensitive: confidential
+          - name: balance
+          - name: created
+          - name: sources
+            config:
+              meta:
+                sensitive: confidential
+          - name: updated
+          - name: currency
+          - name: discount
+          - name: livemode
+          - name: metadata
+            config:
+              meta:
+                sensitive: confidential
+          - name: shipping
+            config:
+              meta:
+                sensitive: confidential
+          - name: tax_info
+            config:
+              meta:
+                sensitive: confidential
+          - name: delinquent
+          - name: is_deleted
+          - name: tax_exempt
+          - name: test_clock
+          - name: description
+          - name: default_card
+          - name: subscriptions
+          - name: default_source
+          - name: invoice_prefix
+          - name: account_balance
+          - name: invoice_settings
+          - name: preferred_locales
+          - name: next_invoice_sequence
+          - name: tax_info_verification
+            config:
+              meta:
+                sensitive: confidential
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              run_id in (
+                select run_id
+                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
+                where stream = 'customers'
+              )
+      - name: invoice_items
+        description: >
+          Raw Stripe `invoice_items` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_invoice_items`.
+        # The loader writes a tombstone when an id seen by a completed attempt is
+        # absent from a re-list, so a landed `is_deleted = true` is the derived marker.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: date
+          - name: plan
+          - name: price
+          - name: amount
+          - name: object
+          - name: period
+          - name: invoice
+          - name: updated
+          - name: currency
+          - name: customer
+          - name: livemode
+          - name: metadata
+          - name: quantity
+          - name: discounts
+          - name: proration
+          - name: tax_rates
+          - name: is_deleted
+          - name: test_clock
+          - name: description
+          - name: unit_amount
+          - name: discountable
+          - name: subscription
+          - name: subscription_item
+          - name: unit_amount_decimal
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          freshness:
+            warn_after: { count: 120, period: day }
+            error_after: { count: 180, period: day }
+            filter: >-
+              run_id in (
+                select run_id
+                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
+                where stream = 'invoice_items'
+              )
+      - name: invoice_line_items
+        description: >
+          Raw Stripe `invoice_line_items` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_invoice_line_items`.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: plan
+          - name: type
+          - name: price
+          - name: amount
+          - name: object
+          - name: period
+          - name: invoice
+          - name: margins
+          - name: currency
+          - name: livemode
+          - name: metadata
+          - name: quantity
+          - name: discounts
+          - name: proration
+          - name: tax_rates
+          - name: invoice_id
+          - name: description
+          - name: tax_amounts
+          - name: discountable
+          - name: invoice_item
+          - name: subscription
+          - name: invoice_created
+          - name: invoice_updated
+          - name: discount_amounts
+          - name: proration_details
+          - name: subscription_item
+          - name: amount_excluding_tax
+          - name: unit_amount_excluding_tax
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              run_id in (
+                select run_id
+                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
+                where stream = 'invoice_line_items'
+              )
+      - name: invoices
+        description: >
+          Raw Stripe `invoices` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_invoices`.
+        # The loader writes a tombstone when an id seen by a completed attempt is
+        # absent from a re-list, so a landed `is_deleted = true` is the derived marker.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: tax
+          - name: paid
+          - name: lines
+          - name: quote
+          - name: total
+          - name: charge
+          - name: closed
+          - name: footer
+          - name: issuer
+          - name: number
+          - name: object
+          - name: status
+          - name: billing
+          - name: created
+          - name: payment
+          - name: updated
+          - name: currency
+          - name: customer
+          - name: discount
+          - name: due_date
+          - name: forgiven
+          - name: livemode
+          - name: metadata
+          - name: subtotal
+          - name: attempted
+          - name: discounts
+          - name: rendering
+          - name: amount_due
+          - name: is_deleted
+          - name: period_end
+          - name: test_clock
+          - name: amount_paid
+          - name: application
+          - name: description
+          - name: invoice_pdf
+            config:
+              meta:
+                sensitive: confidential
+          - name: tax_percent
+          - name: account_name
+          - name: auto_advance
+          - name: effective_at
+          - name: from_invoice
+          - name: on_behalf_of
+          - name: period_start
+          - name: subscription
+          - name: attempt_count
+          - name: automatic_tax
+          - name: custom_fields
+          - name: customer_name
+            config:
+              meta:
+                sensitive: confidential
+          - name: shipping_cost
+          - name: transfer_data
+          - name: billing_reason
+          - name: customer_email
+            config:
+              meta:
+                sensitive: identifier
+          - name: customer_phone
+            config:
+              meta:
+                sensitive: identifier
+          - name: default_source
+          - name: ending_balance
+          - name: payment_intent
+          - name: receipt_number
+          - name: account_country
+          - name: account_tax_ids
+          - name: amount_shipping
+          - name: application_fee
+          - name: latest_revision
+          - name: amount_remaining
+          - name: customer_address
+            config:
+              meta:
+                sensitive: confidential
+          - name: customer_tax_ids
+            config:
+              meta:
+                sensitive: confidential
+          - name: paid_out_of_band
+          - name: payment_settings
+          - name: shipping_details
+            config:
+              meta:
+                sensitive: confidential
+          - name: starting_balance
+          - name: collection_method
+          - name: customer_shipping
+            config:
+              meta:
+                sensitive: confidential
+          - name: default_tax_rates
+          - name: rendering_options
+          - name: total_tax_amounts
+          - name: hosted_invoice_url
+            config:
+              meta:
+                sensitive: confidential
+          - name: status_transitions
+          - name: customer_tax_exempt
+          - name: total_excluding_tax
+          - name: next_payment_attempt
+          - name: statement_descriptor
+          - name: subscription_details
+          - name: statement_description
+          - name: webhooks_delivered_at
+          - name: application_fee_amount
+          - name: default_payment_method
+          - name: subtotal_excluding_tax
+          - name: total_discount_amounts
+          - name: last_finalization_error
+          - name: pre_payment_credit_notes_amount
+          - name: post_payment_credit_notes_amount
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              run_id in (
+                select run_id
+                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
+                where stream = 'invoices'
+              )
+      - name: payouts
+        description: >
+          Raw Stripe `payouts` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_payouts`.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: date
+          - name: type
+          - name: amount
+          - name: method
+          - name: object
+          - name: status
+          - name: created
+          - name: updated
+          - name: currency
+          - name: livemode
+          - name: metadata
+          - name: automatic
+          - name: recipient
+          - name: description
+          - name: destination
+          - name: reversed_by
+          - name: source_type
+          - name: arrival_date
+          - name: bank_account
+            config:
+              meta:
+                sensitive: confidential
+          - name: failure_code
+          - name: source_balance
+          - name: transfer_group
+          - name: amount_reversed
+          - name: failure_message
+          - name: original_payout
+          - name: source_transaction
+          - name: balance_transaction
+          - name: statement_descriptor
+          - name: reconciliation_status
+          - name: statement_description
+          - name: failure_balance_transaction
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              run_id in (
+                select run_id
+                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
+                where stream = 'payouts'
+              )
+      - name: plans
+        description: >
+          Raw Stripe `plans` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_plans`.
+        # The loader writes a tombstone when an id seen by a completed attempt is
+        # absent from a re-list, so a landed `is_deleted = true` is the derived marker.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: name
+          - name: tiers
+          - name: active
+          - name: amount
+          - name: object
+          - name: created
+          - name: product
+          - name: updated
+          - name: currency
+          - name: interval
+          - name: livemode
+          - name: metadata
+          - name: nickname
+          - name: is_deleted
+          - name: tiers_mode
+          - name: usage_type
+          - name: amount_decimal
+          - name: billing_scheme
+          - name: interval_count
+          - name: aggregate_usage
+          - name: transform_usage
+          - name: trial_period_days
+          - name: statement_descriptor
+          - name: statement_description
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          # Frozen Airbyte also had this stream's freshness disabled: unchanged
+          # streams or ones that have never landed a row. The marker table is
+          # the freshness-monitored relation.
+          freshness: null
+      - name: prices
+        description: >
+          Raw Stripe `prices` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_prices`.
+        # The loader writes a tombstone when an id seen by a completed attempt is
+        # absent from a re-list, so a landed `is_deleted = true` is the derived marker.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: type
+          - name: active
+          - name: object
+          - name: created
+          - name: product
+          - name: updated
+          - name: currency
+          - name: livemode
+          - name: metadata
+          - name: nickname
+          - name: recurring
+          - name: is_deleted
+          - name: lookup_key
+          - name: tiers_mode
+          - name: unit_amount
+          - name: tax_behavior
+          - name: billing_scheme
+          - name: custom_unit_amount
+          - name: transform_quantity
+          - name: unit_amount_decimal
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          # Frozen Airbyte also had this stream's freshness disabled: unchanged
+          # streams or ones that have never landed a row. The marker table is
+          # the freshness-monitored relation.
+          freshness: null
+      - name: products
+        description: >
+          Raw Stripe `products` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_products`.
+        # The loader writes a tombstone when an id seen by a completed attempt is
+        # absent from a re-list, so a landed `is_deleted = true` is the derived marker.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: url
+          - name: name
+          - name: type
+          - name: active
+          - name: images
+          - name: object
+          - name: caption
+          - name: created
+          - name: updated
+          - name: features
+          - name: livemode
+          - name: metadata
+          - name: tax_code
+          - name: shippable
+          - name: attributes
+          - name: is_deleted
+          - name: unit_label
+          - name: description
+          - name: deactivate_on
+          - name: default_price
+          - name: package_dimensions
+          - name: statement_descriptor
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          # Frozen Airbyte also had this stream's freshness disabled: unchanged
+          # streams or ones that have never landed a row. The marker table is
+          # the freshness-monitored relation.
+          freshness: null
+      - name: promotion_codes
+        description: >
+          Raw Stripe `promotion_codes` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_promotion_codes`.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: code
+          - name: active
+          - name: coupon
+          - name: object
+          - name: created
+          - name: updated
+          - name: customer
+          - name: livemode
+          - name: metadata
+          - name: expires_at
+          - name: restrictions
+          - name: times_redeemed
+          - name: max_redemptions
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          # Frozen Airbyte also had this stream's freshness disabled: unchanged
+          # streams or ones that have never landed a row. The marker table is
+          # the freshness-monitored relation.
+          freshness: null
+      - name: refunds
+        description: >
+          Raw Stripe `refunds` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_refunds`.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: amount
+          - name: charge
+          - name: object
+          - name: reason
+          - name: status
+          - name: created
+          - name: updated
+          - name: currency
+          - name: metadata
+          - name: payment_intent
+          - name: receipt_number
+          - name: transfer_reversal
+          - name: balance_transaction
+          - name: destination_details
+          - name: source_transfer_reversal
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              run_id in (
+                select run_id
+                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
+                where stream = 'refunds'
+              )
+      - name: subscription_items
+        description: >
+          Raw Stripe `subscription_items` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_subscription_items`.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: plan
+          - name: price
+          - name: start
+          - name: object
+          - name: status
+          - name: created
+          - name: customer
+          - name: discount
+          - name: ended_at
+          - name: livemode
+          - name: metadata
+          - name: quantity
+          - name: tax_rates
+          - name: trial_end
+          - name: canceled_at
+          - name: tax_percent
+          - name: trial_start
+          - name: subscription
+          - name: billing_thresholds
+          - name: current_period_end
+          - name: cancel_at_period_end
+          - name: current_period_start
+          - name: subscription_updated
+          - name: application_fee_percent
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              run_id in (
+                select run_id
+                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
+                where stream = 'subscription_items'
+              )
+      - name: subscription_schedule
+        description: >
+          Raw Stripe `subscription_schedule` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_subscription_schedule`.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: object
+          - name: phases
+          - name: status
+          - name: created
+          - name: updated
+          - name: customer
+          - name: livemode
+          - name: metadata
+          - name: test_clock
+          - name: application
+          - name: canceled_at
+          - name: released_at
+          - name: completed_at
+          - name: end_behavior
+          - name: subscription
+          - name: current_phase
+          - name: default_settings
+          - name: renewal_interval
+          - name: released_subscription
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          # Frozen Airbyte also had this stream's freshness disabled: unchanged
+          # streams or ones that have never landed a row. The marker table is
+          # the freshness-monitored relation.
+          freshness: null
+      - name: subscriptions
+        description: >
+          Raw Stripe `subscriptions` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_subscriptions`.
+        # The loader writes a tombstone when an id seen by a completed attempt is
+        # absent from a re-list, so a landed `is_deleted = true` is the derived marker.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: plan
+          - name: items
+          - name: object
+          - name: status
+          - name: billing
+          - name: created
+          - name: updated
+          - name: currency
+          - name: customer
+          - name: discount
+          - name: ended_at
+          - name: livemode
+          - name: metadata
+          - name: quantity
+          - name: schedule
+          - name: cancel_at
+          - name: trial_end
+          - name: is_deleted
+          - name: start_date
+          - name: test_clock
+          - name: application
+          - name: canceled_at
+          - name: description
+          - name: tax_percent
+          - name: trial_start
+          - name: on_behalf_of
+          - name: automatic_tax
+          - name: transfer_data
+          - name: days_until_due
+          - name: default_source
+          - name: latest_invoice
+          - name: pending_update
+          - name: trial_settings
+          - name: invoice_settings
+          - name: pause_collection
+          - name: payment_settings
+          - name: collection_method
+          - name: default_tax_rates
+          - name: billing_thresholds
+          - name: current_period_end
+          - name: billing_cycle_anchor
+          - name: cancel_at_period_end
+          - name: cancellation_details
+          - name: current_period_start
+          - name: pending_setup_intent
+          - name: default_payment_method
+          - name: application_fee_percent
+          - name: billing_cycle_anchor_config
+          - name: pending_invoice_item_interval
+          - name: next_pending_invoice_item_invoice
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+            filter: >-
+              run_id in (
+                select run_id
+                from {{ var('stripe_landing_schema', 'raw.stripe') }}.stripe_stream_runs
+                where stream = 'subscriptions'
+              )
+      - name: transfer_reversals
+        description: >
+          Raw Stripe `transfer_reversals` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_transfer_reversals`.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: amount
+          - name: object
+          - name: created
+          - name: currency
+          - name: metadata
+          - name: transfer
+          - name: source_refund
+          - name: balance_transaction
+          - name: destination_payment_refund
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          # Frozen Airbyte also had this stream's freshness disabled: unchanged
+          # streams or ones that have never landed a row. The marker table is
+          # the freshness-monitored relation.
+          freshness: null
+      - name: transfers
+        description: >
+          Raw Stripe `transfers` objects landed by the extract_stripe DAG, one row per
+          object per completed attempt whose payload changed. Frozen history is in
+          `airbyte_source_finance.stripe_api_transfers`.
+        columns:
+          - name: run_id
+            description: The Airflow attempt that landed this snapshot of the row.
+          - name: extracted_at
+            description: When the loader read this stream.
+          - name: payload_hash
+            description: Digest of the business columns, so an unchanged re-list lands nothing.
+          - name: id
+          - name: date
+          - name: amount
+          - name: object
+          - name: created
+          - name: updated
+          - name: currency
+          - name: livemode
+          - name: metadata
+          - name: reversed
+          - name: automatic
+          - name: recipient
+          - name: reversals
+          - name: description
+          - name: destination
+          - name: source_type
+          - name: arrival_date
+          - name: transfer_group
+          - name: amount_reversed
+          - name: source_transaction
+          - name: balance_transaction
+          - name: destination_payment
+          - name: statement_descriptor
+          - name: statement_description
+          - name: failure_balance_transaction
+          - name: loaded_at
+            description: When the row landed, stamped server-side.
+        config:
+          # Frozen Airbyte also had this stream's freshness disabled: unchanged
+          # streams or ones that have never landed a row. The marker table is
+          # the freshness-monitored relation.
+          freshness: null
+      - name: stripe_stream_runs
+        description: >
+          One row per completed stream attempt, written after the attempt's last row.
+          Its presence is what makes an attempt's rows readable, so an attempt that dies
+          halfway leaves the previous snapshot in force.
+        config:
+          loaded_at_field: completed_at
+          freshness:
+            warn_after: { count: 2, period: day }
+            error_after: { count: 5, period: day }
+        columns:
+          - name: run_id
+            description: The Airflow attempt id the marker completes.
+          - name: stream
+            description: The Stripe stream this attempt covered.
+          - name: started_at
+            description: When the attempt started reading the stream.
+          - name: completed_at
+            description: When the marker was written, after the stream's last row.
+          - name: record_count
+            description: How many objects the re-list returned.
+          - name: rows_landed
+            description: How many of those rows were new or changed.
 
   - name: gp_api
     database: raw

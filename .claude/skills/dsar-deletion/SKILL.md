@@ -227,11 +227,12 @@ Copies upstream of the filter that still hold the rows:
   whose only record is a call, email, meeting or note is not found by the sweep and has to be
   searched by hand. Adding those probes is its own change.
 - `historical.ballotready_records_sent_to_*`, `model_predictions.candidacy_ddhq_matches_*`.
-- `airbyte_source_finance.*`, the Stripe and QuickBooks landing tables. Finance staging
-  applies no suppression filter, so `mart_finance` carries what they hold. Anonymizing a
-  customer in Stripe reaches its landed row on the next sync, but a finalized Stripe
-  invoice keeps the customer's name, email, phone and address: finalization makes those
-  fields immutable.
+- `airbyte_source_finance.*`, the Stripe and QuickBooks landing tables, and
+  `raw.stripe.*`, the Stripe loader's landing. Finance staging applies no suppression
+  filter, so `mart_finance` carries what they hold. Anonymizing a customer in Stripe
+  reaches its landed row on the next sync or re-list, but a finalized Stripe invoice keeps
+  the customer's name, email, phone and address: finalization makes those fields immutable.
+  The Stripe landing is append-only, so earlier snapshots of a customer row stay too.
 
 Apart from the finance models above, everything from staging down, including PR and dev
 schemas, is a derived copy that the next rebuild clears. Do not chase those by hand.

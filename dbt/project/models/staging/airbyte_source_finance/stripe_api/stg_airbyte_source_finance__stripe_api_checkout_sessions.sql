@@ -6,19 +6,28 @@
 -- purchase keys are passed on. `updated` is the connector's cursor rather than
 -- a Stripe field, and equals `created` on rows from a full sync, so it is left
 -- out: the session carries no completion time.
-select
-    cast(id as string) as checkout_session_id,
-    cast(payment_intent as string) as payment_intent_id,
+with
 
-    status as checkout_status,
-    mode as checkout_mode,
-    livemode as is_livemode,
+    {{ stripe_stream_records("checkout_sessions") }}
 
-    get_json_object(metadata, '$.paymentType') as payment_type,
-    get_json_object(metadata, '$.purchaseType') as purchase_type,
-    cast(amount_total / 100.0 as decimal(12, 2)) as amount_total_usd,
+    renamed as (
+        select
+            cast(id as string) as checkout_session_id,
+            cast(payment_intent as string) as payment_intent_id,
 
-    timestamp_seconds(created) as created_at,
+            status as checkout_status,
+            mode as checkout_mode,
+            livemode as is_livemode,
 
-    _airbyte_extracted_at
-from {{ source("airbyte_source_finance", "stripe_api_checkout_sessions") }}
+            get_json_object(metadata, '$.paymentType') as payment_type,
+            get_json_object(metadata, '$.purchaseType') as purchase_type,
+            cast(amount_total / 100.0 as decimal(12, 2)) as amount_total_usd,
+
+            timestamp_seconds(created) as created_at,
+
+            _airbyte_extracted_at
+        from source
+    )
+
+select *
+from renamed
