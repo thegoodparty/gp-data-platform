@@ -1831,8 +1831,8 @@ models:
           - not_null
       - name: candidacy_ballot_party_source
         description: >
-          Which vendor decided candidacy_ran_as_major_party: ballotready, or
-          ddhq where BallotReady lists no party. Null where neither does.
+          Which vendor decided candidacy_ran_as_major_party: ddhq, or
+          ballotready where DDHQ lists no party. Null where neither does.
         data_tests:
           - accepted_values:
               arguments:
