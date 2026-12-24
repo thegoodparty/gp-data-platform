@@ -3621,6 +3621,18 @@ models:
         description: When the activity happened. Meetings and tasks can be in the future.
         data_tests:
           - not_null
+      - name: meeting_outcome
+        description: HubSpot meeting outcome as the rep set it. Null for every channel but meetings.
+      - name: meeting_outcome_family
+        description: >
+          Meeting outcome grouped (held, no_show, canceled, rescheduled,
+          scheduled, unknown, handoff, unmapped). SCHEDULED is often never
+          updated after the meeting, so it is unconfirmed, not a no-show.
+      - name: contact_level
+        description: >
+          held, contacted_unconfirmed or none for calls and meetings; null for
+          other channels. Use this, not channel = 'meeting', to tell a held
+          meeting from a booked one.
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
@@ -5321,7 +5333,7 @@ models:
         databricks_tags:
           open: "true"
       - name: meeting_attended_at
-        description: Start of the first Win to Serve meeting with a completed or Serve opt-in, rejected or done-for-you outcome.
+        description: Start of the first Win to Serve meeting whose outcome counts as held under the shared hubspot_meeting_outcome_family macro (completed, CaS completed, Serve opt-in, rejected or done-for-you, and so on).
         databricks_tags:
           open: "true"
       - name: latest_meeting_outcome

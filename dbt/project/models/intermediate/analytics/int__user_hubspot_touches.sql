@@ -43,6 +43,7 @@ with
             coalesce(hs_timestamp, created_at) as touch_at,
             hubspot_owner_id,
             outcome_family as call_outcome_family,
+            cast(null as string) as meeting_outcome,
             explode(from_json(contacts, 'array<string>')) as contact_id
         from {{ ref("int__hubspot_calls") }}
         where
@@ -53,9 +54,9 @@ with
 
     other_touches as (
         select
-            id as touch_id,
+            e.id as touch_id,
             case
-                engagement_type
+                e.engagement_type
                 when 'EMAIL'
                 then 'email'
                 when 'INCOMING_EMAIL'
@@ -75,16 +76,22 @@ with
                 -- A type HubSpot adds later lands here rather than vanishing.
                 else 'other'
             end as channel,
-            occurred_at as touch_at,
-            hubspot_owner_id,
+            e.occurred_at as touch_at,
+            e.hubspot_owner_id,
             cast(null as string) as call_outcome_family,
-            explode(from_json(contact_ids, 'array<string>')) as contact_id
-        from {{ ref("stg_hubspot__engagements") }}
+            m.meeting_outcome,
+            explode(from_json(e.contact_ids, 'array<string>')) as contact_id
+        from {{ ref("stg_hubspot__engagements") }} as e
+        -- Outcome is a Lakeflow meeting property; the frozen feed never had it.
+        left join
+            {{ ref("stg_hubspot__meetings") }} as m
+            on m.id = e.id
+            and e.engagement_type = 'MEETING'
         where
-            engagement_type <> 'CALL'
-            and contact_ids is not null
-            and trim(contact_ids) not in ('', '[]')
-            and not coalesce(is_gdpr_deleted, false)
+            e.engagement_type <> 'CALL'
+            and e.contact_ids is not null
+            and trim(e.contact_ids) not in ('', '[]')
+            and not coalesce(e.is_gdpr_deleted, false)
     ),
 
     all_touches as (
@@ -113,7 +120,20 @@ with
             end as is_connected_call,
             t.touch_at,
             t.hubspot_owner_id,
-            t.call_outcome_family
+            t.call_outcome_family,
+            t.meeting_outcome,
+            case
+                when t.channel = 'meeting'
+                then {{ hubspot_meeting_outcome_family("t.meeting_outcome") }}
+            end as meeting_outcome_family,
+            -- Whether the call or meeting reached the person; see the macro.
+            {{
+                hubspot_contact_level(
+                    "t.channel",
+                    hubspot_meeting_outcome_family("t.meeting_outcome"),
+                    "t.call_outcome_family",
+                )
+            }} as contact_level
         from all_touches as t
         join user_contacts as uc on uc.contact_id = t.contact_id
         -- One engagement can be associated with two contacts in the same
