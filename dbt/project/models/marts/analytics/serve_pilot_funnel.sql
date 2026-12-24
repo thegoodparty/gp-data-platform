@@ -74,7 +74,9 @@ with
             contact_id as hubspot_contact_id,
             m.created_at,
             m.meeting_start_at,
-            m.meeting_outcome
+            m.meeting_outcome,
+            {{ hubspot_meeting_outcome_family("m.meeting_outcome") }}
+            as meeting_outcome_family
         from {{ ref("stg_hubspot__meetings") }} as m
         lateral view explode(m.contact_ids) as contact_id
         where
@@ -89,16 +91,14 @@ with
         select
             hubspot_contact_id,
             min(created_at) as meeting_booked_at,
+            -- Held is the shared definition the touch history uses.
             min(meeting_start_at) filter (
-                where
-                    meeting_outcome in (
-                        'COMPLETED',
-                        'SERVE - OPT-IN',
-                        'SERVE - REJECTED',
-                        'SERVE - DIFY'
-                    )
+                where meeting_outcome_family = 'held'
             ) as meeting_attended_at,
-            max_by(meeting_outcome, meeting_start_at) as latest_meeting_outcome
+            max_by(meeting_outcome, meeting_start_at) as latest_meeting_outcome,
+            max_by(
+                meeting_outcome_family, meeting_start_at
+            ) as latest_meeting_outcome_family
         from serve_meetings
         group by 1
     ),
@@ -232,7 +232,7 @@ with
             -- back to being chased, or marked unreachable or declined.
             not has_meeting_attended
             and coalesce(
-                m.latest_meeting_outcome in ('NO_SHOW', 'SERVE - NO SHOW', 'CANCELED')
+                m.latest_meeting_outcome_family in ('no_show', 'canceled')
                 or c.serve_onboarded_status in ('Declined', 'Unreachable'),
                 false
             ) as is_meeting_stalled,

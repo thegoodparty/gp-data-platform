@@ -300,6 +300,41 @@ models:
         description: >
           Disposition family from the hubspot_call_dispositions seed. Null for
           every channel but calls.
+      - name: meeting_outcome
+        description: >
+          HubSpot "Meeting outcome" (hs_meeting_outcome) as the rep set it, e.g.
+          COMPLETED, NO_SHOW, "CAS - MEETING COMPLETED". From stg_hubspot__meetings.
+          Null for every channel but meetings, and for a meeting the Lakeflow
+          meetings table no longer holds.
+      - name: meeting_outcome_family
+        description: >
+          meeting_outcome grouped by the hubspot_meeting_outcome_family macro:
+          held, no_show, canceled, rescheduled, scheduled, unknown (blank),
+          handoff or unmapped. Null for every channel but meetings.
+
+          scheduled does not mean the meeting failed to happen. Reps often
+          leave SCHEDULED in place after a meeting, so it is the most common
+          outcome on past meetings. Count it as unconfirmed, never as a no-show.
+        data_tests:
+          # Warns on unmapped: a label the macro has not seen. Add it there.
+          - accepted_values:
+              arguments:
+                values: ["held", "no_show", "canceled", "rescheduled", "scheduled", "unknown", "handoff"]
+              config:
+                severity: warn
+      - name: contact_level
+        description: >
+          Whether a call or meeting reached the person, from the
+          hubspot_contact_level macro. held: a held meeting or a connected
+          call. contacted_unconfirmed: logged, but the record cannot say
+          whether it happened (a SCHEDULED or blank meeting, a call with no
+          usable disposition). none: a no-show, cancellation, reschedule or
+          unconnected call. Null for every other channel, so an email is
+          never read as no contact.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["held", "contacted_unconfirmed", "none"]
     data_tests:
       - dbt_utils.unique_combination_of_columns:
           arguments:
