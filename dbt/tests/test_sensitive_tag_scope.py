@@ -165,7 +165,6 @@ def test_the_walk_reads_every_source_file():
     names = {path.name for path in source_files()}
     expected = {
         "__sources.yaml",
-        "__gp_api_pg.yaml",
         "__source_dsar.yaml",
         "__sources_governance.yaml",
         "__l2_commercial.yaml",
@@ -181,10 +180,9 @@ def test_the_scope_covers_every_schema_of_a_whole_catalog():
 
 def test_a_pair_outside_the_scope_is_not_written():
     """The federated catalog is what this protects: a stray declaration cannot widen it."""
-    assert not in_scope("gp_api_pg", "public")
+    assert not in_scope("gp_api_prod_catalog", "public")
     assert not in_scope("goodparty_data_catalog", "sandbox")
     assert not in_scope("segment_storage", "a_schema_no_source_uses_yet")
-    assert not in_scope("gp_api_prod_catalog", "public")
 
 
 def test_a_whole_catalog_does_not_sweep_in_the_schemas_dbt_builds():

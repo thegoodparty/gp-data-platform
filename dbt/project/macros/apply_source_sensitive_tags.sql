@@ -150,10 +150,6 @@
 {% macro sensitive_tag_scope_exceptions() %}
     {%- set allowed = {
         (
-            "gp_api_pg",
-            "public",
-        ): "federated, so nothing in this catalog can ever take a tag",
-        (
             "goodparty_data_catalog",
             "model_predictions",
         ): "no APPLY_TAG until the ML move makes the schema taggable",
