@@ -194,60 +194,6 @@
 {% endmacro %}
 
 
-{% macro amplitude_event_is_recurrent(event_type_col) %}
-    {#
-        Flag recurrent-activity events vs one-off lifecycle milestones.
-
-        Recurrence is an event-level property (not a family property), so this is
-        an allowlist rather than a pattern. The set is the union of the anchor
-        declarations of the two governed metrics the Win activity rollups serve,
-        read from the semantic layer rather than restated here. That direction
-        matters: this allowlist is the rollups' intake gate, so a leg added to a
-        metric but missing here never reaches the model that computes it, and the
-        metric reads as unchanged while looking correctly declared.
-
-        Pathed legs are deliberately dropped. A pathed leg is a slice of a
-        site-wide event ('Viewed' at '/dashboard'), and an event-name allowlist
-        admitting the bare name would pull in every row of a 4.5M-row event.
-        Consumers that intake by is_recurrent must therefore admit the page-path
-        leg explicitly alongside it, which is what the rollups do.
-
-        Args:
-            event_type_col: SQL expression producing the event_type string.
-
-        Usage:
-            {{ amplitude_event_is_recurrent('event_type') }} as is_recurrent
-    #}
-    {%- set anchored_metrics = ["win_active_candidates_30d", "win_activated_users"] -%}
-    {%- if not execute -%}
-        {#- Parse time only: graph is empty. Gate on `not execute`, never on an
-            empty name list, which must raise at execute time. -#}
-        (false)
-    {%- else -%}
-        {%- set names = [] -%}
-        {%- for metric_name in anchored_metrics -%}
-            {%- for leg in metric_anchored_events(metric_name) -%}
-                {%- if not leg["path"] and leg["event"] not in names -%}
-                    {%- do names.append(leg["event"]) -%}
-                {%- endif -%}
-            {%- endfor -%}
-        {%- endfor -%}
-        {%- if names | length == 0 -%}
-            {{
-                exceptions.raise_compiler_error(
-                    "amplitude_event_is_recurrent: the anchored metrics resolved to zero "
-                    "name-based legs at execute time. Refusing to emit a predicate that "
-                    "would empty the Win activity rollups."
-                )
-            }}
-        {%- endif -%}
-        {{ event_type_col }} in (
-            {%- for event in names | sort %}'{{ event }}'{{ "," if not loop.last }}
-            {%- endfor %}
-        )
-    {%- endif -%}
-{% endmacro %}
-
 {% macro amplitude_event_is_machine_emitted(event_type_col) %}
     {#
         Flag events the system emitted on its own behalf, so an activity read can
@@ -458,7 +404,11 @@
 {% endmacro %}
 
 {% macro is_outreach_activation_event(
-    event_type_col, method_col, product_col=none, contact_legs=true
+    event_type_col,
+    method_col,
+    product_col=none,
+    contact_legs=true,
+    self_report=false
 ) %}
     {#
         Membership test for a voter-outreach send that the product observed.
@@ -498,6 +448,9 @@
                 (event_properties:product::string). Required once any leg excludes
                 on `product`.
             contact_legs: false to drop `unit: contact` legs, for campaign counts.
+            self_report: true to keep self-reported outreach (method 'manual').
+                The metric excludes it, but it is still the user working in the
+                product, so the activity counts of the Win rollups keep it.
     #}
     {%- set declared = metric_anchored_events("win_activated_users") -%}
     {%- set legs = (
@@ -568,21 +521,29 @@
                             )
                         }}
                     {%- endif -%}
-                    {%- do conditions.append(
-                        {
-                            "column": columns[property_key],
-                            "values": (
-                                excluded
-                                if excluded is sequence
-                                and excluded is not string
-                                else [excluded]
-                            ),
-                        }
+                    {%- set values = (
+                        excluded
+                        if excluded is sequence and excluded is not string
+                        else [excluded]
                     ) -%}
+                    {%- if self_report and property_key == "method" -%}
+                        {%- set values = values | reject("equalto", "manual") | list -%}
+                    {%- endif -%}
+                    {%- if values -%}
+                        {%- do conditions.append(
+                            {
+                                "column": columns[property_key],
+                                "values": values,
+                            }
+                        ) -%}
+                    {%- endif -%}
                 {%- endfor -%}
-                {%- do qualified.append(
-                    {"event": leg["event"], "conditions": conditions}
-                ) -%}
+                {%- if conditions -%}
+                    {%- do qualified.append(
+                        {"event": leg["event"], "conditions": conditions}
+                    ) -%}
+                {%- else -%} {%- do plain.append(leg["event"]) -%}
+                {%- endif -%}
             {%- else -%} {%- do plain.append(leg["event"]) -%}
             {%- endif -%}
         {%- endfor -%}

@@ -1931,10 +1931,8 @@ models:
       consumers never re-derive serve/win classification from event_type
       strings. family and product_area come from int__amplitude_event_catalog;
       is_win and is_serve from the event's resolved product; is_recurrent and
-      is_dashboard_view from the amplitude_event_taxonomy macros. is_recurrent
-      is scoped to Win here, because the allowlist admits shared `Outreach -`
-      names that Serve sends too. Passthrough columns are documented at
-      stg_amplitude__events; the
+      is_dashboard_view from the anchored_on legs of the Win metrics.
+      Passthrough columns are documented at stg_amplitude__events; the
       event_type-grain catalog (volume, recency, Govern metadata) is
       int__amplitude_event_catalog.
 
@@ -2008,16 +2006,13 @@ models:
       - name: is_recurrent
         description: >
           True for a recurrent Win activity event, vs a one-off lifecycle
-          milestone: exactly the events the Win activity rollups count. The
-          amplitude_event_is_recurrent allowlist (event name, not a pattern),
-          scoped here to the row's resolved product. A shared `Outreach -` event
-          sent from Serve is recurrent by name and false here, because it is
-          Serve activity. The catalog's own flag stays product-neutral, since an
-          event_type has no product. False, never null, when event_type is null.
+          milestone: an outreach leg of win_activated_users (Serve outreach
+          excluded, self-reported outreach included) or one of the named
+          dashboard-view events. False, never null, when event_type is null.
 
-          Does NOT cover dashboard views: use is_dashboard_view for those. The
-          dashboard-view union includes a page-path leg that an event-name
-          allowlist cannot express.
+          Does NOT cover the 'Viewed' at '/dashboard' page view, which carries
+          most dashboard views since 2026-08. Use is_dashboard_view for
+          dashboard activity.
         data_tests:
           - not_null
         databricks_tags:

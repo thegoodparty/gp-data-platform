@@ -133,7 +133,6 @@ select
         ),
         false
     ) as product_label_conflict,
-    {{ amplitude_event_is_recurrent("event_type") }} as is_recurrent,
     {{ amplitude_event_is_machine_emitted("event_type") }} as is_machine_emitted,
     first_seen_date,
     last_seen_date,
