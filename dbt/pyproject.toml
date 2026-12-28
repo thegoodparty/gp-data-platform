@@ -13,7 +13,7 @@ dependencies = [
     "pyspark>=3.5.5,<5.0.0",
     "paramiko>=5.0.0,<6.0.0",
     "boto3>=1.43.72,<2.0.0",
-    "apache-airflow==3.4.0",
+    "apache-airflow==3.4.1",
     "google-genai>=1.75.0,<2.0.0",
     "tqdm>=4.70.0,<5.0.0",
     "databricks-sql-connector>=4.4.0,<5.0.0",
