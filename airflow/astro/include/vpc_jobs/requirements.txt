@@ -2,7 +2,7 @@
 # runtime. Pinned to the versions airflow/uv.lock resolves, so the container
 # runs what the tests ran; move them with the lock. pyarrow is unpinned in the
 # Astro image too, and without it the Databricks read drops to ~15k rows/s.
-apache-airflow-task-sdk==1.3.2
+apache-airflow-task-sdk==1.4.1
 databricks-sql-connector==4.7.0
 databricks-sdk==0.131.0
 psycopg2-binary==2.9.12
